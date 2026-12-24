@@ -33,6 +33,11 @@ test('host intensity limits both draw types even with saved legacy options', () 
   }
 });
 
+test('legacy challenge selection stays within the heavy prompts', () => {
+  const state = createStartedState({ enabledDecks: ['challenge'] });
+  assert.deepStrictEqual(state.enabledDecks, ['deep']);
+});
+
 test('initializes enabled built-in decks and player count', () => {
   const state = createStartedState({ enabledDecks: ['icebreaker', 'party'] }, 4);
 

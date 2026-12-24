@@ -114,7 +114,9 @@ function normalizeEnabledDecks(enabled, decks) {
   if (!Array.isArray(enabled) || enabled.length === 0) {
     return allKeys.filter(key => key !== 'custom' || hasCards(decks.custom));
   }
-  const valid = enabled.filter(key => decks[key] && (key !== 'custom' || hasCards(decks.custom)));
+  // Older hosts offered separate deep-truth and challenge decks.
+  const keys = new Set(enabled.map(key => key === 'challenge' ? intensityDecks.heavy : key));
+  const valid = [...keys].filter(key => Object.hasOwn(decks, key) && (key !== 'custom' || hasCards(decks.custom)));
   return valid.length > 0 ? valid : allKeys.filter(key => key !== 'custom' || hasCards(decks.custom));
 }
 
