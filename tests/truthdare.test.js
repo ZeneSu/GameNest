@@ -18,6 +18,21 @@ function test(name, fn) {
   }
 }
 
+test('host intensity limits both draw types even with saved legacy options', () => {
+  const prompts = require('../games/truthdare.json');
+  assert.ok(prompts.length >= 60);
+  assert.strictEqual(new Set(prompts.map(card => card.id)).size, prompts.length);
+  for (const intensity of ['light', 'medium', 'heavy']) {
+    const state = createStartedState({ intensity, enabledDecks: ['party', 'deep'] }, 2);
+    for (const kind of ['truth', 'dare']) {
+      const expected = prompts.filter(card => card.type === kind && card.intensity === intensity);
+      assert.ok(expected.length > 0);
+      assert.strictEqual(truthdare.handleMove({ action: 'draw', kind }, state, 1), null);
+      assert.ok(expected.some(card => card.text === state.currentCard.text));
+    }
+  }
+});
+
 test('initializes enabled built-in decks and player count', () => {
   const state = createStartedState({ enabledDecks: ['icebreaker', 'party'] }, 4);
 

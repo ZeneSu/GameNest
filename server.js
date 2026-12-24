@@ -110,6 +110,7 @@ if (!process.env.ANDROID_SKIP_REGISTRY_LOAD) {
 
 logStep('[android-node] server.js init express app');
 const app = express();
+app.get('/healthz', (req, res) => res.sendStatus(200));
 // gzip text-based assets (HTML/CSS/JSON/JS). PNG/JPG/WebP are already compressed
 // so the filter skips them to save CPU on every request.
 const compression = require('compression');

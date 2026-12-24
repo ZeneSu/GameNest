@@ -379,13 +379,13 @@
     },
     truthdare: {
       sections: [
-        { h: '页面定位', p: '这是聚会抽题工具，没有胜负和结束条件。先在场外剪刀石头布（或别的小游戏）决定谁输，输的人回到页面抽题。' },
-        { h: '抽题', p: '任何玩家随时都可以点「真心话」「大冒险」或「随机」抽一张，没有回合顺序。「随机」会各 50% 抽真心话或大冒险（如果某类没有题则用另一类）。题目会同步显示在所有人的屏幕上，下方保留最近 12 条记录。' },
-        { h: '内置题库', p: '有四套题库：轻松破冰、朋友聚会、深度真心话、大冒险挑战，每套各 6 条真心话和 6 条大冒险。抽题是随机的，同一题可能重复出现。' },
-        { h: '自定义牌库', p: '房间设置里可以勾选启用的题库，并添加自定义真心话和大冒险，每行一条（也可以用分号分隔），各最多 80 条。' },
-        { h: '兜底规则', p: '没有勾选任何题库则使用全部内置题库；如果所选范围里没有某类题，会回退到默认题库。自定义题库为空则不启用。' },
-        { h: '人数', p: '2～10 人。大家约定好规则，抽到的题目由抽卡的人完成，或按你们自己的玩法来。' },
-        { h: '提示', p: '选题库时注意场合和关系，深度题适合熟人，破冰题适合初次见面；不想做的题可以重新抽或约定放弃。' },
+        { h: '入座', p: '邀请 2 至 10 位成年朋友，用房间号或二维码入座。' },
+        { h: '题目强度', p: '房主在开局前选择轻松、进阶或挑战。第一次玩，建议从轻松开始。' },
+        { h: '顺序', p: '大家可以轮流抽牌，也可以用场外剪刀石头布决定顺序。' },
+        { h: '翻牌', p: '想聊聊就选真心话，想即兴表演就选大冒险。拿不定主意可以随机抽一张。' },
+        { h: '回看', p: '新题会出现在所有人的屏幕上。向下滑动可查看最近 12 次抽取记录。' },
+        { h: '跳过', p: '不想回答或表演时，直接抽下一张就好。' },
+        { h: '自定义牌库', p: '站点维护者可编辑题库文件。房主选定的强度适用于整局。' },
       ]
     },
     hearts: {
@@ -916,9 +916,7 @@
       sections: [
         { h: 'What Is This', p: 'A party prompt tool with no winner and no end condition. Decide who loses outside the app (for example rock-paper-scissors); the loser comes back and draws a card.' },
         { h: 'Drawing', p: 'Any player can tap Truth, Dare or Random at any time; there is no turn order. Random picks truth or dare 50/50 (or whichever kind has cards). The card is shown on every screen and the last 12 draws are kept in the history.' },
-        { h: 'Built-in Decks', p: 'There are four decks: Icebreaker, Party, Deep Truths and Dare Challenge, each with 6 truths and 6 dares. Draws are random, so a card may repeat.' },
-        { h: 'Custom Cards', p: 'In the room settings you can tick which decks are on and add your own truths and dares, one per line (semicolons also separate), up to 80 of each.' },
-        { h: 'Fallbacks', p: 'If no deck is ticked, all built-in decks are used. If the chosen decks have no cards of a kind, it falls back to the default decks. An empty custom deck is not enabled.' },
+        { h: 'Intensity', p: 'Before starting, the host selects light, medium or heavy prompts for everyone.' },
         { h: 'Players', p: '2 to 10 players. Agree on the house rules; the person who draws completes the card, or follow whatever play style your group likes.' },
         { h: 'Tips', p: 'Pick decks to match the crowd: icebreakers for new acquaintances, deep truths for close friends. Redraw or agree to skip a card nobody is comfortable with.' },
       ]

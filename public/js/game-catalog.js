@@ -422,7 +422,7 @@
       tags: ['社交', '轻松'],
       supportsAI: false,
       maxPlayers: 10,
-      cover: '/assets/game-covers/truthdare.webp'
+      cover: '/assets/party/truthdare.webp'
     },
     werewolf: {
       name: '狼人杀',
