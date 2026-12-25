@@ -120,11 +120,13 @@ test('2–4 players finish after three turns each', () => {
 
 test('same-device role preview, twelve labels and Freeze share the actual renderer', async () => {
   const button = { dataset: { action: 'spin' } };
+  const actorSkip = { dataset: { action: 'skip', skipSeat: '0' } };
+  const partnerSkip = { dataset: { action: 'skip', skipSeat: '1' } };
   const random = [0, 0, 0.999, 0];
   const controls = { '#pwCount': { value: '3' }, '#pwRoles': {}, '#pwCap': { value: 'light' }, button: {} };
   const root = {
     querySelector: selector => controls[selector],
-    querySelectorAll: selector => selector === '[data-action]' ? [button] : [],
+    querySelectorAll: selector => selector === '[data-action]' ? [button, actorSkip, partnerSkip] : [],
   };
   const elements = { pwLocal: root, pwFreeze: {}, pwPaused: { showModal() {} } };
   const context = {
@@ -150,13 +152,12 @@ test('same-device role preview, twelve labels and Freeze share the actual render
   button.onclick();
   assert.match(root.innerHTML, /双方已完成/);
   assert.match(root.innerHTML, /pw-spin/);
-  button.dataset.action = 'skip';
-  button.onclick();
-  assert.match(root.innerHTML, /跳过次数 · 夫妻A夫 1 \/ 夫妻A妻 0/);
+  assert.match(root.innerHTML, /夫妻A妻 跳过/);
+  partnerSkip.onclick();
+  assert.match(root.innerHTML, /跳过次数 · 夫妻A夫 0 \/ 夫妻A妻 1/);
   button.dataset.action = 'spin';
   button.onclick();
   assert.match(root.innerHTML, /跳过（免记）/);
-  button.dataset.action = 'skip';
-  button.onclick();
-  assert.match(root.innerHTML, /跳过次数 · 夫妻A夫 1 \/ 夫妻A妻 0/);
+  actorSkip.onclick();
+  assert.match(root.innerHTML, /跳过次数 · 夫妻A夫 0 \/ 夫妻A妻 1/);
 });

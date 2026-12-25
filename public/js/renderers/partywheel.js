@@ -68,15 +68,14 @@
     return state.task?.actor ?? state.currentPlayer;
   }
 
-  function move(action) {
+  function move(action, seat = seatToAct()) {
     if (frozen) return;
     const request = { action, revision: state.revision };
     if (!local) return window.makeGameMove(request);
     const previous = state.sector ?? 0;
-    const actor = seatToAct();
     const countSkip = action === 'skip' && state.task?.special !== 'pass';
-    if (PartyWheel.handleMove(request, state, actor, deck, cap)) return;
-    if (countSkip) localSkips[actor]++;
+    if (PartyWheel.handleMove(request, state, seat, deck, cap)) return;
+    if (countSkip) localSkips[seat]++;
     draw(action === 'spin', previous);
   }
 
@@ -88,7 +87,10 @@
       return (canChain ? '<button data-action="pass_bonus">结束本轮</button>' : '') +
         `<button class="ps-primary" data-action="spin">${canChain ? '连锁加转' : '转动转盘'}</button>`;
     }
-    const skip = `<button data-action="skip">${task.special === 'pass' ? '跳过（免记）' : '跳过'}</button>`;
+    const skipLabel = task.special === 'pass' ? '跳过（免记）' : '跳过';
+    const skip = local
+      ? [task.actor, task.partner].map(seat => `<button data-action="skip" data-skip-seat="${seat}">${name(seat)} ${skipLabel}</button>`).join('')
+      : `<button data-action="skip">${skipLabel}</button>`;
     if (local || me === task.actor) return skip + '<button class="ps-primary" data-action="complete">双方已完成</button>';
     return '等待执行者确认' + (PartyWheel.canSkip(state, me) ? skip : '');
   }
@@ -114,7 +116,8 @@
       ${local ? `<small>跳过次数 · ${roles.map((role, i) => role + ' ' + localSkips[i]).join(' / ')}</small>` : ''}
       ${notice}${credit}</section>`;
     root.querySelectorAll('[data-action]').forEach(button => {
-      button.onclick = () => move(button.dataset.action);
+      button.onclick = () => move(button.dataset.action, button.dataset.skipSeat === undefined
+        ? seatToAct() : Number(button.dataset.skipSeat));
     });
     const again = root.querySelector('[data-again]');
     if (again) again.onclick = setup;
