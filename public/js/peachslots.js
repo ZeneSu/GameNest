@@ -1,0 +1,86 @@
+// Shared by pass-and-play and the authoritative room server.
+const PeachSlots = (() => {
+  const levels = ['light', 'medium', 'heavy'];
+  const specials = { wild: '万能', swap: '换搭档', double: '双倍', hold: '定格' };
+
+  function createState() {
+    return { scores: [], left: [], currentPlayer: 0, winner: null, task: null, revision: 0 };
+  }
+
+  function initGame(state, count) {
+    Object.assign(state, createState(), { scores: Array(count).fill(0), left: Array(count).fill(false) });
+  }
+
+  function next(state, seat) {
+    for (let offset = 1; offset <= state.left.length; offset++) {
+      const index = (seat + offset) % state.left.length;
+      if (!state.left[index]) return index;
+    }
+    return -1;
+  }
+
+  function leave(state, seat) {
+    if (state.winner !== null || state.left[seat] !== false) return;
+    state.left[seat] = true;
+    if (state.currentPlayer === seat) state.currentPlayer = next(state, seat);
+    if (state.left.filter(left => !left).length < 2) state.winner = -1;
+    if (state.winner !== null || state.task?.partner === seat || state.task?.actor === seat) state.task = null;
+    state.revision++;
+  }
+
+  function limit(state, cap) {
+    if (!state.task || levels.indexOf(state.task.tier) <= levels.indexOf(cap)) return false;
+    state.task = null;
+    state.revision++;
+    return true;
+  }
+
+  function pick(items, random) {
+    return items[Math.floor(random() * items.length)];
+  }
+
+  function handleMove(move, state, seat, deck, cap, random = Math.random) {
+    if (state.winner !== null || state.left[seat] !== false || seat !== state.currentPlayer) return 'g_not_your_turn';
+    if (move?.revision !== state.revision || !levels.includes(cap)) return 'g_invalid_action';
+    const task = state.task;
+    if (!task) {
+      if (move.action !== 'spin') return 'g_invalid_action';
+      const tier = pick(levels.slice(0, levels.indexOf(cap) + 1), random);
+      const words = deck[tier].map(column => pick(column, random));
+      const special = random() < 0.4 ? pick(Object.keys(specials), random) : null;
+      let actor = seat;
+      let partner = next(state, seat);
+      if (special === 'swap') {
+        const alternate = next(state, partner);
+        if (alternate === seat) [actor, partner] = [partner, seat];
+        else partner = alternate;
+      }
+      state.task = { words, tier, special, partner, actor, used: false };
+    } else if (move.action === 'wild' || move.action === 'hold') {
+      const col = move.column;
+      if (task.used || move.action !== task.special || !Number.isInteger(col) || col < 0 || col > 2) return 'g_invalid_action';
+      const columns = deck[task.tier];
+      if (move.action === 'wild') {
+        if (!columns[col].includes(move.word) || move.word === task.words[col]) return 'g_invalid_action';
+        task.words[col] = move.word;
+      } else {
+        columns.forEach((items, i) => {
+          if (i !== col) task.words[i] = pick(items.filter(word => word !== task.words[i]), random);
+        });
+      }
+      task.used = true;
+    } else if (move.action === 'complete' || move.action === 'skip') {
+      if (move.action === 'complete') {
+        state.scores[seat] = Math.min(100, state.scores[seat] + (task.special === 'double' ? 20 : 10));
+        if (state.scores[seat] === 100) state.winner = seat;
+      }
+      state.task = null;
+      if (state.winner === null) state.currentPlayer = next(state, seat);
+    } else return 'g_invalid_action';
+    state.revision++;
+    return null;
+  }
+
+  return { levels, specials, createState, initGame, handleMove, limit, leave };
+})();
+if (typeof module === 'object') module.exports = PeachSlots;

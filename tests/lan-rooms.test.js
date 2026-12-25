@@ -487,3 +487,57 @@ test('party flying chess synchronizes seat configuration, server roll, task, rec
     peers.forEach(p => p.ws.close());
   });
 });
+
+test('peach slots enforces turn, calibration and Freeze, restores the same reels on reconnect', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const { roomId } = await requestRoom(host, 'peachslots');
+    assert.match(roomId, /^\d{6}$/);
+    const guest = await client();
+    guest.send({ type: 'join_room', data: { roomId } });
+    const { resumeToken } = await waitForMessage(guest, 'room_joined');
+    guest.send({ type: 'common:calibration', data: { color: 'red' } });
+    guest.send({ type: 'player_ready' });
+    await waitForMessage(guest, 'room_update');
+    host.send({ type: 'start_game' });
+    for (const peer of [host, guest]) {
+      await waitForMessage(peer, 'game_started');
+      peer.msgs.length = 0;
+    }
+    const spin = { type: 'game_move', data: { action: 'spin', revision: 0, winner: 1, words: ['fake'] } };
+    guest.send(spin);
+    assert.equal((await waitForMessage(guest, 'error')).code, 'g_not_your_turn');
+    host.send(spin);
+    const { state } = await waitForMessage(host, 'game_state');
+    assert.deepEqual((await waitForMessage(guest, 'game_state')).state, state);
+    assert.equal(state.task.tier, 'light');
+    assert.equal(state.task.words.length, 3);
+    assert.equal(state.winner, null);
+    host.msgs.length = 0;
+    guest.send({ type: 'common:freeze' });
+    assert.equal((await waitForMessage(host, 'common:snapshot')).common.frozen, true);
+    const skip = { type: 'game_move', data: { action: 'skip', revision: 1 } };
+    host.send(skip);
+    assert.equal((await waitForMessage(host, 'common:error')).code, 'ERR_ROOM_FROZEN');
+    guest.ws.close();
+    const resumed = await client();
+    resumed.send({ type: 'join_room', data: { roomId, resumeToken } });
+    const joined = await waitForMessage(resumed, 'room_joined');
+    assert.deepEqual(joined.state.task, state.task);
+    assert.equal(joined.common.preset, '2p_pair');
+    assert.equal(joined.common.mine, true);
+    host.msgs.length = 0;
+    resumed.send({ type: 'common:unfreeze' });
+    while (!host.msgs.some(msg => msg.type === 'common:snapshot' && !msg.common.frozen)) {
+      await once(host.ws, 'message', { signal: AbortSignal.timeout(3000) });
+    }
+    host.msgs.length = 0;
+    host.send(skip);
+    const next = (await waitForMessage(host, 'game_state')).state;
+    assert.equal(next.currentPlayer, 1);
+    assert.deepEqual(next.scores, [0, 0]);
+    assert.equal((await waitForMessage(host, 'common:snapshot')).common.seats[0].skipCount, 1);
+    host.ws.close();
+    resumed.ws.close();
+  });
+});

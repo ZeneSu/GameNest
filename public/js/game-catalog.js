@@ -411,6 +411,19 @@
       supportsAI: true,
       maxPlayers: 4,
     },
+    peachslots: {
+      name: '桃色老虎机',
+      icon: '✦',
+      subtitle: '三列停下，揭晓你的双人默契挑战',
+      description: '转出地点、动作和部位，自愿完成互动，率先积满 100 点欲望值。',
+      players: '2-4人',
+      duration: '约15分钟',
+      category: '派对同乐',
+      tags: ['轮流', '互动'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: '/assets/party/peachslots.webp'
+    },
     pairquiz: {
       name: '色心成双',
       icon: '◇',
@@ -689,6 +702,7 @@
     'truthdare',
     'partyludo',
     'pairquiz',
+    'peachslots',
     'werewolf',
     'sanguo',
     'snakebattle',

@@ -1,0 +1,200 @@
+// Reel timing and Web Animations adapted from johakr/html5-slot-machine
+// Copyright (c) 2017 Johannes Kronmüller, MIT. See /peachslots-LICENSE.txt.
+(() => {
+  const rules = PeachSlots;
+  const local = document.getElementById('psLocal');
+  const columns = ['地点', '动作', '部位'];
+  const tiers = { light: '轻松', medium: '进阶', heavy: '挑战' };
+  const effects = {
+    wild: '任选一列，换一个同档词。',
+    hold: '选一列保留，另外两列重新转动。',
+    double: '本次完成可获得 20 点。',
+    swap: '本轮已重新配对，双人时交换执行者。',
+  };
+  const credit = '<a class="ps-credit" href="/peachslots-LICENSE.txt">转轮 · Johannes Kronmüller · MIT</a>';
+  const escape = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+  let root, state, me, deck, loading, roles, cap, frozen = false;
+  let animations = [];
+
+  function load() {
+    if (loading) return;
+    loading = true;
+    fetch('/peachslots.json').then(response => response.json()).then(data => {
+      deck = data;
+      if (local) setup();
+      else if (root) draw();
+    }).catch(() => {
+      loading = false;
+      if (!root) return;
+      root.innerHTML = '<button>词库加载失败，点此重试</button>';
+      root.querySelector('button').onclick = load;
+    });
+  }
+
+  function setup() {
+    state = null;
+    root.innerHTML = `<section class="ps-panel">
+      <img class="ps-cover" alt="" src="/assets/party/peachslots.webp">
+      <h1>桃色老虎机</h1>
+      <p>18+ · 先约定边界。每次互动都需双方同意，任何人可暂停。</p>
+      <label>同屏人数 <select id="psCount"><option>2</option><option selected>3</option><option>4</option></select></label>
+      <p id="psSeats"></p>
+      <label>共同上限 <select id="psCap"><option value="light">轻松 · 隔空互动</option>
+        <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲吻</option></select></label>
+      <p>按参与者能接受的最低档选择。完成加 10，跳过不扣分，先到 100 获胜。</p>
+      <button class="ps-primary">开始轮玩</button>${credit}</section>`;
+    const count = root.querySelector('#psCount');
+    count.onchange = () => {
+      roles = Object.values(ROLE_PRESETS[count.value === '4' ? '4p_swap' : '3p_hwb']).slice(0, Number(count.value));
+      root.querySelector('#psSeats').textContent = roles.join(' · ');
+    };
+    count.onchange();
+    root.querySelector('button').onclick = () => {
+      cap = root.querySelector('#psCap').value;
+      state = rules.createState();
+      rules.initGame(state, roles.length);
+      document.getElementById('psFreeze').hidden = false;
+      draw();
+    };
+  }
+
+  function name(index) {
+    if (local) return roles[index];
+    const seat = window.roomCommon?.seats.find(s => s.index === index);
+    return seat ? escape(seat.nickname) + ' · ' + escape(seat.label) : escape(window.getPlayerName(index));
+  }
+
+  function move(action, extra = {}) {
+    if (frozen || animations.length) return;
+    const request = { action, revision: state.revision, ...extra };
+    if (!local) return window.makeGameMove(request);
+    const previous = state.task?.words.slice();
+    if (!rules.handleMove(request, state, state.currentPlayer, deck, cap)) draw(previous);
+  }
+
+  function setFrozen(value) {
+    frozen = value;
+    for (const animation of animations) {
+      if (value) animation.pause();
+      else animation.play();
+    }
+  }
+
+  function spin(previous) {
+    const reels = root.querySelectorAll('.ps-strip');
+    if (!reels[0].animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const controls = root.querySelector('.ps-result');
+    const running = [];
+    reels.forEach((strip, i) => {
+      const target = state.task.words[i];
+      if (previous?.[i] === target) return;
+      const factor = 1 + Math.pow(i / 2, 2);
+      const items = deck[state.task.tier][i];
+      const tape = [previous?.[i] || columns[i], ...items, target];
+      strip.innerHTML = tape.map(word => `<span>${escape(word)}</span>`).join('');
+      const animation = strip.animate([
+        { top: '0%', filter: 'blur(0)' },
+        { filter: 'blur(2px)', offset: 0.5 },
+        { top: -(tape.length - 1) * 100 + '%', filter: 'blur(0)' },
+      ], { duration: factor * 750, easing: 'ease-in-out', fill: 'forwards' });
+      if (frozen) animation.pause();
+      running.push(animation);
+    });
+    animations = running;
+    controls.hidden = true;
+    Promise.allSettled(running.map(animation => animation.finished)).then(() => {
+      if (animations !== running) return;
+      animations = [];
+      controls.hidden = false;
+    });
+  }
+
+  function specialControls(task) {
+    if (task.used || !['wild', 'hold'].includes(task.special)) return '';
+    if (task.special === 'hold') {
+      return columns.map((label, index) => `<button data-hold="${index}">锁${label}</button>`).join('');
+    }
+    return `<select aria-label="万能换词">${columns.map((label, i) =>
+      `<optgroup label="${label}">${deck[task.tier][i].map((word, j) => word === task.words[i] ? '' :
+        `<option value="${i}-${j}">${label} · ${escape(word)}</option>`).join('')}</optgroup>`).join('')}</select>
+      <button data-wild>换词</button>`;
+  }
+
+  function draw(previous) {
+    const { task, scores, currentPlayer, winner } = state;
+    const active = local || me === currentPlayer;
+    const done = winner !== null;
+    const action = task ? `<div>${specialControls(task)}</div>
+      <button data-action="skip">跳过</button>
+      <button class="ps-primary" data-action="complete">双方已完成 +${task.special === 'double' ? 20 : 10}</button>`
+      : '<button class="ps-primary" data-action="spin">转动三列</button>';
+    root.innerHTML = `<section class="ps-panel">
+      <small>桃色老虎机 · 欲望值先到 100 获胜</small>
+      <h2>${done ? (winner === -1 ? '本局结束' : name(winner) + ' 获胜') : '轮到 ' + name(currentPlayer)}</h2>
+      <div class="ps-scores">${scores.map((score, i) => state.left[i] ? '' :
+        `<div class="${i === currentPlayer ? 'ps-active' : ''}">${name(i)} <b>${score}</b>
+          <progress value="${score}" max="100" aria-label="欲望值"></progress></div>`).join('')}</div>
+      <div class="ps-machine">${columns.map((label, i) => `<div><small>${label}</small>
+        <div class="ps-reel"><div class="ps-strip"><span>${task ? escape(task.words[i]) : '✦'}</span></div></div></div>`).join('')}</div>
+      <div class="ps-result" aria-live="polite">
+        ${task ? `<small>${tiers[task.tier]} · ${name(task.actor)} → ${name(task.partner)}</small>
+          <p>${escape(task.words.join(' · '))}</p>
+          ${task.special ? `<p class="ps-effect">✦ ${rules.specials[task.special]} · ${task.used ? '已使用' : effects[task.special]}</p>` : ''}` : ''}
+        ${done ? (local ? '<button data-again>重新开局</button>' : '') : active ? action : '等待当前玩家操作'}
+      </div>
+      <small>18+ · 双方自愿，随时暂停。完成加 10，跳过不扣分。</small>
+      ${credit}</section>`;
+    root.querySelectorAll('[data-action]').forEach(button => {
+      button.onclick = () => move(button.dataset.action);
+    });
+    root.querySelectorAll('[data-hold]').forEach(button => {
+      button.onclick = () => move('hold', { column: Number(button.dataset.hold) });
+    });
+    const wild = root.querySelector('[data-wild]');
+    if (wild) wild.onclick = () => {
+      const [column, index] = root.querySelector('select').value.split('-').map(Number);
+      move('wild', { column, word: deck[task.tier][column][index] });
+    };
+    const again = root.querySelector('[data-again]');
+    if (again) again.onclick = () => {
+      document.getElementById('psFreeze').hidden = true;
+      setup();
+    };
+    if (task && previous !== null) spin(previous);
+  }
+
+  function reset() {
+    for (const animation of animations) animation.cancel();
+    animations = [];
+    root = state = null;
+  }
+
+  if (local) {
+    root = local;
+    const pause = document.getElementById('psPaused');
+    document.getElementById('psFreeze').onclick = () => {
+      setFrozen(true);
+      pause.showModal();
+    };
+    pause.oncancel = e => e.preventDefault();
+    pause.onclose = () => setFrozen(false);
+    load();
+  } else {
+    window.gameRenderers = window.gameRenderers || new Map();
+    window.gameRenderers.set('peachslots', {
+      render(next, container, index) {
+        const previous = state && next.revision !== state.revision ? state.task?.words : null;
+        reset();
+        root = container;
+        state = next;
+        me = index;
+        frozen = !!window.roomCommon?.frozen;
+        if (deck) draw(previous);
+        else load();
+      },
+      onSafety(common) { setFrozen(common.frozen); },
+      onReturnToLobby: reset,
+    });
+  }
+})();
