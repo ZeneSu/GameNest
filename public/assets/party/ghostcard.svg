@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320">
+  <defs>
+    <radialGradient id="felt"><stop stop-color="#ac3349"/><stop offset="1" stop-color="#200c17"/></radialGradient>
+    <g id="back" stroke="#f3c983" fill="#741f35" stroke-width="3">
+      <rect width="133" height="201" rx="12"/>
+      <path d="M66 12 121 100 66 189 12 100Z M12 12H121V189H12Z"/>
+      <circle cx="66" cy="100" r="30"/>
+    </g>
+  </defs>
+  <path fill="url(#felt)" d="M0 0H480V320H0Z"/>
+  <use href="#back" transform="translate(91 94) rotate(-23 66 100)"/>
+  <use href="#back" transform="translate(256 71) rotate(26 66 100)"/>
+  <g transform="translate(170 39) rotate(-7 66 100)">
+    <rect width="144" height="224" rx="12" fill="#151119" stroke="#ffd895" stroke-width="4"/>
+    <path fill="#fbd794" d="M25 168V102a47 47 0 0 1 94 0v66l-24-16-23 16-23-16Z"/>
+    <path fill="#151119" d="M42 96q19 3 22 18Q43 114 42 96M102 96q-19 3-22 18Q101 114 102 96"/>
+    <path fill="#de435a" d="m72 14 9 14-9 14-9-14ZM72 182l9 14-9 14-9-14Z"/>
+  </g>
+</svg>

@@ -56,7 +56,7 @@ const AWAY_ASK_MS = 8000 * GRACE_SCALE;
 const IDLE_ASK_MS = 20000 * GRACE_SCALE;
 const IDLE_ASK_SLOW_MS = 60000 * GRACE_SCALE;
 const SLOW_GAMES = new Set(['chess', 'chinesechess', 'go9', 'gomoku', 'checkers', 'reversi', 'connect4', 'battleship',
-  'rummikub', 'davinci', 'pool', 'minigolf', 'sheeptile', 'posedice', 'lovedice', 'partywheel']); // a long think is normal here
+  'rummikub', 'davinci', 'pool', 'minigolf', 'sheeptile', 'posedice', 'lovedice', 'ghostcard', 'partywheel']); // a long think is normal here
 const BETWEEN_HANDS = /^(round_?end|matchEnd|settle|showdown|reveal|ended|continue_vote)$/i;
 let activePort = PORT;
 
@@ -633,7 +633,7 @@ function waitedSeats(room, gameMod) {
   for (const [ws, info] of room.players) if (!info.spectator) people.set(info.index, { ws, info });
   let seats;
   // The partner can decline without being a required actor.
-  if (['posedice', 'lovedice', 'partywheel'].includes(room.game)) seats = [getCurrentActor(room.state, gameMod)];
+  if (['posedice', 'lovedice', 'ghostcard', 'partywheel'].includes(room.game)) seats = [getCurrentActor(room.state, gameMod)];
   else if (gameMod.realtime) seats = [...people.keys()].filter((i) => people.get(i).info.disconnectedAt);
   else {
     try {
@@ -1586,7 +1586,7 @@ wss.on('connection', (ws) => {
       if (!currentRoom) return;
       const code = common.update(currentRoom, ws, type, data || {});
       if (code) return ws.send(JSON.stringify({ type: 'common:error', code }));
-      if (['peachslots', 'posedice', 'lovedice', 'partywheel'].includes(currentRoom.game) && currentRoom.phase === 'playing' &&
+      if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'partywheel'].includes(currentRoom.game) && currentRoom.phase === 'playing' &&
           gameRegistry[currentRoom.game].limit(currentRoom.state, common.effectiveCap(currentRoom))) {
         broadcastGameView(currentRoom, 'game_state');
       }
@@ -1878,7 +1878,7 @@ wss.on('connection', (ws) => {
         }));
         return;
       }
-      if (room.game === 'lovedice' && room.phase === 'playing') {
+      if (['lovedice', 'ghostcard'].includes(room.game) && room.phase === 'playing') {
         return ws.send(JSON.stringify({ type: 'error', message: serverT(room, 'game_started') }));
       }
       // Clean up stale connections (WS closed but close event hasn't fired yet)
@@ -1997,7 +1997,7 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    if (currentRoom?.game === 'lovedice' && ['start_game', 'game_restart'].includes(type)) {
+    if (['lovedice', 'ghostcard'].includes(currentRoom?.game) && ['start_game', 'game_restart'].includes(type)) {
       if (currentRoom.common.frozenBy) {
         return ws.send(JSON.stringify({ type: 'common:error', code: 'ERR_ROOM_FROZEN' }));
       }
@@ -2049,7 +2049,8 @@ wss.on('connection', (ws) => {
         currentRoom.state.dealerIndex = Math.floor(Math.random() * totalPlayers);
       }
       if (gameMod && gameMod.initGame) {
-        gameMod.initGame(currentRoom.state, totalPlayers);
+        if (currentRoom.game === 'ghostcard') gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom));
+        else gameMod.initGame(currentRoom.state, totalPlayers);
       }
 
       ensureMatch(currentRoom, true);
@@ -2280,7 +2281,7 @@ wss.on('connection', (ws) => {
         return;
       }
       if ((currentRoom.game === 'partyludo' && data.action === 'reject') ||
-          (['peachslots', 'posedice', 'lovedice', 'partywheel'].includes(currentRoom.game) && data.action === 'skip' && !waiveSkip) ||
+          (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'partywheel'].includes(currentRoom.game) && data.action === 'skip' && !waiveSkip) ||
           (currentRoom.game === 'pairquiz' && data.action === 'answer' && data.choice === null)) {
         common.update(currentRoom, ws, 'common:skip');
         broadcastCommon(currentRoom);
@@ -2381,7 +2382,8 @@ wss.on('connection', (ws) => {
       compactSeats(currentRoom);
       broadcastCommon(currentRoom);
       rearmOfflineSeats(currentRoom);
-      currentRoom.state = gameMod.createState();
+      // Keep the previous opener, scores and revision for the next deal.
+      if (currentRoom.game !== 'ghostcard') currentRoom.state = gameMod.createState();
       applyRuntimeState(currentRoom, totalPlayers);
       if (prevTexas) gameMod.carryOver(prevTexas, currentRoom.state, totalPlayers, texasSeats);
 
@@ -2411,7 +2413,8 @@ wss.on('connection', (ws) => {
       }
 
       if (gameMod && gameMod.initGame) {
-        gameMod.initGame(currentRoom.state, totalPlayers);
+        if (currentRoom.game === 'ghostcard') gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom));
+        else gameMod.initGame(currentRoom.state, totalPlayers);
       }
 
       currentRoom.phase = 'playing';
