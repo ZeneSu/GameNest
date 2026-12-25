@@ -424,6 +424,19 @@
       maxPlayers: 4,
       cover: '/assets/party/partywheel.webp'
     },
+    lovedice: {
+      name: '吹牛骰 · 情侣 / 绿帽版',
+      icon: '⚄',
+      subtitle: '五骰藏真心，听谁在说谎',
+      description: '两人情侣对局，三到四人自愿扮演虚构成年角色。逐次加叫或开盅，输家抽任务。',
+      players: '2-4人',
+      duration: '约10分钟',
+      category: '派对同乐',
+      tags: ['骰子', '推理'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: '/assets/game-covers/liarsdice.webp'
+    },
     posedice: {
       name: '姿势骰',
       icon: '⚄',
@@ -729,6 +742,7 @@
     'partyludo',
     'pairquiz',
     'peachslots',
+    'lovedice',
     'posedice',
     'partywheel',
     'werewolf',

@@ -12,6 +12,7 @@ module.exports = {
   'kick_disallowed_playing': 'Cannot remove a player during a game',
   'kicked_by_host': 'You were removed by the host',
   'game_no_ai': 'This game does not support AI',
+  'lovedice_count': 'Wait for the chosen number of players or change the room size.',
   'room_full': 'Room is full',
   'room_not_found': 'Room not found or has ended',
   'game_started': 'Game already started',
