@@ -62,6 +62,7 @@ let activePort = PORT;
 
 // Load game registry
 const { LAUNCHED_GAMES } = require('./games/lib/launch');
+const common = require('./games/lib/common');
 const gameRegistry = Object.create(null);
 const gamesDir = path.join(__dirname, 'games');
 // Temporary startup isolation for Android crash triage.
@@ -466,6 +467,7 @@ function createRoom(ws, gameType, lang) {
   if (!roomId) return null;
   const room = {
     game: gameType,
+    common: common.create(),
     maxPlayers: gameMod.maxPlayers,
     _lang: lang || 'zh',
     players: new Map(),
@@ -488,6 +490,14 @@ function createRoom(ws, gameType, lang) {
   return { roomId, room };
 }
 
+function broadcastCommon(room) {
+  for (const [client, info] of room.players) {
+    if (client.readyState === 1) client.send(JSON.stringify({
+      type: 'common:snapshot', common: common.publicSnapshot(room, info),
+    }));
+  }
+}
+
 function sendToRoom(room, data, excludeWs) {
   const payload = JSON.stringify(data);
   for (const client of room.players.keys()) {
@@ -495,6 +505,7 @@ function sendToRoom(room, data, excludeWs) {
       client.send(payload);
     }
   }
+  if (data.players && ['room_update', 'player_joined', 'player_left'].includes(data.type)) broadcastCommon(room);
 }
 
 function broadcastRoom(room, data) {
@@ -504,6 +515,7 @@ function broadcastRoom(room, data) {
 function broadcastHostChanged(room) {
   const info = room.hostWS && room.players.get(room.hostWS);
   if (info) broadcastRoom(room, { type: 'host_changed', hostIndex: info.index, name: info.name });
+  if (info) broadcastCommon(room);
 }
 
 // Illustrated avatar ids (public/js/ui/avatar.js). A new seat gets a random one nobody in the room has.
@@ -1553,6 +1565,18 @@ wss.on('connection', (ws) => {
     if (!msg || typeof msg !== 'object') return;
     const { type, data } = msg;
 
+    if (typeof type === 'string' && type.startsWith('common:')) {
+      if (!currentRoom) return;
+      const code = common.update(currentRoom, ws, type, data || {});
+      if (code) return ws.send(JSON.stringify({ type: 'common:error', code }));
+      if (type === 'common:set_nickname') {
+        const info = currentRoom.players.get(ws);
+        info.name = uniqueRoomName(currentRoom, ws, info.name);
+        broadcastRoom(currentRoom, { type: 'room_update', phase: currentRoom.phase, players: roomPlayersList(currentRoom) });
+      } else broadcastCommon(currentRoom);
+      return;
+    }
+
     // --- create_room ---
     if (type === 'create_room') {
       const { game, lang } = data || {};
@@ -1571,6 +1595,7 @@ wss.on('connection', (ws) => {
       currentRoom = rooms.get(result.roomId);
       ws.send(JSON.stringify({
         type: 'room_created',
+        common: common.publicSnapshot(currentRoom, currentRoom.players.get(ws)),
         roomId: result.roomId,
         game,
         maxPlayers: currentRoom.maxPlayers, minPlayers: minPlayersOf(currentRoom), botNightmare: hasNightmareBot(currentRoom),
@@ -1783,6 +1808,7 @@ wss.on('connection', (ws) => {
         currentRoomId = roomId;
         currentRoom = room;
         ws.send(JSON.stringify({ type: 'room_joined', roomId, game: room.game, maxPlayers: room.maxPlayers, minPlayers: minPlayersOf(room), botNightmare: hasNightmareBot(room),
+          common: common.publicSnapshot(room, info),
           playerIndex: gameSeat(info), players: roomPlayersList(room), state: viewFor(room, gameSeat(info)), match: room.match || null, phase: room.phase,
           spectator: !!info.spectator, spectators: roomSpectatorsList(room),
           options: room.options, isPrivate: !!room.isPrivate, resumeToken: info.resumeToken }));
@@ -1815,6 +1841,7 @@ wss.on('connection', (ws) => {
         currentRoom = room;
         ws.send(JSON.stringify({
           type: 'room_joined',
+          common: common.publicSnapshot(room, existing[1]),
           roomId,
           game: room.game,
           maxPlayers: room.maxPlayers, minPlayers: minPlayersOf(room), botNightmare: hasNightmareBot(room),
@@ -1877,6 +1904,7 @@ wss.on('connection', (ws) => {
 
       ws.send(JSON.stringify({
         type: 'room_joined',
+        common: common.publicSnapshot(room, room.players.get(ws)),
         roomId,
         game: room.game,
         maxPlayers: room.maxPlayers, minPlayers: minPlayersOf(room), botNightmare: hasNightmareBot(room),
@@ -1975,6 +2003,8 @@ wss.on('connection', (ws) => {
 
       seatSpectators(currentRoom);
       compactSeats(currentRoom); // seats must be 0..n-1 for initGame
+      common.start(currentRoom, totalPlayers);
+      broadcastCommon(currentRoom);
       // return_to_room clears the state; a start from the waiting room needs a fresh one
       if (!currentRoom.state) currentRoom.state = gameMod.createState();
       currentRoom.phase = 'playing';
@@ -2178,6 +2208,10 @@ wss.on('connection', (ws) => {
     // --- game_move ---
     if (type === 'game_move') {
       if (!currentRoom) return;
+      if (currentRoom.common.frozenBy) {
+        ws.send(JSON.stringify({ type: 'common:error', code: 'ERR_ROOM_FROZEN' }));
+        return;
+      }
       const gameMod = gameRegistry[currentRoom.game];
       if (!gameMod) return;
       const playerInfo = currentRoom.players.get(ws);
@@ -2195,6 +2229,7 @@ wss.on('connection', (ws) => {
       syncAbsentSeats(currentRoom);
       let err;
       try {
+        if (currentRoom.game === 'truthdare') gameMod.limitDecks(currentRoom.state, common.effectiveCap(currentRoom));
         err = gameMod.handleMove(data, currentRoom.state, playerInfo.index);
       } catch (e) {
         console.error(`[${currentRoom.game}] handleMove threw:`, e);
@@ -2205,6 +2240,10 @@ wss.on('connection', (ws) => {
         // A non-fatal wrong sudoku entry costs a life: let everyone see it now, not on the next tick.
         if (currentRoom.game === 'sudoku' && err === 'su_wrong') broadcastGameView(currentRoom, 'game_state');
         return;
+      }
+      if (currentRoom.game === 'partyludo' && data.action === 'reject') {
+        common.update(currentRoom, ws, 'common:skip');
+        broadcastCommon(currentRoom);
       }
       if (currentRoom._waitSince) currentRoom._waitSince.delete(playerInfo.index); // they are playing: the wait starts over
 
@@ -2300,6 +2339,7 @@ wss.on('connection', (ws) => {
         swapMatchSeats(currentRoom);
       }
       compactSeats(currentRoom);
+      broadcastCommon(currentRoom);
       rearmOfflineSeats(currentRoom);
       currentRoom.state = gameMod.createState();
       applyRuntimeState(currentRoom, totalPlayers);
@@ -2390,6 +2430,7 @@ wss.on('connection', (ws) => {
         return;
       }
       currentRoom.phase = 'lobby';
+      currentRoom.common.started = false;
       currentRoom.readyPlayers = new Set();
       currentRoom.state = null;
       clearAllRoomTimers(currentRoom);

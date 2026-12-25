@@ -50,6 +50,13 @@ exports.initGame = function (state, playerCount) {
   state.drawCount = 0;
 };
 
+exports.limitDecks = function (state, cap) {
+  const keys = Object.values(intensityDecks);
+  const allowed = keys.slice(0, keys.indexOf(intensityDecks[cap]) + 1);
+  const filtered = state.enabledDecks.filter(key => allowed.includes(key) || (key === 'custom' && cap === 'heavy'));
+  state.enabledDecks = filtered.length ? filtered : [intensityDecks[cap]];
+};
+
 exports.handleMove = function (data, state, playerIndex) {
   if (!state || state.winner !== null) return 'g_game_over';
   const action = data && data.action;

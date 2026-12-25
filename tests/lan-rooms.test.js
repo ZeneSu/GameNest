@@ -192,6 +192,55 @@ async function waitForMessage(peer, type) {
   return peer.msgs.find(msg => msg.type === type);
 }
 
+test('common snapshots survive resume, freeze both clients and cap Truth or Dare draws', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const created = await requestRoom(host, 'truthdare');
+    assert.equal(created.common.preset, '3p_hwb');
+    const guest = await client();
+    const roomId = created.roomId;
+    guest.send({ type: 'join_room', data: { roomId } });
+    const { resumeToken } = await waitForMessage(guest, 'room_joined');
+    host.send({ type: 'set_option', data: { key: 'intensity', value: 'heavy' } });
+    await waitForMessage(guest, 'room_update');
+    guest.msgs.length = 0;
+    guest.send({ type: 'common:calibration', data: { color: 'red' } });
+    guest.send({ type: 'player_ready' });
+    await waitForMessage(guest, 'room_update');
+    host.send({ type: 'start_game' });
+    for (const peer of [host, guest]) {
+      await waitForMessage(peer, 'game_started');
+      peer.msgs.length = 0;
+    }
+    guest.send({ type: 'common:freeze' });
+    for (const peer of [host, guest]) {
+      const { common } = await waitForMessage(peer, 'common:snapshot');
+      assert.equal(common.frozen, true);
+      assert.equal(common.calibration, peer === host ? null : 'red');
+    }
+    const draw = { type: 'game_move', data: { action: 'draw', kind: 'truth' } };
+    host.send(draw);
+    assert.equal((await waitForMessage(host, 'common:error')).code, 'ERR_ROOM_FROZEN');
+    guest.ws.close();
+    const resumed = await client();
+    resumed.send({ type: 'join_room', data: { roomId, resumeToken } });
+    const { common } = await waitForMessage(resumed, 'room_joined');
+    assert.equal(common.mine, true);
+    assert.equal(common.calibration, 'red');
+    assert.equal(common.effectiveCap, 'light');
+    host.msgs.length = 0;
+    resumed.send({ type: 'common:unfreeze' });
+    resumed.send({ type: 'common:skip' });
+    resumed.send(draw);
+    const { state } = await waitForMessage(host, 'game_state');
+    assert.equal(state.currentCard.deck, 'icebreaker');
+    assert.equal(state.drawCount, 1);
+    assert.equal(host.msgs.filter(m => m.common).at(-1).common.seats[1].skipCount, 1);
+    host.ws.close();
+    resumed.ws.close();
+  });
+});
+
 test('same-tab refresh reclaims the host even before the previous socket closes', async () => {
   await withServer('server.js', async () => {
     const host = await client();

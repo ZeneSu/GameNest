@@ -7,7 +7,7 @@
     .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const key = 'gn.partyLudo.v1';
   let root, state, me, library, animation, lastRoll, loading, pendingResult, dismissedRoll;
-  let settings = { count: 2, seats: [], edits: [] };
+  let settings = { count: 3, seats: [], edits: [] };
 
   function save() {
     if (!local) return;
@@ -19,8 +19,11 @@
   }
 
   function defaults(i) {
-    return { name: local ? '玩家' + (i + 1) : window.getPlayerName(i),
-      role: roles[i % roles.length], mixed: false, ids: [] };
+    const seat = !local && window.roomCommon?.seats.find(p => p.index === i);
+    const swap = local ? settings.count === 4 : window.roomCommon?.preset === '4p_swap';
+    const role = swap ? roles[i % 2] : roles[Math.min(i, 2)];
+    const label = swap ? ['夫妻A夫', '夫妻A妻', '夫妻B夫', '夫妻B妻'][i] : rules.roles[role];
+    return { name: seat?.label || label, role, mixed: false, ids: [] };
   }
 
   function options(entries, selected) {
@@ -33,9 +36,19 @@
     const modal = document.createElement('dialog');
     modal.className = 'pl-dialog';
     modal.innerHTML = html;
+    if (!local && me >= 0) {
+      const freeze = document.createElement('button');
+      freeze.textContent = 'Freeze 暂停';
+      freeze.onclick = window.freezeRoom;
+      modal.append(freeze);
+    }
     modal.onclose = () => modal.remove();
     root.append(modal);
-    modal.showModal();
+    if (!local && window.roomCommon?.frozen) {
+      document.getElementById('pausedRoom').addEventListener('close', () => {
+        if (modal.isConnected) modal.showModal();
+      }, { once: true });
+    } else modal.showModal();
     return modal;
   }
 
@@ -132,7 +145,13 @@
       <small>★ 及相邻格抽奖励 · 相遇时由对方执行，拒绝回起点 · 先到 52 步获胜</small>
     </section>`;
     root.querySelectorAll('[data-count]').forEach(button => button.onclick = () => {
+      const previous = settings.seats.map((_, i) => defaults(i));
       settings.count = Number(button.dataset.count);
+      settings.seats.forEach((seat, i) => {
+        const next = defaults(i);
+        if (seat.name === previous[i].name) seat.name = next.name;
+        if (!seat.ids.length && seat.role === previous[i].role) seat.role = next.role;
+      });
       save();
       setup();
     });

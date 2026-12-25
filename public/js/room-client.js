@@ -234,6 +234,59 @@
     }
   }
 
+  let thawTimer;
+  function renderSafety(c) {
+    const panel = document.getElementById('roomSafety');
+    const paused = document.getElementById('pausedRoom');
+    const expanded = panel.dataset.started === String(c.started) ? panel.querySelector('details').open : !c.started;
+    panel.dataset.started = c.started;
+    const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
+    const colors = { red: '红 · 轻松', yellow: '黄 · 进阶', green: '绿 · 挑战' };
+    panel.hidden = false;
+    panel.innerHTML = `
+      <button class="freeze" style="float:right" ${spectating ? 'disabled' : ''}>Freeze 暂停</button>
+      <details ${expanded ? 'open' : ''}><summary>边界与角色 · 上限 ${levels[c.effectiveCap]}</summary>
+        <p>18+ · 先征得同意，任何人都能叫停。${game === 'truthdare' ? '抽题不超过全员最低档。' : '请按全员最低档协商选包。'}</p>
+        <label>角色 <select id="partyPreset" ${!isHost || c.started ? 'disabled' : ''}>
+          <option value="3p_hwb">夫妻与单男</option><option value="4p_swap">两对夫妻</option><option value="4p_hbb">夫妻与两名单男</option>
+        </select></label>
+        <label>强度上限 <select id="partyCap" ${spectating ? 'disabled' : ''}>
+          ${Object.keys(levels).map(key => `<option value="${key}">${levels[key]}</option>`).join('')}
+        </select></label>
+        <div>我的边界 ${Object.entries(colors).map(([color, label]) =>
+          `<button data-color="${color}" aria-pressed="${c.calibration === color}" ${spectating ? 'disabled' : ''}>${label}</button>`).join('')}</div>
+        ${c.seats.map(p => `<small>${escapeHtml(p.nickname)} · ${p.label} · 跳过 ${p.skipCount}${c.readySeats.includes(p.index) ? ' · 已校准' : ''}</small>`).join('')}
+        ${c.started && !spectating && game === 'truthdare' ? '<button id="countSkip">记一次跳过</button>' : ''}
+      </details>`;
+    const preset = panel.querySelector('#partyPreset');
+    preset.value = c.preset;
+    preset.onchange = () => send('common:set_preset', { preset: preset.value });
+    const cap = panel.querySelector('#partyCap');
+    cap.value = c.intensity;
+    for (const option of cap.options) option.disabled = c.started && option.index > cap.selectedIndex;
+    cap.onchange = () => send('common:set_intensity', { intensity: cap.value });
+    panel.querySelectorAll('[data-color]').forEach(btn => {
+      btn.onclick = () => send('common:calibration', { color: btn.dataset.color });
+    });
+    const skip = panel.querySelector('#countSkip');
+    if (skip) skip.onclick = () => send('common:skip');
+    window.freezeRoom = () => send('common:freeze');
+    panel.querySelector('.freeze').onclick = window.freezeRoom;
+    clearTimeout(thawTimer);
+    if (!c.frozen) return paused.close();
+    paused.oncancel = event => event.preventDefault();
+    if (!paused.open) paused.showModal();
+    const thaw = paused.querySelector('button');
+    thaw.onclick = () => send('common:unfreeze');
+    thaw.hidden = !c.mine && !isHost;
+    thaw.disabled = !c.mine && c.hostWait > 0;
+    thaw.textContent = thaw.disabled ? '房主可在暂停满 30 秒后解除' : '解除暂停';
+    if (thaw.disabled) thawTimer = setTimeout(() => {
+      thaw.disabled = false;
+      thaw.textContent = '解除暂停';
+    }, c.hostWait);
+  }
+
   function i18nStatic() {
     if (typeof _t !== 'function') return;
     var nd;
@@ -642,7 +695,10 @@
       }
 
       const handler = handlerMap.get(msg.type);
+      if (msg.common) window.roomCommon = msg.common;
       if (typeof handler === 'function') handler(msg);
+      if (msg.common) renderSafety(msg.common);
+      if (msg.type === 'common:error') notify(msg.code === 'ERR_ROOM_FROZEN' ? '全房已暂停' : '当前无法修改房间设置');
     };
     ws.onclose = () => {
       if (sock !== ws) return; // superseded by a newer socket
@@ -2080,10 +2136,11 @@
 
     // Name input → send on change
     if (nameInput) {
+      nameInput.maxLength = 12;
       nameInput.onchange = function() {
         var val = nameInput.value.trim();
         if (val && val.length > 0) {
-          send('set_name', { name: val });
+          send('common:set_nickname', { nickname: val });
           GNSession.saveName(val);
         }
       };
