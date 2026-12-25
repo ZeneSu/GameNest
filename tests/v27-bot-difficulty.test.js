@@ -83,7 +83,7 @@ async function startSpyServer(logPath) {
     "  }) + '\\n');",
     "  return origTick(state);",
     "};",
-    "require('./server.js');",
+    "require('./tests/fixtures/upstream-server.js');",
   ].join('\n');
 
   const srv = spawn(process.execPath, ['-e', spyBootstrap], {

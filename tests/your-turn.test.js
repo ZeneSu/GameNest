@@ -19,7 +19,7 @@ function getJson(path) {
 }
 
 test('yourTurn in game_started and /api/share-url', async () => {
-  const srv = spawn(process.execPath, ['server.js'], {
+  const srv = spawn(process.execPath, ['tests/fixtures/upstream-server.js'], {
     env: { ...process.env, PORT: String(PORT) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

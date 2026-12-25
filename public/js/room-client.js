@@ -223,7 +223,7 @@
     renderMetaPills('waitingMeta', [gameInfo.category, gameInfo.players, gameInfo.duration]);
     renderFacts('stageMeta', [gameInfo.category, gameInfo.players, gameInfo.duration]);
     // Show connecting status until first server response arrives
-    document.title = 'GameNest — ' + _t('room');
+    document.title = '烛光小聚 — ' + _t('room');
     el.waitingStatus.textContent = _t('connecting_room');
   }
 
@@ -581,6 +581,7 @@
       try { saved = JSON.parse(localStorage.getItem('gn_opts_' + game) || 'null'); } catch (e) {}
       if (!saved || typeof saved !== 'object') return;
       Object.keys(saved).forEach(function(k) {
+        if (game === 'truthdare' && ['enabledDecks', 'customTruths', 'customDares'].includes(k)) return;
         roomOptions[k] = saved[k];
         send('set_option', { key: k, value: saved[k] });
       });
@@ -1120,7 +1121,7 @@
     el.profileEdit.style.display = 'none';
     el.gameStage.style.display = '';
     el.playerBar.style.display = '';
-    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover') ? 'none' : '';
+    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover' || game === 'truthdare') ? 'none' : '';
     // 动作条现在在文档流最底部、不遮挡棋盘，所有游戏都照常显示（观战的人没有重新开始）
     document.body.classList.add('gn-in-play');
     syncGameActions();
@@ -1305,38 +1306,17 @@
         );
       });
     } else if (game === 'truthdare') {
-      var tdDecks = [
-        ['icebreaker', _t('deck_icebreaker')],
-        ['party', _t('deck_party')],
-        ['deep', _t('deck_deep')],
-        ['challenge', _t('deck_challenge')],
-        ['custom', _t('deck_custom')]
-      ];
-      var tdEnabled = Array.isArray(roomOptions.enabledDecks) && roomOptions.enabledDecks.length > 0
-        ? roomOptions.enabledDecks : ['icebreaker', 'party', 'deep', 'challenge'];
-      var tdTruths = escapeHtml(roomOptions.customTruths || '');
-      var tdDares = escapeHtml(roomOptions.customDares || '');
-      var tdNames = tdDecks.filter(function(d) { return tdEnabled.indexOf(d[0]) >= 0; }).map(function(d) { return d[1]; }).join('、');
-      var truthCount = (roomOptions.customTruths || '').split(/\r?\n|[;；]/).filter(function(x) { return x.trim(); }).length;
-      var dareCount = (roomOptions.customDares || '').split(/\r?\n|[;；]/).filter(function(x) { return x.trim(); }).length;
-      parts.push(tdNames || _t('deck_custom'));
-      if (truthCount + dareCount > 0) parts.push(_t('deck_custom') + ' ' + (truthCount + dareCount));
+      var levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
+      var intensity = roomOptions.intensity || 'light';
+      parts.push('题目强度 · ' + levels[intensity]);
       builders.push(function(target) {
-        var tdDeckHtml = '';
-        tdDecks.forEach(function(d) {
-          var checked = tdEnabled.indexOf(d[0]) >= 0;
-          tdDeckHtml += '<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-size:13px;margin:2px 10px 2px 0;">' +
-            '<input type="checkbox" class="td-deck" value="' + d[0] + '"' + (checked ? ' checked' : '') + ' onchange="window._tdCollectDecks()">' + d[1] + '</label>';
+        var choices = Object.keys(levels).map(function(level) {
+          return '<label style="display:inline-block;padding:12px 14px 12px 0">' +
+            '<input type="radio" name="tdIntensity" value="' + level + '"' +
+            (intensity === level ? ' checked' : '') +
+            ' onchange="window._tdCollectDecks(this.value)"> ' + levels[level] + '</label>';
         });
-        target.insertAdjacentHTML('beforeend',
-          '<div style="font-size:13px;margin-bottom:8px;">' + _t('enable_decks') + ':<br>' + tdDeckHtml + '</div>' +
-          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px;">' +
-            '<label>' + _t('custom_truths') + '<textarea id="optTdTruths" rows="3" style="width:100%;margin-top:4px;border:1px solid var(--border);border-radius:8px;padding:6px;font-size:13px;box-sizing:border-box;" placeholder="' + _t('custom_truths_placeholder') + '">' + tdTruths + '</textarea></label>' +
-            '<label>' + _t('custom_dares') + '<textarea id="optTdDares" rows="3" style="width:100%;margin-top:4px;border:1px solid var(--border);border-radius:8px;padding:6px;font-size:13px;box-sizing:border-box;" placeholder="' + _t('custom_dares_placeholder') + '">' + tdDares + '</textarea></label>' +
-          '</div>' +
-          '<button type="button" class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="window._tdSaveCustom()">' + _t('save_custom_decks') + '</button>' +
-          '<div style="font-size:12px;color:var(--text-muted);margin-top:6px;">' + _t('truthdare_rule_hint') + '</div>'
-        );
+        target.insertAdjacentHTML('beforeend', '<fieldset><legend>题目强度</legend>' + choices.join('') + '</fieldset>');
       });
     } else if (game === 'werewolf') {
       var wwSpeech = roomOptions.speechTime || 60;
@@ -2491,7 +2471,7 @@
       lastTurnLine = text;
     }
     // These renderers draw their own whose-turn header; the generic line would be wrong for them.
-    if (['sanguo', 'werewolf', 'undercover', 'quizrace', 'blackjack', 'liarsdice', 'guandan', 'minigolf', 'reflexparty', 'charades', 'turtlesoup'].indexOf(game) !== -1) st.style.display = 'none';
+    if (['sanguo', 'werewolf', 'undercover', 'quizrace', 'blackjack', 'liarsdice', 'guandan', 'minigolf', 'reflexparty', 'charades', 'turtlesoup', 'truthdare'].indexOf(game) !== -1) st.style.display = 'none';
   }
 
   // Global helper: get a player's display name by index (falls back to 玩家N)
@@ -3500,19 +3480,8 @@
     renderGameOptions(false);
   };
 
-  window._tdCollectDecks = function() {
-    var arr = [];
-    document.querySelectorAll('.td-deck:checked').forEach(function(cb) { arr.push(cb.value); });
-    if (arr.length === 0) arr = ['icebreaker'];
-    window._setGameOption('enabledDecks', arr);
-  };
-
-  window._tdSaveCustom = function() {
-    var truths = document.getElementById('optTdTruths');
-    var dares = document.getElementById('optTdDares');
-    window._setGameOption('customTruths', truths ? truths.value : '');
-    window._setGameOption('customDares', dares ? dares.value : '');
-    if (document.querySelector('.td-deck[value="custom"]:checked')) window._tdCollectDecks();
+  window._tdCollectDecks = function(intensity) {
+    window._setGameOption('intensity', intensity);
   };
 
   // drawguess: 收集勾选的词库分类（数组直接作为 option value 保存）

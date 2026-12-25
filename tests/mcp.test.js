@@ -30,7 +30,7 @@ async function waitUp(port) {
 
 test('MCP agent plays tictactoe against a bot', { timeout: 90000, skip: !hasSdk && 'run npm install in mcp/ first' }, async (t) => {
   const port = await freePort();
-  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port) }), stdio: 'ignore' });
+  const srv = spawn(process.execPath, ['tests/fixtures/upstream-server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port) }), stdio: 'ignore' });
   const client = new Client({ name: 'test', version: '1.0.0' });
   t.after(async () => { try { await client.close(); } catch (e) { /* ignore */ } srv.kill(); });
   await waitUp(port);
@@ -51,7 +51,7 @@ test('MCP agent plays tictactoe against a bot', { timeout: 90000, skip: !hasSdk 
     'get_state', 'wait_for_turn', 'make_move', 'suggest_move', 'restart', 'next_round', 'return_to_room', 'send_message', 'leave_room']) assert.ok(tools.includes(n), 'missing tool ' + n);
 
   const games = await call('list_games');
-  assert.ok(games.find((g) => g.id === 'tictactoe'));
+  assert.deepStrictEqual(games.map(g => g.id), ['truthdare']);
   // games/ also holds question banks and word lists: none of those is a game
   for (const g of games) assert.equal(typeof require('../games/' + g.id).handleMove, 'function', g.id);
   assert.match((await call('get_rules', { game: 'tictactoe' })).moveGuide, /cell/);
@@ -92,7 +92,9 @@ test('MCP server also speaks Streamable HTTP (non-stdio clients)', { timeout: 30
   const names = (await client.listTools()).tools.map((x) => x.name);
   assert.ok(names.includes('make_move') && names.includes('list_games'));
   const r = await client.callTool({ name: 'list_games', arguments: {} });
-  assert.ok(JSON.parse(r.content[0].text).find((g) => g.id === 'doudizhu').minPlayers === 3);
+  const games = JSON.parse(r.content[0].text);
+  assert.deepStrictEqual(games.map(g => g.id), ['truthdare']);
+  assert.equal(games[0].minPlayers, 2);
   const post = (origin) => fetch('http://127.0.0.1:' + port + '/mcp', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, origin ? { origin } : {}), body: '{}' });
   assert.equal((await post('http://evil.example')).status, 403, 'foreign Origin must be rejected (DNS rebinding)');
   assert.notEqual((await post('http://localhost:5173')).status, 403);
@@ -100,7 +102,7 @@ test('MCP server also speaks Streamable HTTP (non-stdio clients)', { timeout: 30
 
 test('a seat the host lent to a bot comes back on the next MCP call', { timeout: 60000, skip: !hasSdk && 'run npm install in mcp/ first' }, async (t) => {
   const port = await freePort();
-  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port), GAMENEST_GRACE_SCALE: '0.02' }), stdio: 'ignore' });
+  const srv = spawn(process.execPath, ['tests/fixtures/upstream-server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port), GAMENEST_GRACE_SCALE: '0.02' }), stdio: 'ignore' });
   const client = new Client({ name: 'test', version: '1.0.0' });
   const WebSocket = require('ws');
   let host;

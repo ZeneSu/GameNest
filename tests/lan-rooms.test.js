@@ -3,14 +3,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
+const { once } = require('node:events');
 const WebSocket = require('ws');
+const errors = require('../lang/server-zh');
 
 const PORT = 3193;
 const delay = ms => new Promise(r => setTimeout(r, ms));
 
-async function withServer(fn) {
-  const srv = spawn(process.execPath, ['server.js'], {
-    env: { ...process.env, PORT: String(PORT) },
+async function withServer(entry, fn) {
+  const srv = spawn(process.execPath, [entry], {
+    env: { ...process.env, PORT: String(PORT), GAMENEST_DEBUG: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let err = '';
@@ -43,8 +45,40 @@ async function fetchRooms() {
   return res.json();
 }
 
+async function requestRoom(host, game) {
+  host.send({ type: 'create_room', data: { game } });
+  const [raw] = await once(host.ws, 'message', { signal: AbortSignal.timeout(3000) });
+  return JSON.parse(raw.toString());
+}
+
+test('launch server creates a Truth or Dare room', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const created = await requestRoom(host, 'truthdare');
+    assert.equal(created.type, 'room_created');
+    assert.equal(created.game, 'truthdare');
+    const { rooms } = await fetchRooms();
+    assert.deepEqual(rooms.map(room => room.roomId), [created.roomId]);
+    host.ws.close();
+  });
+});
+
+for (const game of ['flightchess', 'gomoku']) {
+  test(`launch server rejects ${game} without allocating a room`, async () => {
+    await withServer('server.js', async () => {
+      const host = await client();
+      const reply = await requestRoom(host, game);
+      assert.deepEqual(reply, { type: 'error', message: errors.invalid_game_type });
+      // The debug list includes even private, full and abandoned rooms.
+      const response = await fetch(`http://127.0.0.1:${PORT}/api/debug/rooms`);
+      assert.deepEqual(await response.json(), { rooms: [] });
+      host.ws.close();
+    });
+  });
+}
+
 test('GET /api/rooms returns public waiting rooms and filters private/playing/full rooms', async () => {
-  await withServer(async () => {
+  await withServer('tests/fixtures/upstream-server.js', async () => {
     // 1. Initially no rooms
     let data = await fetchRooms();
     assert.deepEqual(data.rooms, []);

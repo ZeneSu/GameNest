@@ -1,13 +1,14 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>GameNest — 房间</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>烛光小聚 — 房间</title>
+<link rel="icon" href="/assets/party/crown.webp" type="image/webp">
 <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } } /* here, not in style.css: the browser decides before that has loaded */</style>
-<script src="/js/theme.js"></script>
+<meta name="color-scheme" content="dark">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/party.css">
 <!-- 字体已内嵌到 assets/fonts(离线可用),不再依赖 Google Fonts -->
 <style>
   .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.34); display: flex; align-items: center; justify-content: center; z-index: 50; }
@@ -148,7 +149,7 @@
   <script src="/js/back-preview.js"></script>
   <script src="/js/style-utils.js"></script>
   <script src="/js/lang/zh.js"></script>
-  <script src="/js/lang/en.js"></script>
+  <script>window.__ACTIVE_LANG = 'zh';</script>
   <script src="/js/lang/catalog-zh.js"></script>
   <script src="/js/lang/catalog-en.js"></script>
   <script src="/js/tutorials.js"></script>

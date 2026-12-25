@@ -283,8 +283,8 @@
     },
     truthdare: {
       name: '真心话大冒险',
-      subtitle: '抽卡问答，派对破冰',
-      description: '多种主题卡组，聚会暖场必备。',
+      subtitle: '选一档强度，轮流翻牌',
+      description: '说一件心事，或演一场好戏。',
       players: '2-10人',
       duration: '约15分钟',
       category: '派对同乐',

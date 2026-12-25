@@ -2825,16 +2825,16 @@
             { id: 'btnT', k: 'label', x: 20, y: 24, text: '真心话', enText: 'Truth' },
             { id: 'btnD', k: 'label', x: 50, y: 24, text: '大冒险', enText: 'Dare', tone: 'warn' },
             { id: 'btnR', k: 'label', x: 80, y: 24, text: '随机', enText: 'Random', tone: 'good' },
-            { id: 'card1', k: 'prompt', wide: true, x: 50, y: 66, title: '真心话', enTitle: 'Truth', text: '最想重来今天哪一刻？', enText: 'Redo one moment today?', tone: 'blue' }
+            { id: 'card1', k: 'prompt', wide: true, x: 50, y: 66, title: '真心话', enTitle: 'Truth', text: '哪种声音一出现，你就知道周末到了？', enText: 'What sound signals the weekend?', tone: 'blue' }
           ]
         },
         {
-          zh: '抽出的题目全员同屏显示，保留最近 12 条，房间可自定义题库。',
-          en: 'Prompts sync to every screen (12 kept); hosts can add custom decks.',
+          zh: '抽出的题目全员同屏显示，保留最近 12 条，房主开局前选强度。',
+          en: 'Prompts sync to every screen (12 kept); hosts choose intensity before play.',
           items: [
-            { id: 'card1', k: 'prompt', wide: true, x: 50, y: 32, title: '真心话', enTitle: 'Truth', text: '最想重来今天哪一刻？', enText: 'Redo one moment today?', tone: 'blue' },
+            { id: 'card1', k: 'prompt', wide: true, x: 50, y: 32, title: '真心话', enTitle: 'Truth', text: '哪种声音一出现，你就知道周末到了？', enText: 'What sound signals the weekend?', tone: 'blue' },
             { id: 'syncLbl', k: 'label', x: 26, y: 76, text: '全员同屏显示', enText: 'Synced to all' },
-            { id: 'custLbl', k: 'label', x: 74, y: 76, text: '支持自定义题库', enText: 'Custom decks', tone: 'good' }
+            { id: 'custLbl', k: 'label', x: 74, y: 76, text: '三档强度', enText: 'Three levels', tone: 'good' }
           ]
         },
         {

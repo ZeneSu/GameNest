@@ -1,3 +1,13 @@
+## 烛光小聚 · 真心话大冒险（18+）
+
+This fork launches one online game. Edit the prompts in `games/truthdare.json` and restart to load changes. The original GameNest documentation follows below.
+
+1. **Local** — With Node 20, run `npm ci` and `npm start`. Open http://localhost:3000 in two separate browser profiles. Create a room, join by code or QR, and choose the intensity in room settings before starting.
+2. **Northflank** — Create a free Sandbox project in **Europe-West**. Add a combined service from this GitHub repository and select the branch containing these changes. Build from the root with `Dockerfile`.
+3. Set the runtime variable `PORT=3000`, expose HTTP port `3000` publicly, and enable the generated HTTPS domain. Configure an HTTP health check at `/healthz` and verify it returns 200. Keep one instance. Rooms live in memory and reset on restart.
+
+---
+
 <div align="center">
 
 <img src="docs/media/banner.jpg" alt="GameNest" width="100%" />

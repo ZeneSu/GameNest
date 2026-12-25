@@ -9,7 +9,7 @@ const PORT = 3194;
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function startServer() {
-  const srv = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const srv = spawn(process.execPath, ['tests/fixtures/upstream-server.js'], { env: { ...process.env, PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'pipe'] });
   let err = '';
   srv.stderr.on('data', (d) => { err += d; });
   await new Promise((res, rej) => {

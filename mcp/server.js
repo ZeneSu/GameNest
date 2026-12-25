@@ -12,6 +12,7 @@ const { z } = require('zod');
 const guides = require('./move-guides');
 const { svgToStrokes, renderPng } = require('./draw');
 const { toBotState } = require('./bot-state');
+const { LAUNCHED_GAMES } = require('../games/lib/launch');
 
 const ROOT = path.resolve(__dirname, '..');
 const URL_BASE = process.env.GAMENEST_URL || 'ws://localhost:3000';
@@ -30,6 +31,7 @@ function listGames() {
   return fs.readdirSync(path.join(ROOT, 'games'))
     .filter((f) => f.endsWith('.js'))
     .map((f) => f.replace(/\.js$/, ''))
+    .filter((id) => LAUNCHED_GAMES.has(id))
     .map((id) => {
       const mod = gameMod(id);
       // games/ also holds word lists, question banks and the like

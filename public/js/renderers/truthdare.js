@@ -16,7 +16,7 @@
             '<p>' + t('td_desc') + '</p>' +
           '</div>' +
           '<div class="td-card" id="tdCard">' +
-            '<div class="td-card-type" id="tdCardType">READY</div>' +
+            '<div class="td-card-type" id="tdCardType">待翻牌</div>' +
             '<div class="td-card-text" id="tdCardText">' + t('td_card_prompt') + '</div>' +
             '<div class="td-card-deck" id="tdCardDeck">' + t('td_card_deck') + '</div>' +
           '</div>' +

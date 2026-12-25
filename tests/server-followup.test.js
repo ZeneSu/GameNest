@@ -21,7 +21,7 @@ function client() {
 }
 
 async function startServer() {
-  const srv = spawn(process.execPath, ['server.js'], {
+  const srv = spawn(process.execPath, ['tests/fixtures/upstream-server.js'], {
     env: { ...process.env, PORT: String(PORT) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
