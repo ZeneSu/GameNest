@@ -411,6 +411,19 @@
       supportsAI: true,
       maxPlayers: 4,
     },
+    snakes: {
+      name: '成人蛇梯棋',
+      icon: '⚄',
+      subtitle: '三个人的螺旋探险',
+      description: '从外圈走向第 55 格，揭晓约好的终点奖惩。',
+      players: '3人',
+      duration: '约25分钟',
+      category: '派对同乐',
+      tags: ['骰子', '任务'],
+      supportsAI: false,
+      maxPlayers: 3,
+      cover: '/assets/party/snakes.webp'
+    },
     pairquiz: {
       name: '色心成双',
       icon: '◇',
@@ -689,6 +702,7 @@
     'truthdare',
     'partyludo',
     'pairquiz',
+    'snakes',
     'werewolf',
     'sanguo',
     'snakebattle',

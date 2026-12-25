@@ -1,0 +1,29 @@
+.sn-game { padding: 14px; }
+.sn-game h2 { font-size: 21px; margin: 8px 0; }
+.sn-game textarea {
+  display: block; box-sizing: border-box; width: 100%; padding: 10px; margin: 6px 0;
+  color: #45231f; background: #fffaf1; border: 1px solid #cca479; border-radius: 10px; font: inherit;
+}
+.sn-grid {
+  display: grid; grid-template: repeat(8, 1fr) / repeat(7, 1fr); gap: 2px;
+  width: min(100%, 46vh); aspect-ratio: 7 / 8; margin: 8px auto; text-align: center;
+}
+.sn-grid > div {
+  position: relative; border-radius: 6px; font: bold clamp(11px, 1.7vh, 15px)/1.2 serif;
+  display: grid; place-content: center;
+}
+.sn-grid small { color: inherit; font: 10px/1.1 sans-serif; }
+.sn-t0 { background: #f5d597; }
+.sn-t1 { background: #e7a178; }
+.sn-t2 { background: #913d43; color: #fff4dc; }
+.sn-land { outline: 2px solid #34151a; z-index: 1; }
+.sn-grid span { position: absolute; bottom: -3px; left: 0; right: 0; display: flex; justify-content: center; }
+.sn-grid b { font: bold 11px/15px sans-serif; color: white; border-radius: 50%; min-width: 13px; outline: 1px solid white; }
+.sn-p0 { background: #235390; }
+.sn-p1 { background: #ac1443; }
+.sn-p2 { background: #16634d; }
+.sn-controls { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.sn-controls button { margin: 0; }
+.sn-controls button:nth-child(odd) { background: #872e36; color: #fff; }
+.sn-controls button:only-child { grid-column: 1 / -1; }
+.sn-game > a:last-child { border: none; background: transparent; font-size: 12px; margin: 0; padding: 4px; }

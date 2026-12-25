@@ -242,7 +242,7 @@
     panel.dataset.started = c.started;
     const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
     const colors = { red: '红 · 轻松', yellow: '黄 · 进阶', green: '绿 · 挑战' };
-    const guidance = { truthdare: '抽题不超过全员最低档。', pairquiz: '进入第三阶段时，轻松档自动换用备用题。' };
+    const guidance = { truthdare: '抽题不超过全员最低档。', pairquiz: '进入第三阶段时，轻松档自动换用备用题。', snakes: '按格子等级和全员最低档抽取任务。' };
     panel.hidden = false;
     panel.innerHTML = `
       <button class="freeze" style="float:right" ${spectating ? 'disabled' : ''}>Freeze 暂停</button>
@@ -261,6 +261,7 @@
       </details>`;
     const preset = panel.querySelector('#partyPreset');
     preset.value = c.preset;
+    if (game === 'snakes') preset.disabled = true;
     preset.onchange = () => send('common:set_preset', { preset: preset.value });
     const cap = panel.querySelector('#partyCap');
     cap.value = c.intensity;
@@ -355,7 +356,7 @@
     const handlers = {
       'common:snapshot'(msg) {
         if (!msg.players || roomPhase === 'playing') return;
-        const changed = msg.phase !== roomPhase || msg.players.length !== players.length ||
+        const changed = !players || msg.phase !== roomPhase || msg.players.length !== players.length ||
           msg.players.some((p, i) => p.index !== players[i].index || p.ready !== players[i].ready);
         if (changed) handlers.room_update(msg);
       },
@@ -923,7 +924,7 @@
   }
 
   // currentPlayer is set in these too, but everyone acts at once or the game has its own host screen
-  const NO_TURN_RING = ['sheeptile', 'truthdare', 'partyludo', 'pairquiz', 'charades', 'turtlesoup', 'quizrace', 'reflexparty'];
+  const NO_TURN_RING = ['sheeptile', 'truthdare', 'partyludo', 'pairquiz', 'snakes', 'charades', 'turtlesoup', 'quizrace', 'reflexparty'];
   function isTurnOf(i) {
     return !!state && state.currentPlayer === i && i >= 0 &&
       (state.winner === null || state.winner === undefined) && NO_TURN_RING.indexOf(game) === -1;
@@ -1207,7 +1208,7 @@
     el.profileEdit.style.display = 'none';
     el.gameStage.style.display = '';
     el.playerBar.style.display = '';
-    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover' || game === 'truthdare' || game === 'pairquiz') ? 'none' : '';
+    el.status.style.display = ['sanguo', 'werewolf', 'undercover', 'truthdare', 'pairquiz', 'snakes'].includes(game) ? 'none' : '';
     // 动作条现在在文档流最底部、不遮挡棋盘，所有游戏都照常显示（观战的人没有重新开始）
     document.body.classList.add('gn-in-play');
     syncGameActions();

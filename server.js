@@ -2247,7 +2247,8 @@ wss.on('connection', (ws) => {
       try {
         if (currentRoom.game === 'truthdare') gameMod.limitDecks(currentRoom.state, common.effectiveCap(currentRoom));
         if (currentRoom.game === 'pairquiz') currentRoom.state.light = common.effectiveCap(currentRoom) === 'light';
-        err = gameMod.handleMove(data, currentRoom.state, playerInfo.index);
+        const cap = currentRoom.game === 'snakes' ? common.effectiveCap(currentRoom) : undefined;
+        err = gameMod.handleMove(data, currentRoom.state, playerInfo.index, cap);
       } catch (e) {
         console.error(`[${currentRoom.game}] handleMove threw:`, e);
         err = 'g_invalid_action';
@@ -2259,6 +2260,7 @@ wss.on('connection', (ws) => {
         return;
       }
       if ((currentRoom.game === 'partyludo' && data.action === 'reject') ||
+          (currentRoom.game === 'snakes' && data.action === 'skip') ||
           (currentRoom.game === 'pairquiz' && data.action === 'answer' && data.choice === null)) {
         common.update(currentRoom, ws, 'common:skip');
         broadcastCommon(currentRoom);

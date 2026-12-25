@@ -52,6 +52,7 @@ function update(room, ws, type, data = {}, now = Date.now()) {
     case 'common:set_preset':
       if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (c.started) return 'ERR_PRESET_LOCKED';
+      if (room.game === 'snakes' && data.preset !== '3p_hwb') return 'ERR_PRESET';
       if (typeof data.preset !== 'string' || !Object.hasOwn(ROLE_PRESETS, data.preset)) return 'ERR_PRESET';
       c.preset = data.preset;
       c.manual = true;

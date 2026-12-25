@@ -272,6 +272,47 @@ test('common snapshots survive resume, freeze both clients and cap Truth or Dare
   });
 });
 
+test('snakes shares one authoritative roll, respects Freeze and resumes the wife seat', async () => {
+  await withServer('server.js', async () => {
+    const peers = [await client(), await client(), await client()];
+    const [host, wife] = peers;
+    const { roomId } = await requestRoom(host, 'snakes');
+    assert.match(roomId, /^\d{6}$/);
+    for (const peer of peers.slice(1)) {
+      peer.send({ type: 'join_room', data: { roomId } });
+      peer.token = (await waitForMessage(peer, 'room_joined')).resumeToken;
+      peer.send({ type: 'player_ready' });
+      await waitForMessage(peer, 'room_update');
+    }
+    host.send({ type: 'start_game' });
+    await waitForMessage(host, 'game_started');
+    host.send({ type: 'game_move', data: { action: 'setup', diy: ['DIY'], finish: ['奖励'], level: 'light' } });
+    for (const peer of peers) {
+      const { state } = await waitForMessage(peer, 'game_state');
+      assert.equal(state.currentPlayer, 1);
+      assert.equal(state.pools, undefined);
+      peer.msgs.length = 0;
+    }
+    const roll = { type: 'game_move', data: { action: 'roll', die: 55 } };
+    wife.send({ type: 'common:freeze' });
+    wife.send(roll);
+    assert.equal((await waitForMessage(wife, 'common:error')).code, 'ERR_ROOM_FROZEN');
+    wife.send({ type: 'common:unfreeze' });
+    wife.send(roll);
+    const { state } = await waitForMessage(host, 'game_state');
+    assert.ok(state.die >= 1 && state.die <= 6);
+    assert.equal(state.positions[1], state.die);
+    for (const peer of peers.slice(1)) assert.deepEqual((await waitForMessage(peer, 'game_state')).state, state);
+    wife.ws.close();
+    const resumed = peers[1] = await client();
+    resumed.send({ type: 'join_room', data: { roomId, resumeToken: wife.token } });
+    const joined = await waitForMessage(resumed, 'room_joined');
+    assert.equal(joined.playerIndex, 1);
+    assert.deepEqual(joined.state.positions, state.positions);
+    peers.forEach(peer => peer.ws.close());
+  });
+});
+
 test('pair quiz resumes only the seat progress and Freeze blocks certificate requests', async () => {
   await withServer('server.js', async () => {
     const peers = [await client(), await client(), await client()];
