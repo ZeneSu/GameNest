@@ -1768,8 +1768,12 @@ wss.on('connection', (ws) => {
       const seated = hasToken && Array.from(room.players.entries())
         .find(([, info]) => info.resumeToken === resumeToken);
       const reclaimed = hasToken && !seated ? reclaimSeat(room, ws, resumeToken) : null;
+      // Lobby invites must not displace a live tab. Room reconnects still
+      // reclaim their seat even if the previous socket hasn't closed yet.
+      const tabGuest = data.invite === true && !!seated && seated[0] !== ws &&
+        seated[0].readyState === 1 && !seated[1]._left;
       const resumable = seated || (reclaimed && [ws, reclaimed]);
-      if (resumable) {
+      if (resumable && !tabGuest) {
         const oldWs = resumable[0];
         const info = resumable[1];
         if (info._disconnectTimer) clearTimeout(info._disconnectTimer);
@@ -1866,7 +1870,9 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'room_full') }));
         return;
       }
-      room.players.set(ws, { name: `Player ${idx + 1}`, index: idx, avatar: freeAvatar(room), resumeToken: crypto.randomUUID(), disconnectedAt: null, spectator });
+      const defaultName = `Player ${idx + 1}`;
+      const name = tabGuest ? uniqueRoomName(room, ws, defaultName) : defaultName;
+      room.players.set(ws, { name, index: idx, avatar: freeAvatar(room), resumeToken: crypto.randomUUID(), disconnectedAt: null, spectator });
       // Nobody else here: a host who left hands over to the newcomer, one who only dropped keeps the role
       const newHost = hostGone ? pickNewHost(room) : null;
       const hostMoved = !!newHost && (newHost !== ws || hostLeft);
@@ -1889,6 +1895,7 @@ wss.on('connection', (ws) => {
         options: room.options,
         isPrivate: !!room.isPrivate,
         resumeToken: room.players.get(ws).resumeToken,
+        ...(tabGuest && { tabGuest: true, name }),
       }));
       sendToRoom(room, {
         type: 'player_joined',

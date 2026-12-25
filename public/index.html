@@ -733,25 +733,30 @@ function joinRoom(code) {
     toast(typeof _t === 'function' ? _t('room_code_empty') : '\u8bf7\u8f93\u5165\u623f\u95f4\u53f7');
     return;
   }
-  // Already seated in this room (resume banner): go back to that seat instead of taking a new one
+  // Only the server knows whether another tab still holds this seat.
   var saved = GNSession.get();
-  if (saved && saved.roomId === code && saved.resumeToken) {
-    goToRoom(false);
-    return;
-  }
+  const resumeToken = saved?.roomId === code ? saved.resumeToken : undefined;
   const ws = new WebSocket(getSocketURL());
   ws.onopen = function() {
-    ws.send(JSON.stringify({ type: 'join_room', data: { roomId: code, lang: window.__ACTIVE_LANG || 'zh' } }));
+    ws.send(JSON.stringify({ type: 'join_room', data: { roomId: code, resumeToken, invite: true, lang: window.__ACTIVE_LANG || 'zh' } }));
   };
   ws.onmessage = function(e) {
     const msg = JSON.parse(e.data);
     if (msg.type === 'room_joined') {
-      releaseOldSeat(ws, code);
+      if (msg.tabGuest && !GNSession.startTabGuest(msg.name)) {
+        ws.close();
+        ws.onerror();
+        return;
+      }
+      if (!msg.tabGuest) releaseOldSeat(ws, code);
       GNSession.set({ roomId: msg.roomId, playerIndex: msg.playerIndex, game: msg.game, resumeToken: msg.resumeToken });
       rememberLastGame(msg.game);
-      GNSession.sendProfile(ws); // new seat: apply the remembered name / avatar
+      if (!msg.tabGuest && msg.resumeToken !== resumeToken) GNSession.sendProfile(ws);
       ws.close();
       goToRoom(true);
+    } else if (msg.type === 'kicked') {
+      ws.close();
+      location.replace('/?kicked=1');
     } else if (msg.type === 'error') {
       toast((typeof _t === 'function' ? _t('error_prefix') : '\u9519\u8bef\uff1a') + msg.message);
       ws.close();
@@ -1128,8 +1133,6 @@ if (__saved && __saved.roomId && __saved.resumeToken) {
     });
     return;
   }
-  // A matching seat uses push navigation, so Back should return to the lobby.
-  if (__saved?.roomId === code && __saved.resumeToken) history.replaceState(null, '', '/');
   var joinBtn = document.getElementById('joinBtn');
   joinBtn.textContent = '...';
   joinBtn.click();

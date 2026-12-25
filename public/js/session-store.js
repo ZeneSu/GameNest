@@ -1,5 +1,6 @@
 // public/js/session-store.js
-// Resume credentials (roomId / resumeToken / playerIndex / game) live in localStorage with a saved-at
+// Primary credentials live in localStorage. Extra guests use sessionStorage for their
+// entire identity, including name and avatar. Both store credentials with a saved-at
 // timestamp so a closed tab or browser can resume the seat; they expire after 10 minutes.
 // They are mirrored into sessionStorage because the renderers read playerIndex / roomId from there.
 // Also remembers the player's name and avatar (gn_name / gn_avatar).
@@ -9,8 +10,13 @@
   var FIELDS = ['roomId', 'resumeToken', 'playerIndex', 'game'];
   var lastTouch = 0;
 
-  function ls() { try { return root.localStorage; } catch (e) { return null; } }
   function ss() { try { return root.sessionStorage; } catch (e) { return null; } }
+  function identityStore() {
+    try {
+      var tab = ss();
+      return tab && tab.getItem('gn_tab_guest') ? tab : root.localStorage;
+    } catch (e) { return null; }
+  }
 
   function mirror(data) {
     var s = ss();
@@ -24,7 +30,7 @@
   }
 
   function read() {
-    var l = ls();
+    var l = identityStore();
     if (!l) return null;
     try {
       var d = JSON.parse(l.getItem(KEY));
@@ -33,13 +39,24 @@
   }
 
   function write(d) {
-    var l = ls();
+    var l = identityStore();
     if (!l) return;
     try { l.setItem(KEY, JSON.stringify(d)); } catch (e) {}
   }
 
   var api = {
     TTL: TTL,
+    startTabGuest: function(name) {
+      // A tab opened from another guest may inherit a copy of its storage.
+      var tab = ss();
+      try {
+        tab.setItem('gn_tab_guest', '1');
+        tab.removeItem(KEY);
+        tab.removeItem('gn_avatar');
+        tab.setItem('gn_name', name);
+        return true;
+      } catch (e) { return false; }
+    },
     // Returns { roomId, resumeToken, playerIndex, game } or null (expired data is cleared).
     get: function(now) {
       var d = read();
@@ -66,7 +83,7 @@
       write(d);
     },
     clear: function() {
-      var l = ls();
+      var l = identityStore();
       if (l) { try { l.removeItem(KEY); } catch (e) {} }
       mirror(null);
     },
@@ -74,7 +91,7 @@
     validName: function(v) { return typeof v === 'string' && v.trim().length > 0 && v.trim().length <= 8 ? v.trim() : null; },
     validAvatar: function(v) { return typeof v === 'string' && v.length > 0 && v.length <= 4 ? v : null; },
     getProfile: function() {
-      var l = ls(), name = null, avatar = null;
+      var l = identityStore(), name = null, avatar = null;
       if (l) {
         try { name = api.validName(l.getItem('gn_name')); } catch (e) {}
         try { avatar = api.validAvatar(l.getItem('gn_avatar')); } catch (e) {}
@@ -82,11 +99,11 @@
       return { name: name, avatar: avatar };
     },
     saveName: function(v) {
-      var n = api.validName(v), l = ls();
+      var n = api.validName(v), l = identityStore();
       if (n && l) { try { l.setItem('gn_name', n); } catch (e) {} }
     },
     saveAvatar: function(v) {
-      var a = api.validAvatar(v), l = ls();
+      var a = api.validAvatar(v), l = identityStore();
       if (a && l) { try { l.setItem('gn_avatar', a); } catch (e) {} }
     },
     // Send the remembered profile for a seat that was just created (still has the server defaults).
