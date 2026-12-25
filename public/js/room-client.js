@@ -894,13 +894,22 @@
   let shareUrl = null;
   function prefetchShareUrl() {
     if (shareUrl || !roomId) return;
-    fetch('/api/share-url?room=' + encodeURIComponent(roomId))
+    return fetch('/api/share-url?room=' + encodeURIComponent(roomId))
       .then(function(r) { return r.ok ? r.json() : null; })
       .then(function(j) { if (j && j.url) shareUrl = j.url; })
       .catch(function() {});
   }
-  function inviteUrl() {
-    return shareUrl || window.location.origin + '/join/' + encodeURIComponent(roomId);
+  async function inviteUrl() {
+    // Android hosts the lobby on localhost. Only the server knows its LAN address.
+    const loopback = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i;
+    if (!shareUrl && !loopback.test(window.location.origin)) {
+      return window.location.origin + '/join/' + encodeURIComponent(roomId);
+    }
+    if (!shareUrl) await prefetchShareUrl();
+    if (shareUrl && !loopback.test(shareUrl)) return shareUrl;
+    shareUrl = null;
+    showToast(_t('invite_unavailable'));
+    return null;
   }
   async function copyInviteValue(text, successKey) {
     try {
@@ -933,7 +942,10 @@
   }
   if (copyLinkBtn) {
     copyLinkBtn.textContent = _t('copy_invite_link');
-    copyLinkBtn.addEventListener('click', () => copyInviteValue(inviteUrl(), 'link_copied'));
+    copyLinkBtn.addEventListener('click', async function() {
+      const url = await inviteUrl();
+      if (url) return copyInviteValue(url, 'link_copied');
+    });
   }
   // Phones: the QR code stays folded in the invite bar until asked for (desktop always shows it).
   var qrToggleBtn = document.getElementById('qrToggleBtn');
@@ -947,8 +959,9 @@
   if (el.shareLinkBtn && (window.GameNestNative?.shareText || window.navigator?.share)) {
     el.shareLinkBtn.style.display = '';
     el.shareLinkBtn.textContent = _t('share_room_link');
-    el.shareLinkBtn.addEventListener('click', function() {
-      const url = inviteUrl();
+    el.shareLinkBtn.addEventListener('click', async function() {
+      const url = await inviteUrl();
+      if (!url) return;
       if (window.GameNestNative && window.GameNestNative.shareText) {
         window.GameNestNative.shareText(url);
       } else {

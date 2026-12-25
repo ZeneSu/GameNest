@@ -424,6 +424,7 @@
 'share_room_link': 'Share link',
 'copy_room_code': 'Copy room code',
 'copy_invite_link': 'Copy invite link',
+'invite_unavailable': 'Invite link unavailable. Check your connection and try again.',
 'room_code_copied': 'Room code copied',
 'copy_manually': 'Copy failed. Please copy the text below.',
 'link_copied': 'Link copied',

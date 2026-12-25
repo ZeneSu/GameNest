@@ -35,7 +35,7 @@ function copyControls(writeText) {
     _t: key => key, showToast: key => feedback.push(key),
   };
   vm.runInNewContext(source.slice(start, end), context);
-  return { clicks, feedback };
+  return { clicks, feedback, context };
 }
 
 test('one click copies the exact code or invite link and confirms each action', async () => {
@@ -51,4 +51,18 @@ test('denied clipboard and failed fallback offer manual copy without success fee
   const { clicks, feedback } = copyControls(async () => { throw new Error('denied'); });
   await clicks.copyInviteLink();
   assert.deepEqual(feedback, [['copy_manually', 'https://party.example/join/004217']]);
+});
+
+test('early copy on localhost waits for a LAN URL and never copies loopback', async () => {
+  const copied = [];
+  const { clicks, feedback, context } = copyControls(async text => copied.push(text));
+  context.window.location.origin = 'http://localhost:3000';
+  let url = 'http://localhost:3000/join/004217';
+  context.fetch = async () => ({ ok: true, json: async () => ({ url }) });
+  await clicks.copyInviteLink();
+  assert.deepEqual(copied, []);
+  assert.deepEqual(feedback, ['invite_unavailable']);
+  url = 'http://192.168.1.10:3000/join/004217';
+  await clicks.copyInviteLink();
+  assert.deepEqual(copied, [url]);
 });

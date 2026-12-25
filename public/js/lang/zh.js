@@ -424,6 +424,7 @@
 'share_room_link': '分享链接',
 'copy_room_code': '复制房间号',
 'copy_invite_link': '复制邀请链接',
+'invite_unavailable': '暂时无法获取邀请链接，请检查网络后重试',
 'room_code_copied': '房间号已复制',
 'copy_manually': '无法自动复制，请手动复制下方内容',
 'link_copied': '链接已复制',
