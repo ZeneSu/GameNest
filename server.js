@@ -658,7 +658,8 @@ function checkWaiting(room) {
 
   if (room._waitState !== room.state) { room._waitState = room.state; room._waitSince = new Map(); room._patient = new Set(); }
   const gameMod = gameRegistry[room.game];
-  const waited = waitedSeats(room, gameMod);
+  // A frozen player cannot move. Reset idle clocks while retaining disconnect handoff above.
+  const waited = room.common.frozenBy ? [] : waitedSeats(room, gameMod);
   const since = room._waitSince;
   for (const i of since.keys()) if (!waited.some((w) => w.info.index === i)) since.delete(i);
   for (const w of waited) if (!since.has(w.info.index)) since.set(w.info.index, now);
