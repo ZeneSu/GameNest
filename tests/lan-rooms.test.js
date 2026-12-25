@@ -513,7 +513,10 @@ async function verifyPartyTurn(game, action) {
     assert.deepEqual(guestView.state, state);
     if (game === 'posedice') assert.equal(guestView.yourTurn, true);
     assert.equal(state.task.tier, 'light');
-    if (game === 'posedice') {
+    if (game === 'partywheel') {
+      assert.ok(state.sector >= 0 && state.sector < 12);
+      assert.equal(typeof state.task.text, 'string');
+    } else if (game === 'posedice') {
       assert.equal(state.task.faces.length, 4);
       assert.ok(state.task.faces.every(face => Number.isInteger(face) && face >= 1 && face <= 6));
     } else assert.equal(state.task.words.length, 3);
@@ -540,9 +543,12 @@ async function verifyPartyTurn(game, action) {
     resumed.send(skip);
     const next = (await waitForMessage(host, 'game_state')).state;
     assert.equal(next.currentPlayer, 1);
-    if (game === 'posedice') assert.deepEqual(next.turns, [1, 0]);
+    if (game !== 'peachslots') assert.deepEqual(next.turns, [1, 0]);
     else assert.deepEqual(next.scores, [0, 0]);
-    assert.equal((await waitForMessage(host, 'common:snapshot')).common.seats[1].skipCount, 1);
+    if (state.task.special === 'pass') {
+      host.send({ type: 'page_hidden', data: { hidden: false } });
+      assert.equal((await waitForMessage(host, 'common:snapshot')).common.seats[1].skipCount, 0);
+    } else assert.equal((await waitForMessage(host, 'common:snapshot')).common.seats[1].skipCount, 1);
     host.ws.close();
     resumed.ws.close();
   });
@@ -552,3 +558,6 @@ test('peach slots enforces turn, calibration and Freeze, restores the same reels
   () => verifyPartyTurn('peachslots', 'spin'));
 test('pose dice synchronizes four authoritative faces, Freeze, resume and partner skip',
   () => verifyPartyTurn('posedice', 'roll'));
+
+test('party wheel synchronizes authoritative sector, Freeze, resume and partner skip',
+  () => verifyPartyTurn('partywheel', 'spin'));

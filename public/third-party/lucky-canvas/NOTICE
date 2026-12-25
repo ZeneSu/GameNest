@@ -1,0 +1,8 @@
+lucky-canvas
+Copyright [2021] [Li Dong Qi]
+https://github.com/buuing/lucky-canvas/tree/7a8c0bbcb992a297b390e3a2ebaa1a3385c1f2f9
+Licensed under the Apache License, Version 2.0. See LICENSE in this directory.
+
+GameNest consulted lucky-canvas for weighted selection and targeting a stop
+index. GameNest's party wheel uses original CSS, JavaScript, artwork and tasks.
+The referenced revision contains no separate NOTICE file.

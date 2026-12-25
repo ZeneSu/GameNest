@@ -1,0 +1,84 @@
+.pw-panel { --turn-time: 1250ms; }
+.pw-stage {
+  position: relative;
+  width: min(100%, 350px, max(218px, 100dvh - 490px));
+  aspect-ratio: 1;
+  margin: 16px auto 12px;
+  box-sizing: border-box;
+  border: 5px double #dfc086;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #24151a;
+  box-shadow: 0 8px 20px #000b, 0 0 22px #961c36aa;
+}
+.pw-dial {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, #0c0a0900 46%, #0c0a0980 97%),
+    repeating-conic-gradient(from -15deg, #f3d59990 0deg .5deg, transparent .5deg 30deg),
+    conic-gradient(from -15deg,
+      #741d31 0deg 30deg, #271f24 30deg 60deg, #5c1c29 60deg 90deg, #292026 90deg 120deg,
+      #741d31 120deg 150deg, #271f24 150deg 180deg, #5c1c29 180deg 210deg, #292026 210deg 240deg,
+      #741d31 240deg 270deg, #705320 270deg 300deg, #572237 300deg 330deg, #765128 330deg 360deg);
+  transform: rotate(var(--to));
+  box-shadow: inset 0 0 0 1px #e4bc75, inset 0 0 0 7px #130d11;
+}
+.pw-label {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  transform: translate(-50%, -50%);
+  color: #ffdda4;
+  font: 700 clamp(11px, 3vw, 15px)/1.15 var(--heading);
+  letter-spacing: .03em;
+  text-shadow: 0 1px 3px #000;
+  white-space: nowrap;
+}
+.pw-label small { color: #e3c9a3; font: 11px system-ui, sans-serif; }
+.pw-special { color: #fff0ba; }
+.pw-pointer {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 26px;
+  height: 23px;
+  transform: translateX(-50%);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: linear-gradient(#fff0bb, #c87a31);
+}
+.pw-hub {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 20%;
+  height: 20%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  border: 3px double #eac580;
+  border-radius: 50%;
+  color: #ffe092;
+  background: radial-gradient(circle at 36% 28%, #583128, #161010 65%);
+  box-shadow: 0 4px 11px #0009;
+  font-size: 24px;
+}
+.pw-spin .pw-dial { animation: pw-turn var(--turn-time) cubic-bezier(.18,.68,.2,1) both; }
+.pw-result { margin: 12px 0; }
+.pw-result p { color: #fff0db; font: 600 19px/1.5 var(--heading); }
+.pw-result .pw-effect { color: #ffe0a5; }
+.pw-reveal { animation: pw-reveal 120ms ease-out var(--turn-time) both; }
+.pw-paused :is(.pw-dial, .pw-reveal) { animation-play-state: paused; }
+@keyframes pw-turn {
+  from { transform: rotate(var(--from)); }
+  to { transform: rotate(var(--to)); }
+}
+@keyframes pw-reveal {
+  from { visibility: hidden; opacity: 0; }
+  to { visibility: visible; opacity: 1; }
+}
+#pwPaused { background: #161312; color: #ffeacc; border: 1px solid #dfc086; border-radius: 14px; }
+#pwPaused::backdrop { background: #0c0a09f5; backdrop-filter: blur(10px); }
+@media (prefers-reduced-motion: reduce) {
+  .pw-spin .pw-dial, .pw-reveal { animation: none; }
+}
