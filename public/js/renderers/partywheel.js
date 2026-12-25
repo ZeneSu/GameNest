@@ -10,7 +10,7 @@
     pass: '本次跳过免记次数。',
   };
   let root = local;
-  let deck, state, me, roles, cap;
+  let deck, state, me, roles, cap, localSkips;
   let loading = false;
   let frozen = false;
 
@@ -58,6 +58,7 @@
       cap = root.querySelector('#pwCap').value;
       state = PartyWheel.createState();
       PartyWheel.initGame(state, roles.length);
+      localSkips = roles.map(() => 0);
       document.getElementById('pwFreeze').hidden = false;
       draw();
     };
@@ -72,7 +73,11 @@
     const request = { action, revision: state.revision };
     if (!local) return window.makeGameMove(request);
     const previous = state.sector ?? 0;
-    if (!PartyWheel.handleMove(request, state, seatToAct(), deck, cap)) draw(action === 'spin', previous);
+    const actor = seatToAct();
+    const countSkip = action === 'skip' && state.task?.special !== 'pass';
+    if (PartyWheel.handleMove(request, state, actor, deck, cap)) return;
+    if (countSkip) localSkips[actor]++;
+    draw(action === 'spin', previous);
   }
 
   function controls() {
@@ -105,7 +110,9 @@
       ${done ? '' : wheel(sector ?? 0, previous, spinning)}
       <div class="pw-result ${spinning ? 'pw-reveal' : ''}" aria-live="polite">
         ${taskText}${controls()}
-      </div>${notice}${credit}</section>`;
+      </div>
+      ${local ? `<small>跳过次数 · ${roles.map((role, i) => role + ' ' + localSkips[i]).join(' / ')}</small>` : ''}
+      ${notice}${credit}</section>`;
     root.querySelectorAll('[data-action]').forEach(button => {
       button.onclick = () => move(button.dataset.action);
     });

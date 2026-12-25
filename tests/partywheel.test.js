@@ -120,6 +120,7 @@ test('2–4 players finish after three turns each', () => {
 
 test('same-device role preview, twelve labels and Freeze share the actual renderer', async () => {
   const button = { dataset: { action: 'spin' } };
+  const random = [0, 0, 0.999, 0];
   const controls = { '#pwCount': { value: '3' }, '#pwRoles': {}, '#pwCap': { value: 'light' }, button: {} };
   const root = {
     querySelector: selector => controls[selector],
@@ -129,6 +130,7 @@ test('same-device role preview, twelve labels and Freeze share the actual render
   const context = {
     document: { getElementById: id => elements[id] },
     fetch: async () => ({ json: () => deck }),
+    Math: Object.create(Math, { random: { value: () => random.shift() } }),
   };
   for (const script of ['party-roles', 'partywheel', 'renderers/partywheel']) {
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + script), 'utf8'), context);
@@ -148,4 +150,13 @@ test('same-device role preview, twelve labels and Freeze share the actual render
   button.onclick();
   assert.match(root.innerHTML, /双方已完成/);
   assert.match(root.innerHTML, /pw-spin/);
+  button.dataset.action = 'skip';
+  button.onclick();
+  assert.match(root.innerHTML, /跳过次数 · 夫妻A夫 1 \/ 夫妻A妻 0/);
+  button.dataset.action = 'spin';
+  button.onclick();
+  assert.match(root.innerHTML, /跳过（免记）/);
+  button.dataset.action = 'skip';
+  button.onclick();
+  assert.match(root.innerHTML, /跳过次数 · 夫妻A夫 1 \/ 夫妻A妻 0/);
 });
