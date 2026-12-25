@@ -1225,6 +1225,7 @@
   }
 
   function showLobby() {
+    currentRenderer?.onReturnToLobby?.();
     document.body.classList.remove('gn-in-play');
     resultHapticPlayed = false;
     resetResultWaitState();

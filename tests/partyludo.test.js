@@ -188,6 +188,33 @@ test('same-device renderer returns to saved setup and can resume the board after
   assert.match(local.card.innerHTML, /接受任务/);
 });
 
+test('returning to the lobby clears an open online task before the next setup', async () => {
+  const window = {};
+  const root = {
+    classList: { add() {} },
+    querySelector: () => ({}),
+    append(modal) { this.modal = modal; },
+    replaceChildren() { this.modal = null; this.innerHTML = ''; },
+  };
+  const document = {
+    getElementById: () => null,
+    createElement: () => ({ show() { this.open = true; }, addEventListener() {}, querySelector: () => ({}) }),
+  };
+  const script = require('node:fs').readFileSync(require.resolve('../public/js/renderers/partyludo'), 'utf8');
+  require('node:vm').runInNewContext(script, {
+    PartyLudo: rules, window, document, clearTimeout, fetch: async () => ({ json: async () => themes }),
+  });
+  const renderer = window.gameRenderers.get('partyludo');
+  const state = start();
+  roll(state, 3);
+  renderer.render(state, root, 0);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(root.modal.open, true);
+  renderer.onReturnToLobby();
+  assert.equal(root.modal, null);
+  assert.equal(root.innerHTML, '');
+});
+
 test('expired seats stop blocking setup, preserve roll order, and leave no plane on the track', () => {
   const state = game.createState();
   game.initGame(state, 4);

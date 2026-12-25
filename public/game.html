@@ -44,8 +44,8 @@
   }
   #roomSafety details[open] { max-height: 55dvh; overflow: auto; }
   #roomSafety details[open] p { clear: both; }
-  body:has(.pl-dialog[open]) #roomSafety { position: fixed; top: 6px; right: 4vw; padding: 0; }
-  body:has(.pl-dialog[open]) #roomSafety details { display: none; }
+  body.gn-in-play:has(.pl-dialog[open]) #roomSafety { position: fixed; top: 6px; right: 4vw; padding: 0; }
+  body.gn-in-play:has(.pl-dialog[open]) #roomSafety details { display: none; }
   #roomSafety small { display: inline-block; background: #29231f; border-radius: 8px; padding: 5px; margin: 3px; }
   #pausedRoom { margin: auto; border: 1px solid var(--accent); border-radius: 18px; padding: 24px; background: var(--board); color: var(--text); text-align: center; }
   #pausedRoom::backdrop { background: #1b0f10fa; }

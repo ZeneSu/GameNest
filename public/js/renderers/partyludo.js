@@ -42,7 +42,7 @@
     const surface = root.querySelector('.pl-board, .pl-setup');
     surface.inert = true;
     modal.onclose = () => {
-      if (!root.querySelector('.pl-dialog[open]')) surface.inert = false;
+      if (root && !root.querySelector('.pl-dialog[open]')) surface.inert = false;
       modal.remove();
     };
     modal.onkeydown = event => {
@@ -304,10 +304,10 @@
             else library[i] = theme;
           }
         }
-        render(state, root, me);
+        if (root) render(state, root, me);
       }).catch(() => {
         loading = false;
-        root.textContent = '主题加载失败，请刷新重试';
+        if (root) root.textContent = '主题加载失败，请刷新重试';
       });
       return;
     }
@@ -333,6 +333,14 @@
     window.gameRenderers = window.gameRenderers || new Map();
     window.gameRenderers.set('partyludo', {
       render,
+      onReturnToLobby() {
+        if (!root) return;
+        clearTimeout(animation);
+        animation = pendingResult = null;
+        lastRoll = dismissedRoll = undefined;
+        root.replaceChildren();
+        root = null;
+      },
       whenIdle(finish) {
         if (animation) pendingResult = finish;
         else finish();
