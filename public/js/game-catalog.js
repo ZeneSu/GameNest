@@ -411,6 +411,19 @@
       supportsAI: true,
       maxPlayers: 4,
     },
+    posedice: {
+      name: '姿势骰',
+      icon: '⚄',
+      subtitle: '四骰落定，和下一位搭档完成一次互动',
+      description: '摇出动作、部位、姿势与时长。遇到自选面，一起商量再选。',
+      players: '2-4人',
+      duration: '约10分钟',
+      category: '派对同乐',
+      tags: ['骰子', '双人互动'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: '/assets/party/posedice.webp'
+    },
     peachslots: {
       name: '桃色老虎机',
       icon: '✦',
@@ -703,6 +716,7 @@
     'partyludo',
     'pairquiz',
     'peachslots',
+    'posedice',
     'werewolf',
     'sanguo',
     'snakebattle',

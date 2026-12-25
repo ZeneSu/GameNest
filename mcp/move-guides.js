@@ -2,6 +2,7 @@
 // Concise move formats per game (derived from games/<id>.js handleMove).
 // Every move is sent as `data` of a game_move message. Seats are 0-based.
 module.exports = {
+  posedice: 'Include revision:state.revision. On your turn send action:"roll" when task is null. For each face 6 send action:"choose", die:0..3, face:1..5. Participants may decline with action:"skip".',
   peachslots: 'On your turn include revision:state.revision with every action. Use action:"spin" without a task, or "skip" to decline a task. Only participants can confirm completion.',
   pairquiz: 'For state.question send {action:"answer",id:state.question.id,choice:0} with choice 0, 1, 2 or null to skip. Wait if there is no question. Only aggregate scores appear at phase over.',
   tictactoe: 'Move {cell} cell 0-8 (row-major). Ex: {"cell":4}. state.board[9] holds seat index or null.',

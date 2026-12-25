@@ -1584,8 +1584,8 @@ wss.on('connection', (ws) => {
       if (!currentRoom) return;
       const code = common.update(currentRoom, ws, type, data || {});
       if (code) return ws.send(JSON.stringify({ type: 'common:error', code }));
-      if (currentRoom.game === 'peachslots' && currentRoom.phase === 'playing' &&
-          gameRegistry.peachslots.limit(currentRoom.state, common.effectiveCap(currentRoom))) {
+      if (['peachslots', 'posedice'].includes(currentRoom.game) && currentRoom.phase === 'playing' &&
+          gameRegistry[currentRoom.game].limit(currentRoom.state, common.effectiveCap(currentRoom))) {
         broadcastGameView(currentRoom, 'game_state');
       }
       if (type === 'common:set_nickname') {
@@ -2251,7 +2251,7 @@ wss.on('connection', (ws) => {
       try {
         if (currentRoom.game === 'truthdare') gameMod.limitDecks(currentRoom.state, common.effectiveCap(currentRoom));
         if (currentRoom.game === 'pairquiz') currentRoom.state.light = common.effectiveCap(currentRoom) === 'light';
-        if (currentRoom.game === 'peachslots') {
+        if (['peachslots', 'posedice'].includes(currentRoom.game)) {
           err = gameMod.handleMove(data, currentRoom.state, playerInfo.index, common.effectiveCap(currentRoom));
         } else err = gameMod.handleMove(data, currentRoom.state, playerInfo.index);
       } catch (e) {
@@ -2265,7 +2265,7 @@ wss.on('connection', (ws) => {
         return;
       }
       if ((currentRoom.game === 'partyludo' && data.action === 'reject') ||
-          (currentRoom.game === 'peachslots' && data.action === 'skip') ||
+          (['peachslots', 'posedice'].includes(currentRoom.game) && data.action === 'skip') ||
           (currentRoom.game === 'pairquiz' && data.action === 'answer' && data.choice === null)) {
         common.update(currentRoom, ws, 'common:skip');
         broadcastCommon(currentRoom);

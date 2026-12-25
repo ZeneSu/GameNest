@@ -488,10 +488,10 @@ test('party flying chess synchronizes seat configuration, server roll, task, rec
   });
 });
 
-test('peach slots enforces turn, calibration and Freeze, restores the same reels on reconnect', async () => {
+async function verifyPartyTurn(game, action) {
   await withServer('server.js', async () => {
     const host = await client();
-    const { roomId } = await requestRoom(host, 'peachslots');
+    const { roomId } = await requestRoom(host, game);
     assert.match(roomId, /^\d{6}$/);
     const guest = await client();
     guest.send({ type: 'join_room', data: { roomId } });
@@ -504,14 +504,17 @@ test('peach slots enforces turn, calibration and Freeze, restores the same reels
       await waitForMessage(peer, 'game_started');
       peer.msgs.length = 0;
     }
-    const spin = { type: 'game_move', data: { action: 'spin', revision: 0, winner: 1, words: ['fake'] } };
-    guest.send(spin);
+    const attempt = { type: 'game_move', data: { action, revision: 0, winner: 1, words: ['fake'], faces: [99] } };
+    guest.send(attempt);
     assert.equal((await waitForMessage(guest, 'error')).code, 'g_not_your_turn');
-    host.send(spin);
+    host.send(attempt);
     const { state } = await waitForMessage(host, 'game_state');
     assert.deepEqual((await waitForMessage(guest, 'game_state')).state, state);
     assert.equal(state.task.tier, 'light');
-    assert.equal(state.task.words.length, 3);
+    if (game === 'posedice') {
+      assert.equal(state.task.faces.length, 4);
+      assert.ok(state.task.faces.every(face => Number.isInteger(face) && face >= 1 && face <= 6));
+    } else assert.equal(state.task.words.length, 3);
     assert.equal(state.winner, null);
     host.msgs.length = 0;
     guest.send({ type: 'common:freeze' });
@@ -535,9 +538,15 @@ test('peach slots enforces turn, calibration and Freeze, restores the same reels
     resumed.send(skip);
     const next = (await waitForMessage(host, 'game_state')).state;
     assert.equal(next.currentPlayer, 1);
-    assert.deepEqual(next.scores, [0, 0]);
+    if (game === 'posedice') assert.deepEqual(next.turns, [1, 0]);
+    else assert.deepEqual(next.scores, [0, 0]);
     assert.equal((await waitForMessage(host, 'common:snapshot')).common.seats[1].skipCount, 1);
     host.ws.close();
     resumed.ws.close();
   });
-});
+}
+
+test('peach slots enforces turn, calibration and Freeze, restores the same reels on reconnect',
+  () => verifyPartyTurn('peachslots', 'spin'));
+test('pose dice synchronizes four authoritative faces, Freeze, resume and partner skip',
+  () => verifyPartyTurn('posedice', 'roll'));
