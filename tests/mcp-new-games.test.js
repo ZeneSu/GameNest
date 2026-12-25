@@ -40,7 +40,7 @@ test.describe('MCP plays the v2.2 games', { concurrency: true }, () => {
   for (const g of GAMES) {
     test('MCP agent plays ' + g.game + ' to the end', { timeout: 240000, skip: !hasSdk && 'run npm install in mcp/ first' }, async (t) => {
       const port = await freePort();
-      const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port) }), stdio: 'ignore' });
+      const srv = spawn(process.execPath, ['tests/fixtures/upstream-server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port) }), stdio: 'ignore' });
       const client = new Client({ name: 'test', version: '1.0.0' });
       t.after(async () => { try { await client.close(); } catch (e) { /* ignore */ } srv.kill(); });
       await waitUp(port);

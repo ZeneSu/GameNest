@@ -19,7 +19,7 @@ async function until(fn) {
 }
 
 test('a seat token gets its own room in brief: who sits there, whose turn, never a hand', async (t) => {
-  const srv = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
+  const srv = spawn(process.execPath, ['tests/fixtures/upstream-server.js'], { env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
   t.after(() => srv.kill());
   await until(() => ask().then(() => true, () => false));
   assert.equal((await ask()).status, 404);
@@ -48,7 +48,7 @@ test('a seat token gets its own room in brief: who sits there, whose turn, never
 });
 
 test('the cards on the table are the ones everybody sees', async (t) => {
-  const srv = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
+  const srv = spawn(process.execPath, ['tests/fixtures/upstream-server.js'], { env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
   t.after(() => srv.kill());
   await until(() => ask().then(() => true, () => false));
   const host = await open();

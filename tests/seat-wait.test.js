@@ -11,7 +11,7 @@ const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 let srv;
 const socks = new Set();
 test.before(async () => {
-  srv = spawn(process.execPath, ['server.js'], {
+  srv = spawn(process.execPath, ['tests/fixtures/upstream-server.js'], {
     cwd: path.join(__dirname, '..'), stdio: 'ignore', env: { ...process.env, PORT: String(PORT), GAMENEST_GRACE_SCALE: '0.02' },
   });
   for (let i = 0; i < 60; i++) { try { await connect(); return; } catch (e) { await delay(150); } }

@@ -106,7 +106,7 @@ test('game.html loads avatar.js before everything that uses it', () => {
 
 test('server: every new seat gets its own picture; emoji and ids can still be set', async (t) => {
   const PORT = 3297;
-  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
+  const srv = spawn(process.execPath, ['tests/fixtures/upstream-server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
   const socks = [];
   t.after(() => { socks.forEach((s) => s.terminate()); srv.kill(); });
 

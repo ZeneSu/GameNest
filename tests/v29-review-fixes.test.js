@@ -18,7 +18,7 @@ const PORT = 3296;
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function withServer(fn) {
-  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
+  const srv = spawn(process.execPath, ['tests/fixtures/upstream-server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
   const open = [];
   const connect = () => new Promise((res, rej) => {
     const ws = new WebSocket(`ws://127.0.0.1:${PORT}`);

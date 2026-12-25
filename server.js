@@ -61,6 +61,7 @@ const BETWEEN_HANDS = /^(round_?end|matchEnd|settle|showdown|reveal|ended|contin
 let activePort = PORT;
 
 // Load game registry
+const { LAUNCHED_GAMES } = require('./games/lib/launch');
 const gameRegistry = Object.create(null);
 const gamesDir = path.join(__dirname, 'games');
 // Temporary startup isolation for Android crash triage.
@@ -1557,11 +1558,11 @@ wss.on('connection', (ws) => {
     // --- create_room ---
     if (type === 'create_room') {
       const { game, lang } = data || {};
-      ws._agent = !!(data && data.agent); // an AI client (mcp/): thinks slowly, cannot answer seat_waiting
-      if (typeof game !== 'string' || !gameRegistry[game]) {
+      if (!LAUNCHED_GAMES.has(game) || !gameRegistry[game]) {
         ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'invalid_game_type') }));
         return;
       }
+      ws._agent = !!(data && data.agent); // an AI client (mcp/): thinks slowly, cannot answer seat_waiting
       if (currentRoom) leaveCurrentRoom();
       const result = createRoom(ws, game, typeof lang === 'string' && lang ? lang : 'zh');
       if (!result) {

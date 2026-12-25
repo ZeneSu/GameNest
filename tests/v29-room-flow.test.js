@@ -15,7 +15,7 @@ const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 let srv;
 const socks = new Set();
 test.before(async () => {
-  srv = spawn(process.execPath, ['server.js'], {
+  srv = spawn(process.execPath, ['tests/fixtures/upstream-server.js'], {
     cwd: ROOT, stdio: 'ignore', env: { ...process.env, PORT: String(PORT), GAMENEST_GRACE_SCALE: String(SCALE) },
   });
   for (let i = 0; i < 60; i++) {

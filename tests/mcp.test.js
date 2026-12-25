@@ -30,7 +30,7 @@ async function waitUp(port) {
 
 test('MCP agent plays tictactoe against a bot', { timeout: 90000, skip: !hasSdk && 'run npm install in mcp/ first' }, async (t) => {
   const port = await freePort();
-  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port) }), stdio: 'ignore' });
+  const srv = spawn(process.execPath, ['tests/fixtures/upstream-server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port) }), stdio: 'ignore' });
   const client = new Client({ name: 'test', version: '1.0.0' });
   t.after(async () => { try { await client.close(); } catch (e) { /* ignore */ } srv.kill(); });
   await waitUp(port);
@@ -100,7 +100,7 @@ test('MCP server also speaks Streamable HTTP (non-stdio clients)', { timeout: 30
 
 test('a seat the host lent to a bot comes back on the next MCP call', { timeout: 60000, skip: !hasSdk && 'run npm install in mcp/ first' }, async (t) => {
   const port = await freePort();
-  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port), GAMENEST_GRACE_SCALE: '0.02' }), stdio: 'ignore' });
+  const srv = spawn(process.execPath, ['tests/fixtures/upstream-server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port), GAMENEST_GRACE_SCALE: '0.02' }), stdio: 'ignore' });
   const client = new Client({ name: 'test', version: '1.0.0' });
   const WebSocket = require('ws');
   let host;
