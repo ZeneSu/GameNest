@@ -56,7 +56,7 @@ const AWAY_ASK_MS = 8000 * GRACE_SCALE;
 const IDLE_ASK_MS = 20000 * GRACE_SCALE;
 const IDLE_ASK_SLOW_MS = 60000 * GRACE_SCALE;
 const SLOW_GAMES = new Set(['chess', 'chinesechess', 'go9', 'gomoku', 'checkers', 'reversi', 'connect4', 'battleship',
-  'rummikub', 'davinci', 'pool', 'minigolf', 'sheeptile']); // a long think is normal here
+  'rummikub', 'davinci', 'pool', 'minigolf', 'sheeptile', 'posedice']); // a long think is normal here
 const BETWEEN_HANDS = /^(round_?end|matchEnd|settle|showdown|reveal|ended|continue_vote)$/i;
 let activePort = PORT;
 

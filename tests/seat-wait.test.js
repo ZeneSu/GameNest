@@ -189,6 +189,9 @@ test('pose dice nudges the idle roller even while the partner can skip', async (
   roller.send('game_move', { action: 'roll', revision: 2 });
   await partner.until(c => c.state.revision === 3);
   assert.equal(partner.state.task.partner, partner.seat);
+  await delay(650); // 32.5 seconds at this fixture's scale, beyond the longest 25-second task.
+  assert.equal(host.saw('seat_waiting').length, 0);
+  assert.equal(roller.saw('seat_nudge').length, 0);
   const ask = await host.until('seat_waiting');
   assert.equal(ask.index, roller.seat);
   assert.equal(ask.reason, 'idle');
