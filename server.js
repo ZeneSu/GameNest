@@ -1527,7 +1527,10 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
     // Games without bots: the module may have to stop waiting for this seat.
     const gameMod = gameRegistry[room.game];
     const dropped = wasRunning && typeof gameMod.onPlayerLeft === 'function';
-    if (dropped) gameMod.onPlayerLeft(room.state, info.index);
+    if (dropped) {
+      if (room.game === 'pairquiz') room.state.light = common.effectiveCap(room) === 'light';
+      gameMod.onPlayerLeft(room.state, info.index);
+    }
     const skipped = room.phase === 'playing' && skipDisconnectedTurn(room);
     broadcastSeatChange(room, info);
     if (room.phase === 'playing' && room.state && (skipped || dropped)) broadcastGameView(room);
@@ -2236,6 +2239,7 @@ wss.on('connection', (ws) => {
       let err;
       try {
         if (currentRoom.game === 'truthdare') gameMod.limitDecks(currentRoom.state, common.effectiveCap(currentRoom));
+        if (currentRoom.game === 'pairquiz') currentRoom.state.light = common.effectiveCap(currentRoom) === 'light';
         err = gameMod.handleMove(data, currentRoom.state, playerInfo.index);
       } catch (e) {
         console.error(`[${currentRoom.game}] handleMove threw:`, e);
@@ -2247,7 +2251,8 @@ wss.on('connection', (ws) => {
         if (currentRoom.game === 'sudoku' && err === 'su_wrong') broadcastGameView(currentRoom, 'game_state');
         return;
       }
-      if (currentRoom.game === 'partyludo' && data.action === 'reject') {
+      if ((currentRoom.game === 'partyludo' && data.action === 'reject') ||
+          (currentRoom.game === 'pairquiz' && data.action === 'answer' && data.choice === null)) {
         common.update(currentRoom, ws, 'common:skip');
         broadcastCommon(currentRoom);
       }

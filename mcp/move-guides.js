@@ -2,6 +2,7 @@
 // Concise move formats per game (derived from games/<id>.js handleMove).
 // Every move is sent as `data` of a game_move message. Seats are 0-based.
 module.exports = {
+  pairquiz: 'For state.question send {action:"answer",id:state.question.id,choice:0} with choice 0, 1, 2 or null to skip. Wait if there is no question. Only aggregate scores appear at phase over.',
   tictactoe: 'Move {cell} cell 0-8 (row-major). Ex: {"cell":4}. state.board[9] holds seat index or null.',
   gomoku: 'Move {row,col} 0-14. Ex: {"row":7,"col":7}. If room option renju is on, Black forbidden points (double three, double four, overline; listed in state.forbidden) are refused with gk_forbidden (exact five still wins).',
   connect4: 'Move {col} column 0-6. Ex: {"col":3}.',
