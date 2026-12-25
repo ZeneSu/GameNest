@@ -424,6 +424,19 @@
       maxPlayers: 4,
       cover: '/assets/party/partywheel.webp'
     },
+    ghostcard: {
+      name: '抽鬼牌 · 情侣 / 绿帽版',
+      icon: '♠',
+      subtitle: '盲抽下家，谁会留下最后的鬼牌？',
+      description: '部位与动作配成一对，解锁分级互动。仅限成年人自愿参与。',
+      players: '2-4人',
+      duration: '约15分钟',
+      category: '派对同乐',
+      tags: ['盲抽', '配对'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: '/assets/party/ghostcard.svg'
+    },
     lovedice: {
       name: '吹牛骰 · 情侣 / 绿帽版',
       icon: '⚄',
@@ -742,6 +755,7 @@
     'partyludo',
     'pairquiz',
     'peachslots',
+    'ghostcard',
     'lovedice',
     'posedice',
     'partywheel',

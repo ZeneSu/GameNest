@@ -384,6 +384,13 @@
         { h: '特殊格', p: '连锁完成后可额外转一次，转移由下一位接手，免罚格跳过时免记次数。' }
       ]
     },
+    ghostcard: {
+      sections: [
+        { h: '自愿入戏', p: '仅限成年玩家扮演虚构成年人。每次先征得同意，可换、跳过、暂停或停止。' },
+        { h: '配对', p: '开局从先手顺时针自动打出同号部位和动作，与下一座互动。之后顺时针盲抽下一位有牌者一张，成对立即打出，否则留牌。' },
+        { h: '鬼牌', p: '唯一的鬼牌只可转移。先空手者加一分并抽奖励，最后持鬼者抽谢幕任务。再来一局轮换先手。' }
+      ]
+    },
     lovedice: {
       sections: [
         { h: '入座', p: '每人五骰。两人扮演恋人，三到四人加入第三者与旁白。仅限自愿的虚构成年人互动，随时可停。' },
@@ -709,6 +716,13 @@
         { h: 'Winning', p: 'There is no turn timer, and eliminated players are skipped. The game ends when at most one player still has lives and that player wins. Solo play also has 3 lives, and the game ends when they run out.' },
         { h: 'Controls', p: 'Use the on-screen keypad (0-9, backspace and the Guess button) or type with the keyboard and press Enter, up to 3 digits. A log shows the last 10 events. 1 to 10 players.' },
         { h: 'Tips', p: 'Aim to leave the next player a range where every choice is bad, such as two numbers left, and avoid being that player yourself.' },
+      ]
+    },
+    ghostcard: {
+      sections: [
+        { h: 'Consent', p: 'Adults play fictional adults. Ask before each interaction. Anyone can pause or stop, and either participant may skip a prompt.' },
+        { h: 'Drawing and pairing', p: 'Matching body and action cards pair automatically. Draw one blind card from the next clockwise seat with cards. A pair prompts an interaction with the next seat, including players already out.' },
+        { h: 'Scoring', p: 'The one Ghost card never pairs. First to empty their hand wins a point and a reward. The final Ghost holder draws a farewell prompt. The opening seat rotates between rounds.' }
       ]
     },
     oldmaid: {

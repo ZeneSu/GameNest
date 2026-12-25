@@ -1,0 +1,196 @@
+// Shared rules. Only playerView may cross the room boundary.
+const OldMaid = (() => {
+  const tables = new WeakMap();
+  const random = typeof module === 'object' ? require('node:crypto').randomInt :
+    max => Math.floor(Math.random() * max);
+  const levels = ['light', 'medium', 'heavy'];
+  const parts = ['手背', '指尖', '掌心', '肩头', '手腕', '脸颊', '额头', '眉心', '鼻尖', '耳畔'];
+  const actions = [
+    ['隔空画一颗星送给', '隔空比心送给', '隔空吹一朵云向', '用目光描摹'],
+    ['用指腹轻点', '用指尖轻扫', '用手背轻碰'],
+    ['轻吻', '送一枚慢悠悠的飞吻给', '靠近半步，低声赞美']
+  ];
+  const rewards = [
+    ['为今晚的约会取名，请大家用片名向你致意。', '点一位愿意的搭档，用一句情诗为你加冕。'],
+    ['邀请一位搭档与你牵手谢幕。', '请搭档用指尖在你掌心写一个祝福。'],
+    ['邀请搭档赠你一枚额头吻。', '任选一句情话，请搭档在你耳边念给你听。']
+  ];
+  const finales = [
+    ['用鬼牌的口吻，向心上人发出午夜舞会邀请。', '假装吃醋，替今晚的心动写一句新闻标题。'],
+    ['邀请搭档勾勾手，约定下一场秘密约会。', '和搭档掌心相贴，把一句告白说成暗号。'],
+    ['邀请搭档接受一个脸颊吻，作为舞会的告别。', '轻拥愿意的搭档，低声说一句舍不得散场的理由。']
+  ];
+
+  function roles(count) {
+    if (![2, 3, 4].includes(count)) throw new RangeError('需要 2–4 人');
+    return count === 2 ? ['恋人甲', '恋人乙'] : ['女主', '男主', '第三者', '舞会主持'].slice(0, count);
+  }
+
+  function shuffle(cards) {
+    for (let i = cards.length - 1; i > 0; i--) {
+      const j = random(i + 1);
+      [cards[i], cards[j]] = [cards[j], cards[i]];
+    }
+    return cards;
+  }
+
+  function pick(list, except) {
+    const choices = list.filter(item => item !== except);
+    return choices[random(choices.length)];
+  }
+
+  function phrase(key, cap) {
+    const tier = random(levels.indexOf(cap) + 1);
+    return { part: parts[key], action: pick(actions[tier]), level: levels[tier] };
+  }
+
+  function prize(pool, cap, except) {
+    const tier = random(levels.indexOf(cap) + 1);
+    return { text: pick(pool[tier], except), level: levels[tier] };
+  }
+
+  function initGame(state, count, cap = 'light') {
+    const seats = roles(count);
+    const repeat = state.scores?.length === count;
+    const first = repeat ? (state.first + 1) % count : 0;
+    Object.assign(state, {
+      roles: seats, first, currentPlayer: first, winner: null, loser: null,
+      scores: repeat ? state.scores : seats.map(() => 0),
+      round: repeat ? state.round + 1 : 1, revision: (state.revision ?? -1) + 1,
+      order: [], log: [], task: null, reward: null, penalty: null, phase: 'deal', cap
+    });
+    const hands = seats.map(() => []);
+    const words = parts.map((_, key) => phrase(key, cap));
+    const deck = parts.flatMap((_, key) => [{ key, kind: 'part' }, { key, kind: 'action' }]);
+    deck.push({ kind: 'ghost' });
+    shuffle(deck).forEach((card, i) => hands[(first + i) % count].push(card));
+    tables.set(state, { hands, words, pending: [], next: first });
+    for (let offset = 0; offset < count; offset++) discard(state, (first + offset) % count);
+    advance(state);
+  }
+
+  function rank(state, seat) {
+    if (!tables.get(state).hands[seat].length && !state.order.includes(seat)) state.order.push(seat);
+  }
+
+  function discard(state, seat) {
+    const { hands, pending } = tables.get(state);
+    const hand = hands[seat];
+    for (const card of hand.slice()) {
+      if (card.kind !== 'part') continue;
+      const match = hand.findIndex(other => other.kind === 'action' && other.key === card.key);
+      if (match < 0) continue;
+      hand.splice(match, 1);
+      hand.splice(hand.indexOf(card), 1);
+      pending.push({ seat, key: card.key });
+    }
+    rank(state, seat);
+  }
+
+  function nextSeat(hands, start) {
+    for (let i = 0; i < hands.length; i++) {
+      const seat = (start + i) % hands.length;
+      if (hands[seat].length) return seat;
+    }
+    return -1;
+  }
+
+  function advance(state) {
+    const { hands, words, pending, next } = tables.get(state);
+    const pair = pending.shift();
+    if (pair) {
+      state.currentPlayer = pair.seat;
+      state.phase = 'task';
+      state.task = { ...words[pair.key], seat: pair.seat, partner: (pair.seat + 1) % hands.length };
+      return;
+    }
+    const seat = nextSeat(hands, next);
+    const source = nextSeat(hands, seat + 1);
+    if (source === seat) {
+      if (seat < 0 || hands[seat].length !== 1 || hands[seat][0].kind !== 'ghost') return leave(state);
+      state.phase = 'over';
+      state.order.push(seat);
+      state.loser = seat;
+      state.winner = state.order[0];
+      state.scores[state.winner]++;
+      state.reward = prize(rewards, state.cap);
+      state.penalty = prize(finales, state.cap);
+      return;
+    }
+    state.phase = 'draw';
+    state.currentPlayer = seat;
+    state.source = source;
+  }
+
+  function playerView(state, seat) {
+    const table = tables.get(state);
+    if (!table) return null;
+    const { roles, first, currentPlayer, winner, loser, scores, round, revision,
+      order, log, task, reward, penalty, phase, cap } = state;
+    const mine = (table.hands[seat] || []).map(({ kind, key }) => kind === 'ghost'
+      ? { kind } : { kind, key, text: table.words[key][kind] });
+    return { roles, first, currentPlayer, winner, loser, scores, round, revision,
+      order, log, task, reward, penalty, phase, cap, mine,
+      source: phase === 'draw' ? state.source : null, counts: table.hands.map(hand => hand.length) };
+  }
+
+  function limit(state, cap) {
+    const max = levels.indexOf(cap);
+    if (max < 0 || max >= levels.indexOf(state.cap)) return false;
+    state.cap = cap;
+    const table = tables.get(state);
+    const exceeds = entry => entry && levels.indexOf(entry.level) > max;
+    table.words = table.words.map((word, key) => exceeds(word) ? phrase(key, cap) : word);
+    if (exceeds(state.task)) Object.assign(state.task, phrase(parts.indexOf(state.task.part), cap));
+    if (exceeds(state.reward)) state.reward = prize(rewards, cap);
+    if (exceeds(state.penalty)) state.penalty = prize(finales, cap);
+    state.revision++;
+    return true;
+  }
+
+  function leave(state) {
+    state.phase = 'stopped';
+    state.winner = -1;
+    state.task = null;
+    state.revision++;
+  }
+
+  function handleMove(move, state, seat) {
+    const invalid = 'g_invalid_action';
+    if (!move || move.revision !== state.revision || !state.roles[seat]) return invalid;
+    const { action, index } = move;
+    const { hands, pending } = tables.get(state);
+    if (state.phase === 'over') {
+      const field = seat === state.winner ? 'reward' : seat === state.loser ? 'penalty' : null;
+      if (!field || state[field].skipped) return invalid;
+      if (action === 'skip') state[field].skipped = true;
+      else if (action === 'replace') state[field] = prize(field === 'reward' ? rewards : finales, state.cap, state[field].text);
+      else return invalid;
+    } else if (state.phase === 'stopped') return invalid;
+    else if (action === 'stop') return leave(state);
+    else if (seat !== state.currentPlayer && !(action === 'skip' && seat === state.task?.partner)) return invalid;
+    else if (state.phase === 'draw' && action === 'draw') {
+      const source = hands[state.source];
+      if (!Number.isInteger(index) || index < 0 || index >= source.length) return invalid;
+      // The displayed backs never correspond to the owner's display order.
+      hands[seat].push(shuffle(source).splice(index, 1)[0]);
+      rank(state, state.source);
+      discard(state, seat);
+      tables.get(state).next = (seat + 1) % hands.length;
+      if (pending.length) advance(state);
+      else state.phase = 'keep';
+    } else if (state.phase === 'keep' && action === 'next') advance(state);
+    else if (state.task && action === 'replace') {
+      const task = state.task;
+      task.action = pick(actions[levels.indexOf(task.level)], task.action);
+    } else if (state.task && ['complete', 'skip'].includes(action)) {
+      state.log.push({ ...state.task, skipped: action === 'skip' });
+      state.task = null;
+      advance(state);
+    } else return invalid;
+    state.revision++;
+  }
+
+  return { roles, initGame, playerView, handleMove, limit, leave };
+})();
+if (typeof module === 'object') module.exports = OldMaid;

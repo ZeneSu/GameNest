@@ -2,6 +2,15 @@
   if (!window.__LANG) window.__LANG = {};
   if (!window.__LANG.en) window.__LANG.en = {};
   window.__LANG.en.catalog = {
+    ghostcard: {
+      name: 'Old Maid · Midnight Ball',
+      subtitle: 'Draw clockwise. Who will be left with the ghost?',
+      description: 'Pair body and action cards to reveal optional prompts for consenting adults.',
+      players: '2–4 Players',
+      duration: '~15 min',
+      category: 'Party Games',
+      tags: ['Blind Draw', 'Matching'],
+    },
     tictactoe: {
       name: 'Tic Tac Toe',
       subtitle: 'Three in a row, fastest matchup',

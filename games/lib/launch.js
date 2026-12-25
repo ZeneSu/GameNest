@@ -6,5 +6,6 @@ exports.LAUNCHED_GAMES = new Set([
   'peachslots',
   'posedice',
   'lovedice',
+  'ghostcard',
   'partywheel',
 ]);

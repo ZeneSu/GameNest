@@ -1,0 +1,191 @@
+(() => {
+  const local = document.getElementById('gcLocal');
+  const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
+  const consent = '<p>18+ · 仅限虚构成年角色自愿互动。每次先问双方意愿，随时可跳过或停止。</p>';
+  const rules = `<details><summary>牌桌规则</summary>
+    <p>双人扮演恋人，三四人扮演虚构的吃醋舞会。十组同号部位与动作，加一张鬼牌。从先手顺时针发牌，依次自动打出开局对子。</p>
+    <p>顺时针盲抽下一位有牌者一张，两人时互抽。每次牌背随机排列。成对自动打出，未配对留手。搭档固定为下一座（含已空手的旁观者），换一条会更换同档动作。传机盲抽前先遮住自己的牌。</p>
+    <p>鬼牌只可被抽走，不能配对。空手即旁观，同轮按清空先后排名，被抽空者先计。首位加一分并抽奖励，最后持鬼者抽谢幕任务。中止不计分，连局轮换先手。</p>
+    <p>轻松为隔空互动，进阶可轻触，挑战可亲吻。Freeze 暂停全桌，联机由发起人解除，30 秒后房主也可解除。</p></details>`;
+  let root = local;
+  let table, view, me, names;
+  let frozen = false;
+  let concealed = true;
+  let showingHand = false;
+
+  function escape(text) {
+    return String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  }
+
+  function name(i) {
+    const nickname = local ? names[i] : window.roomCommon?.seats.find(s => s.index === i)?.nickname;
+    return escape(nickname || '玩家' + (i + 1)) + ' · ' + view.roles[i];
+  }
+
+  function setup() {
+    root.innerHTML = `<section class="gc gc-setup">
+      <a href="/">返回大厅</a><img src="/assets/party/ghostcard.svg" alt="">
+      <h1>抽鬼牌</h1><b>情侣 / 绿帽版 · 同屏传机</b>${consent}
+      <label>人数 <select id="gcCount"><option>2</option><option>3</option><option>4</option></select></label>
+      <label>全员上限 <select id="gcCap"><option value="light">轻松 · 隔空</option>
+        <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲吻</option></select></label>
+      <div id="gcNames"></div>${rules}<button class="gc-gold">全员同意，洗牌开局</button></section>`;
+    const count = root.querySelector('#gcCount');
+    count.onchange = () => {
+      root.querySelector('#gcNames').innerHTML = OldMaid.roles(+count.value).map((role, i) =>
+        `<label>${role}<input maxlength="12" placeholder="玩家${i + 1}"></label>`).join('');
+    };
+    count.onchange();
+    root.querySelector('button').onclick = () => {
+      names = Array.from(root.querySelectorAll('input'), input => input.value.trim() || input.placeholder);
+      table = {};
+      start(root.querySelector('#gcCap').value);
+    };
+  }
+
+  function start(cap) {
+    OldMaid.initGame(table, names.length, cap);
+    conceal();
+  }
+
+  function conceal() {
+    if (!table || table.winner !== null) return;
+    concealed = true;
+    showingHand = false;
+    me = table.currentPlayer;
+    view = OldMaid.playerView(table, -1);
+    render();
+  }
+
+  function card({ kind, key, text }) {
+    if (kind === 'ghost') return '<span class="gc-card ghost"><strong>♠</strong>鬼牌</span>';
+    const label = kind === 'part' ? '部位' : '动作';
+    return `<span class="gc-card ${kind}"><small>${label} · ${key + 1}</small>${text}</span>`;
+  }
+
+  function taskText(task) {
+    return `${levels[task.level]} · ${name(task.seat)} → ${name(task.partner)}<br>
+      <strong>${task.action}对方的${task.part}</strong>`;
+  }
+
+  function options(seat) {
+    return `<button data-action="replace" data-seat="${seat}">换一条</button>
+      <button data-action="skip" data-seat="${seat}">跳过</button>`;
+  }
+
+  function result(title, seat, entry) {
+    return `<div class="gc-focus"><b>${title} · ${name(seat)}</b>
+      <p>${levels[entry.level]} · ${entry.text}</p>
+      ${entry.skipped ? '已跳过' : local || me === seat ? options(seat) : ''}</div>`;
+  }
+
+  function stage() {
+    const { phase, task, currentPlayer, source, counts, winner, loser } = view;
+    const active = currentPlayer === me;
+    if (phase === 'stopped') return '<h2>本局已中止 · 不计分</h2>';
+    if (phase === 'over') return result('赢家奖励', winner, view.reward) + result('持鬼者谢幕', loser, view.penalty);
+    if (task) return `<div class="gc-focus">配对任务<p>${taskText(task)}</p>
+      ${active ? '<button class="gc-gold" data-action="complete">双方已完成</button>' + options(me)
+        : me === task.partner ? '<button data-action="skip">跳过</button>' : '等待确认'}</div>`;
+    if (phase === 'keep') return active
+      ? '<p>未成对，已收入手牌末尾</p><button class="gc-gold" data-action="next">结束回合</button>'
+      : '等待留牌确认';
+    if (local && showingHand) return '<button class="gc-gold" data-ui="blind">遮住手牌，开始盲抽</button>';
+    return `<p>顺时针盲抽 → ${name(source)} · ${counts[source]} 张</p>
+      <div class="gc-cards">${Array.from({ length: counts[source] }, (_, i) =>
+        `<button class="gc-card back" aria-label="抽第 ${i + 1} 张" data-action="draw" data-index="${i}"
+          ${active ? '' : 'disabled'}>◇</button>`).join('')}</div>`;
+  }
+
+  function render() {
+    const done = view.winner !== null;
+    const pause = local ? '<button data-ui="freeze">Freeze 暂停</button>' : '';
+    const leave = '<button data-ui="leave">返回大厅</button>';
+    const stop = '<button data-action="stop">停止游戏</button>';
+    if (local && (frozen || concealed)) {
+      root.innerHTML = `<section class="gc gc-mask"><div>${frozen
+        ? '<h2>Freeze · 全桌已暂停</h2><button data-ui="thaw">解除暂停</button>'
+        : `<h2>请把设备交给<br>${name(me)}</h2><button class="gc-gold" data-ui="show">本人确认，查看手牌</button>${pause}`}
+        ${leave}</div></section>`;
+    } else {
+      const seats = view.roles.map((_, i) => {
+        const rank = view.order.indexOf(i) + 1;
+        return `<div class="${!done && i === view.currentPlayer ? 'active' : ''}">
+          ${name(i)}${i === me && !local ? '（我）' : ''}<br>
+          ${rank ? '第 ' + rank + ' 名 · ' : ''}${view.counts[i]} 张 · ${view.scores[i]} 分</div>`;
+      });
+      root.innerHTML = `<section class="gc">
+        <small>抽鬼牌 · 第 ${view.round} 局 · ${levels[view.cap]} · ${frozen ? '已暂停' : '未暂停'}</small>
+        <div class="gc-seats">${seats.join('')}</div>
+        <h2>${done ? '本局结算' : '轮到 ' + name(view.currentPlayer)}</h2>
+        <div aria-live="polite">${stage()}</div>
+        ${done ? '<button class="gc-gold" data-ui="again">再来一局</button>' :
+          `<p>我的手牌 · ${view.counts[me] ?? 0} 张</p>
+          ${!local || showingHand || view.phase === 'keep'
+            ? '<div class="gc-cards">' + view.mine.map(card).join('') + '</div>'
+            : '<button data-ui="peek">查看自己的手牌</button>'}
+          ${local ? '<button data-ui="hide">遮住手牌，回到交接页</button>' : ''}${pause}${stop}`}
+        ${leave}${consent}
+        <details ${done ? 'open' : ''}><summary>配对日志 · ${view.log.length}</summary>
+          ${view.log.map(t => `<p>${taskText(t)} · ${t.skipped ? '已跳过' : '已完成'}</p>`).join('')}
+        </details>${rules}</section>`;
+    }
+    root.querySelectorAll('.gc button').forEach(button => {
+      button.onclick = () => {
+        if (button.isConnected) act(button.dataset);
+      };
+    });
+  }
+
+  function act({ ui, action, seat, index }) {
+    if (ui === 'leave') {
+      if (local) location.href = '/';
+      else window.doLeaveRoom();
+      return;
+    }
+    if (ui === 'thaw' || ui === 'freeze') {
+      frozen = ui === 'freeze';
+      return conceal();
+    }
+    if (frozen) return;
+    if (ui === 'hide') return conceal();
+    if (ui === 'again') return local ? start(view.cap) : window.doRestart();
+    if (ui === 'show' || ui === 'peek' || ui === 'blind') {
+      concealed = false;
+      showingHand = ui !== 'blind';
+      if (view.phase === 'task' && ui === 'show') showingHand = false;
+    } else {
+      const move = { action, revision: view.revision };
+      if (index !== undefined) move.index = Number(index);
+      if (!local) return window.makeGameMove(move);
+      if (OldMaid.handleMove(move, table, seat === undefined ? me : +seat)) return;
+      if (table.winner === null && table.currentPlayer !== me) return conceal();
+      showingHand = table.phase === 'draw' && action !== 'replace';
+    }
+    view = OldMaid.playerView(table, table.winner === null ? me : -1);
+    render();
+  }
+
+  if (local) {
+    window.addEventListener('blur', conceal);
+    window.addEventListener('pagehide', conceal);
+    document.addEventListener('visibilitychange', conceal);
+    setup();
+  } else {
+    window.gameRenderers = window.gameRenderers || new Map();
+    window.gameRenderers.set('ghostcard', {
+      render(next, container, index) {
+        root = container;
+        me = index;
+        view = next;
+        frozen = !!window.roomCommon?.frozen;
+        render();
+      },
+      onSafety(common) {
+        frozen = common.frozen;
+        if (root && view) render();
+      },
+      onReturnToLobby() { root = view = null; }
+    });
+  }
+})();
