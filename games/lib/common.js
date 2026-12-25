@@ -59,7 +59,7 @@ function update(room, ws, type, data = {}, now = Date.now()) {
       if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (c.started) return 'ERR_PRESET_LOCKED';
       if (typeof data.count !== 'string' || !Object.hasOwn(countPresets, data.count)) return 'ERR_COUNT';
-      if (room.game === 'peachslots' && data.count === 'many') return 'ERR_COUNT';
+      if (['peachslots', 'posedice'].includes(room.game) && data.count === 'many') return 'ERR_COUNT';
       c.preset = countPresets[data.count];
       c.manual = false;
       break;

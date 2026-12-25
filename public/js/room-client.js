@@ -242,12 +242,13 @@
     panel.dataset.started = c.started;
     const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
     const counts = { 2: '2人', 3: '3人', 4: '4人', many: '多人' };
-    if (game === 'peachslots') delete counts.many;
+    if (['peachslots', 'posedice'].includes(game)) delete counts.many;
     const sources = { room: '房间设置', boundary: '玩家边界', locked: '本局已锁定' };
     const colors = { red: '红 · 轻松', yellow: '黄 · 进阶', green: '绿 · 挑战' };
     const guidance = {
       truthdare: '抽题不超过全员最低档。',
       pairquiz: '进入第三阶段时，轻松档自动换用备用题。',
+      posedice: '轻松档隔空互动，进阶档轻触，挑战档可含亲吻。下调上限后超档任务自动取消。',
       peachslots: '转轮按生效上限选词，下调后超出边界的任务会取消。',
     };
     panel.hidden = false;
@@ -718,7 +719,7 @@
       if (typeof handler === 'function') handler(msg);
       if (msg.common) {
         renderSafety(msg.common);
-        if (game === 'pairquiz' || game === 'peachslots') window.gameRenderers.get(game)?.onSafety(msg.common);
+        if (game === 'pairquiz' || ['peachslots', 'posedice'].includes(game)) window.gameRenderers.get(game)?.onSafety(msg.common);
       }
       if (msg.type === 'common:error') notify(msg.code === 'ERR_ROOM_FROZEN' ? '全房已暂停' : '当前无法修改房间设置');
     };
@@ -931,7 +932,7 @@
   }
 
   // currentPlayer is set in these too, but everyone acts at once or the game has its own host screen
-  const NO_TURN_RING = ['sheeptile', 'truthdare', 'partyludo', 'pairquiz', 'peachslots', 'charades', 'turtlesoup', 'quizrace', 'reflexparty'];
+  const NO_TURN_RING = ['sheeptile', 'truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'charades', 'turtlesoup', 'quizrace', 'reflexparty'];
   function isTurnOf(i) {
     return !!state && state.currentPlayer === i && i >= 0 &&
       (state.winner === null || state.winner === undefined) && NO_TURN_RING.indexOf(game) === -1;
@@ -1215,7 +1216,7 @@
     el.profileEdit.style.display = 'none';
     el.gameStage.style.display = '';
     el.playerBar.style.display = '';
-    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover' || game === 'truthdare' || game === 'pairquiz' || game === 'peachslots') ? 'none' : '';
+    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover' || game === 'truthdare' || game === 'pairquiz' || ['peachslots', 'posedice'].includes(game)) ? 'none' : '';
     // 动作条现在在文档流最底部、不遮挡棋盘，所有游戏都照常显示（观战的人没有重新开始）
     document.body.classList.add('gn-in-play');
     syncGameActions();

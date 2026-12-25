@@ -1,0 +1,128 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const rules = require('../public/js/posedice');
+const deck = require('../public/posedice.json');
+
+function start(count = 3) {
+  const state = rules.createState();
+  rules.initGame(state, count);
+  return state;
+}
+
+function move(state, action, seat = state.currentPlayer, extra = {}, value = 0) {
+  return rules.handleMove({ action, revision: state.revision, ...extra }, state, seat, 'medium', () => value);
+}
+
+test('pose dice has four six-sided dice at each tier, and respects the cap', () => {
+  for (const cap of rules.tiers) {
+    const state = start();
+    assert.equal(deck[cap].length, 4);
+    for (const faces of deck[cap]) {
+      assert.equal(faces.length, 6);
+      assert.equal(new Set(faces).size, 6);
+      assert.match(faces[5], /^自选/);
+    }
+    assert.equal(rules.handleMove({ action: 'roll', revision: 0 }, state, 0, cap, () => 0.999), null);
+    assert.equal(state.task.tier, cap);
+    assert.equal(rules.limit(state, 'light'), cap !== 'light');
+    assert.equal(state.currentPlayer, 0);
+    if (cap !== 'light') assert.equal(state.task, null);
+  }
+});
+
+test('multiple special faces require separate one-time choices from the current player', () => {
+  const state = start();
+  move(state, 'roll', 0, {}, 0.999);
+  assert.deepEqual(state.task.faces, [6, 6, 6, 6]);
+  assert.ok(move(state, 'choose', 1, { die: 0, face: 1 }));
+  assert.ok(move(state, 'choose', 0, { die: 0, face: 6 }));
+  assert.ok(move(state, 'choose', 0, { die: 4, face: 1 }));
+  for (let die = 0; die < 4; die++) {
+    assert.ok(move(state, 'complete'));
+    assert.equal(move(state, 'choose', 0, { die, face: die + 1 }), null);
+    assert.ok(move(state, 'choose', 0, { die, face: 5 }));
+  }
+  assert.deepEqual(state.task.faces, [1, 2, 3, 4]);
+  assert.ok(move(state, 'complete', 0, { revision: 1 }));
+  assert.equal(move(state, 'complete'), null);
+  assert.equal(state.currentPlayer, 1);
+});
+
+test('2–4 seats get three turns each, partner skip advances once and other seats cannot skip', () => {
+  for (const count of [2, 3, 4]) {
+    const state = start(count);
+    for (let i = 0; i < count * 3; i++) {
+      assert.equal(state.currentPlayer, i % count);
+      assert.equal(move(state, 'roll'), null);
+      assert.equal(state.task.partner, (i + 1) % count);
+      if (count > 2) assert.ok(move(state, 'skip', (i + 2) % count));
+      assert.equal(i % 2 ? move(state, 'complete') : move(state, 'skip', state.task.partner), null);
+    }
+    assert.equal(state.winner, -1);
+    assert.deepEqual(state.turns, Array(count).fill(3));
+    assert.ok(move(state, 'roll'));
+  }
+});
+
+test('expired partner cancels a pending roll, expired actor passes, fewer than two ends play', () => {
+  const state = start(4);
+  move(state, 'roll');
+  rules.leave(state, 1);
+  assert.equal(state.task, null);
+  move(state, 'roll');
+  assert.equal(state.task.partner, 2);
+  rules.leave(state, 0);
+  assert.equal(state.currentPlayer, 2);
+  rules.leave(state, 3);
+  assert.equal(state.winner, -1);
+});
+
+test('same-device setup assigns roles, renders 24 sides and blocks a roll during Freeze', async () => {
+  const button = { dataset: { action: 'roll' } };
+  const controls = { '#pdCount': { value: '3' }, '#pdRoles': {}, '#pdCap': { value: 'light' }, button: {} };
+  const root = {
+    querySelector: selector => controls[selector],
+    querySelectorAll: selector => selector === '[data-action]' ? [button] : [],
+  };
+  const elements = { pdLocal: root, pdFreeze: {}, pdPaused: { showModal() {} } };
+  const context = {
+    document: { getElementById: id => elements[id] },
+    fetch: async () => ({ json: () => deck }),
+  };
+  for (const script of ['party-roles', 'posedice', 'renderers/posedice']) {
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + script), 'utf8'), context);
+  }
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(controls['#pdRoles'].textContent, '丈夫 · 妻子 · 单男');
+  for (const count of ['2', '4']) {
+    controls['#pdCount'].value = count;
+    controls['#pdCount'].onchange();
+    assert.equal(controls['#pdRoles'].textContent.split(' · ').length, Number(count));
+  }
+  controls.button.onclick();
+  assert.match(root.innerHTML, /轮到 夫妻A夫/);
+  assert.equal(root.innerHTML.match(/class="pd-side"/g).length, 24);
+  elements.pdFreeze.onclick();
+  button.onclick();
+  assert.match(root.innerHTML, /摇四骰/);
+  elements.pdPaused.onclose();
+  button.onclick();
+  assert.match(root.innerHTML, /搭档 夫妻A妻/);
+  assert.match(root.innerHTML, /pd-roll/);
+});
+
+test('pending actors include the partner only during the offer, with skip permission only', () => {
+  const { getPendingActors } = require('../games/posedice');
+  const state = start();
+  assert.deepEqual(getPendingActors(state), [0]);
+  move(state, 'roll');
+  assert.deepEqual(getPendingActors(state), [0, 1]);
+  assert.ok(move(state, 'complete', 1));
+  assert.equal(move(state, 'skip', 1), null);
+  assert.deepEqual(getPendingActors(state), [1]);
+  rules.leave(state, 0);
+  rules.leave(state, 1);
+  assert.deepEqual(getPendingActors(state), []);
+});

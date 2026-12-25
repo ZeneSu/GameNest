@@ -4,4 +4,5 @@ exports.LAUNCHED_GAMES = new Set([
   'partyludo',
   'pairquiz',
   'peachslots',
+  'posedice',
 ]);
