@@ -29,19 +29,24 @@ test('presets validate host and role fallback, auto-select swap and lock at star
 
 test('lowest calibration wins privately, effective cap cannot rise during play', () => {
   const { room, send, view } = table();
-  assert.equal(view('host').effectiveCap, 'medium');
+  assert.equal(common.effectiveCap(room), 'medium');
   send('host', 'set_intensity', { intensity: 'heavy' });
   send('host', 'calibration', { color: 'green' });
   send('guest', 'calibration', { color: 'yellow' });
-  assert.equal(view('host').effectiveCap, 'medium');
+  assert.equal(common.effectiveCap(room), 'medium');
   assert.equal(view('host').calibration, 'green');
   assert.deepEqual(view('host').readySeats, [0, 1]);
   assert.doesNotMatch(JSON.stringify(view('host')), /yellow/);
   common.start(room, 3);
+  assert.equal(view('host').intensity, 'heavy');
+  assert.equal(Object.hasOwn(view('host'), 'effectiveCap'), false);
+  send('guest', 'calibration', { color: 'green' });
+  assert.equal(common.effectiveCap(room), 'medium');
+  send('guest', 'set_intensity', { intensity: 'medium' });
   assert.equal(send('guest', 'set_intensity', { intensity: 'heavy' }), 'ERR_CAP_LOCKED');
   assert.equal(send('guest', 'set_intensity', { intensity: 'light' }), undefined);
   send('guest', 'calibration', { color: 'green' });
-  assert.equal(view('guest').effectiveCap, 'light');
+  assert.equal(common.effectiveCap(room), 'light');
 });
 
 test('freeze is idempotent, only originator or host after 30s may thaw', () => {

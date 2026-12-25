@@ -21,14 +21,15 @@ function seats(room) {
 
 function effectiveCap(room) {
   const levels = seats(room).map(p => tiers.indexOf(caps[p.calibration] || 'heavy'));
+  if (room.common.started) levels.push(tiers.indexOf(room.common.effectiveCap));
   return tiers[Math.min(tiers.indexOf(room.common.intensity), ...levels)];
 }
 
 function start(room, count) {
   const c = room.common;
   if (!c.manual) c.preset = count === 4 ? '4p_swap' : '3p_hwb';
+  c.effectiveCap = effectiveCap(room);
   c.started = true;
-  c.intensity = effectiveCap(room);
 }
 
 // Keep private choices on the seat object retained by resume and swap.
@@ -36,7 +37,8 @@ function publicSnapshot(room, player) {
   const { preset, intensity, started, frozenBy, frozenAt } = room.common;
   const players = seats(room);
   return {
-    preset, intensity, started, effectiveCap: effectiveCap(room),
+    // Publishing the minimum would identify the other person's choice in a two-seat room.
+    preset, intensity, started,
     frozen: !!frozenBy, frozenBy: frozenBy?.index ?? null, mine: !!frozenBy && frozenBy === player,
     hostWait: frozenBy ? Math.max(0, frozenAt + 30000 - Date.now()) : 0,
     calibration: player?.calibration || null,
@@ -65,7 +67,7 @@ function update(room, ws, type, data = {}, now = Date.now()) {
     case 'common:calibration':
       if (typeof data.color !== 'string' || !Object.hasOwn(caps, data.color)) return 'ERR_COLOR';
       p.calibration = data.color;
-      if (c.started) c.intensity = effectiveCap(room);
+      if (c.started) c.effectiveCap = effectiveCap(room);
       break;
     case 'common:freeze':
       if (!c.frozenBy) {

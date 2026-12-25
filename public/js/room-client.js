@@ -245,7 +245,7 @@
     panel.hidden = false;
     panel.innerHTML = `
       <button class="freeze" style="float:right" ${spectating ? 'disabled' : ''}>Freeze 暂停</button>
-      <details ${expanded ? 'open' : ''}><summary>边界与角色 · 上限 ${levels[c.effectiveCap]}</summary>
+      <details ${expanded ? 'open' : ''}><summary>边界与角色 · 房间上限 ${levels[c.intensity]}</summary>
         <p>18+ · 先征得同意，任何人都能叫停。${game === 'truthdare' ? '抽题不超过全员最低档。' : '请按全员最低档协商选包。'}</p>
         <label>角色 <select id="partyPreset" ${!isHost || c.started ? 'disabled' : ''}>
           <option value="3p_hwb">夫妻与单男</option><option value="4p_swap">两对夫妻</option><option value="4p_hbb">夫妻与两名单男</option>

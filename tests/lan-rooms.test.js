@@ -227,7 +227,8 @@ test('common snapshots survive resume, freeze both clients and cap Truth or Dare
     const { common } = await waitForMessage(resumed, 'room_joined');
     assert.equal(common.mine, true);
     assert.equal(common.calibration, 'red');
-    assert.equal(common.effectiveCap, 'light');
+    assert.equal(common.intensity, 'medium');
+    assert.equal(Object.hasOwn(common, 'effectiveCap'), false);
     host.msgs.length = 0;
     resumed.send({ type: 'common:unfreeze' });
     resumed.send({ type: 'common:skip' });
