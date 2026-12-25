@@ -118,6 +118,10 @@ test('same-screen handoffs are once per seat per stage and never expose another 
         confirm.onclick();
       }
     }
+    assert.match(root.page, /确认全员同意/);
+    assert.doesNotMatch(root.page, /总分/);
+    unlock();
+    button.onclick();
     assert.match(root.page, /生成默契证书/);
     pause.onclick();
     assert.doesNotMatch(root.page, /生成默契证书/);

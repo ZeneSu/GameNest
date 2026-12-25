@@ -162,7 +162,7 @@
     root = container;
     me = seat;
     view = next;
-    if (changed && view.phase !== 'over') locked = true;
+    if (changed || (!samePage && view.phase === 'over')) locked = true;
     if (!samePage) show();
     if (pendingTicket != null && next.ticket === pendingTicket) {
       pendingTicket = null;
