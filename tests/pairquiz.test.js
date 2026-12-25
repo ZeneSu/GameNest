@@ -1,0 +1,170 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const game = require('../games/pairquiz');
+const rules = require('../public/js/pairquiz');
+const deck = require('../public/pairquiz.json');
+
+function start(count) {
+  const state = game.createState();
+  game.initGame(state, count);
+  return state;
+}
+
+test('36 questions and 12 light replacements have three options and balanced dimensions', () => {
+  assert.equal(deck.length, 48);
+  assert.equal(new Set(deck.map(q => q.id)).size, 48);
+  assert.equal(new Set(deck.map(q => q.text)).size, 48);
+  for (const q of deck) {
+    assert.equal(new Set(q.options).size, 3);
+    assert.equal(q.options.length, 3);
+    assert.equal(typeof q.allow_free_text, 'boolean');
+  }
+  for (const [i, group] of [1, 2, 3, 3].entries()) {
+    const batch = deck.slice(12 * i, 12 * (i + 1));
+    assert.ok(batch.every(q => q.stage === group));
+    for (const d of rules.dimensions) assert.equal(batch.filter(q => q.dimension === d).length, 3);
+  }
+});
+
+test('scores use 1, 0.7, 0.2 and exclude either skip from both denominators', () => {
+  assert.deepEqual(rules.score(deck.slice(0, 5), [0, 1, 2, null, 1], [0, 2, 0, 2, null]),
+    { count: 3, percent: 63, dimensions: [100, 70, 20, null] });
+  assert.equal(rules.score(deck, [], []).percent, null);
+});
+
+for (const n of [3, 4]) test(n + ' seats answer privately in three blocks and score every pair', () => {
+  const state = start(n);
+  state.light = n === 4;
+  assert.equal(state.mode, n === 3 ? 'triangle' : 'all_pairs');
+  for (let stage = 1; stage <= 3; stage++) {
+    for (let seat = 0; seat < n; seat++) {
+      for (let i = 0; i < 12; i++) {
+        const view = game.playerView(state, seat);
+        assert.equal(view.stage, stage);
+        assert.deepEqual(game.getPendingActors(view), [seat]);
+        assert.equal(view.results, undefined);
+        assert.equal(view.answers, undefined);
+        assert.equal(view.question.id.startsWith('light'), stage === 3 && n === 4);
+        const move = { action: 'answer', id: view.question.id, choice: seat % 3 };
+        assert.ok(game.handleMove({ ...move, choice: '0' }, state, seat));
+        assert.equal(game.handleMove(move, state, seat), null);
+        assert.ok(game.handleMove(move, state, seat));
+      }
+      if (seat < n - 1) {
+        assert.equal(game.playerView(state, seat).question, null);
+        assert.deepEqual(game.getPendingActors(game.playerView(state, seat)), []);
+      }
+    }
+  }
+  assert.equal(state.phase, 'over');
+  assert.equal(state.results.length, n === 3 ? 3 : 6);
+  assert.equal(state.results[0].percent, 70);
+  assert.equal(state.results[1].percent, 20);
+  assert.ok(state.answers.every(row => !row.length));
+  assert.equal(game.playerView(state, -1).results, undefined);
+  assert.equal(game.handleMove({ action: 'certificate', ticket: 32 }, state, 0), null);
+  assert.equal(game.playerView(state, 0).ticket, 32);
+  assert.equal(game.playerView(state, 1).ticket, undefined);
+});
+
+test('expired seat releases the stage barrier and fewer than three end without results', () => {
+  const state = start(4);
+  for (let seat = 0; seat < 3; seat++) {
+    for (const { id } of deck.slice(0, 12)) game.handleMove({ action: 'answer', id, choice: 0 }, state, seat);
+  }
+  game.onPlayerLeft(state, 3);
+  assert.equal(state.stage, 2);
+  assert.deepEqual(rules.pending(state), [0, 1, 2]);
+  game.onPlayerLeft(state, 0);
+  assert.deepEqual(state.results, []);
+  assert.ok(game.handleMove({ action: 'certificate', ticket: 32 }, state, 1));
+});
+
+test('same-screen handoffs are once per seat per stage and never expose another answer', async () => {
+  const ROLE_PRESETS = require('../public/js/party-roles');
+  for (const preset of Object.keys(ROLE_PRESETS)) {
+    let unlock, button, choices, skip, confirm;
+    const count = Object.keys(ROLE_PRESETS[preset]).length;
+    const pause = {};
+    const root = {
+      set innerHTML(html) {
+        this.page = html;
+        button = { isConnected: true };
+        skip = {};
+        confirm = {};
+        choices = { children: [], append(child) { this.children.push(child); } };
+      },
+      querySelector: key => ({ button, select: { value: preset }, input: {}, h2: {}, '.pq-choices': choices })[key],
+      querySelectorAll: () => [skip, confirm],
+    };
+    const document = {
+      getElementById: id => id === 'localPair' ? root : pause,
+      createElement: () => ({ setAttribute() {} }),
+    };
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/renderers/pairquiz'), 'utf8'), {
+      window: { PairQuiz: rules }, document, ROLE_PRESETS, fetch: async () => ({ json: async () => deck }),
+      clearTimeout() {}, setTimeout(fn, ms) { assert.equal(ms, 800); unlock = fn; },
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    button.onclick();
+    for (let block = 0; block < count * 3; block++) {
+      assert.match(root.page, /交接保护中/);
+      assert.equal(button.onclick, undefined);
+      assert.ok(root.page.includes(Object.values(ROLE_PRESETS[preset])[block % count]));
+      unlock();
+      button.onclick();
+      for (let i = 0; i < 12; i++) {
+        assert.equal(choices.children.length, 3);
+        assert.doesNotMatch(root.page, /总分/);
+        choices.children[block % 3].onclick();
+        confirm.onclick();
+      }
+    }
+    assert.match(root.page, /确认全员同意/);
+    assert.doesNotMatch(root.page, /总分/);
+    unlock();
+    button.onclick();
+    assert.match(root.page, /生成默契证书/);
+    pause.onclick();
+    assert.doesNotMatch(root.page, /生成默契证书/);
+    pause.onclick();
+    assert.match(root.page, /交接保护中/);
+  }
+});
+
+test('a Freeze cancels a certificate in flight and thaw requires a fresh 800 ms handoff', () => {
+  let unlock, ticket, image;
+  const button = {};
+  const lines = [];
+  const root = { querySelector: selector => selector === 'button' ? button : { replaceChildren(canvas) { image = canvas; } } };
+  const context = { fillRect() {}, strokeRect() {}, fillText(value) { lines.push(value); } };
+  const window = { PairQuiz: rules, makeGameMove(move) { ticket = move.ticket; } };
+  const document = {
+    getElementById: () => null,
+    createElement: () => ({ getContext: () => context, toDataURL: () => 'data:image/png' }),
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/renderers/pairquiz'), 'utf8'), {
+    window, document, clearTimeout() {}, setTimeout(fn, ms) { assert.equal(ms, 800); unlock = fn; },
+  });
+  const ui = window.gameRenderers.get('pairquiz');
+  const view = { phase: 'over', stage: 3, results: [{ a: 0, b: 1, percent: 70, dimensions: [null, 70, 70, 70], name: '私密昵称' }] };
+  ui.render(view, root, 0);
+  unlock();
+  button.isConnected = true;
+  button.onclick();
+  button.onclick();
+  assert.ok(ticket);
+  ui.onSafety({ frozen: true });
+  ui.render({ ...view, ticket }, root, 0);
+  assert.equal(image, undefined);
+  ui.onSafety({ frozen: false });
+  assert.match(root.innerHTML, /交接保护中/);
+  unlock();
+  button.onclick();
+  button.onclick();
+  ui.render({ ...view, ticket }, root, 0);
+  assert.equal(image.width, 1080);
+  assert.doesNotMatch(lines.join(''), /私密昵称/);
+});

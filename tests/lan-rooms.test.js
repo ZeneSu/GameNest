@@ -242,6 +242,40 @@ test('common snapshots survive resume, freeze both clients and cap Truth or Dare
   });
 });
 
+test('pair quiz resumes only the seat progress and Freeze blocks certificate requests', async () => {
+  await withServer('server.js', async () => {
+    const peers = [await client(), await client(), await client()];
+    const [host, guest] = peers;
+    const { roomId } = await requestRoom(host, 'pairquiz');
+    assert.match(roomId, /^\d{6}$/);
+    for (const p of peers.slice(1)) {
+      p.send({ type: 'join_room', data: { roomId } });
+      const joined = await waitForMessage(p, 'room_joined');
+      p.token = joined.resumeToken;
+      p.send({ type: 'player_ready' });
+      await waitForMessage(p, 'room_update');
+    }
+    host.send({ type: 'start_game' });
+    const { state } = await waitForMessage(guest, 'game_started');
+    guest.send({ type: 'game_move', data: { action: 'answer', id: state.question.id, choice: 1 } });
+    const other = await waitForMessage(host, 'game_state');
+    assert.equal(other.state.index, 0);
+    assert.equal(other.state.answers, undefined);
+    assert.equal(other.state.results, undefined);
+    guest.ws.close();
+    const resumed = peers[1] = await client();
+    resumed.send({ type: 'join_room', data: { roomId, resumeToken: guest.token } });
+    const joined = await waitForMessage(resumed, 'room_joined');
+    assert.equal(joined.state.index, 1);
+    assert.equal(joined.common.seats[1].label, '妻子');
+    host.send({ type: 'common:freeze' });
+    while (!resumed.msgs.some(m => m.common?.frozen)) await once(resumed.ws, 'message', { signal: AbortSignal.timeout(3000) });
+    resumed.send({ type: 'game_move', data: { action: 'certificate', ticket: 1 } });
+    assert.equal((await waitForMessage(resumed, 'common:error')).code, 'ERR_ROOM_FROZEN');
+    peers.forEach(p => p.ws.close());
+  });
+});
+
 test('same-tab refresh reclaims the host even before the previous socket closes', async () => {
   await withServer('server.js', async () => {
     const host = await client();

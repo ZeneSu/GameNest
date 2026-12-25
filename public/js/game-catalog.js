@@ -411,6 +411,19 @@
       supportsAI: true,
       maxPlayers: 4,
     },
+    pairquiz: {
+      name: '色心成双',
+      icon: '◇',
+      subtitle: '三轮私密问答，看看谁与你同频',
+      description: '每人独立回答 36 道题，最后一起看四维默契证书。',
+      players: '3-4人',
+      duration: '约20分钟',
+      category: '派对同乐',
+      tags: ['问答', '默契'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: '/assets/party/dice.webp'
+    },
     partyludo: {
       name: '飞行棋',
       icon: '✈',
@@ -675,6 +688,7 @@
     'exploding-kittens',
     'truthdare',
     'partyludo',
+    'pairquiz',
     'werewolf',
     'sanguo',
     'snakebattle',

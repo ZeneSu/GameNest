@@ -152,7 +152,7 @@ const __allGames = [
   window.gameCatalog.byId('truthdare'),
   window.gameCatalog.byId('partyludo'),
   { id: 'crown', name: '国王游戏', comingSoon: true },
-  { id: 'dice', name: '色心成双', comingSoon: true },
+  window.gameCatalog.byId('pairquiz'),
   { id: 'gavel', name: '心跳拍卖行', comingSoon: true }
 ];
 const __allFeatured = [];
@@ -160,7 +160,7 @@ const __allFeatured = [];
 const __SOLO_GAMES = new Set(window.SOLO_GAMES || []);
 const __OFFLINE_HIDDEN = new Set(['werewolf']);
 function playable(g) {
-  if (!__isMobileData || g.id === 'partyludo') return true;
+  if (!__isMobileData || g.id === 'partyludo' || g.id === 'pairquiz') return true;
   if (__OFFLINE_HIDDEN.has(g.id)) return false;
   return g.supportsAI !== false || __SOLO_GAMES.has(g.id);
 }
@@ -343,11 +343,12 @@ function renderHero() {
 function buildBrowseCard(game) {
   const art = '<img src="/assets/party/' + game.id + '.webp" alt="">';
   const title = '<strong>' + escapeHtml(game.name) + '</strong>';
-  if (game.id === 'partyludo') {
-    return '<div class="party-card party-plane"><img src="/assets/party/plane.webp" alt="">' +
-      title + '<small>2 – 4 人</small>' +
-      (__isMobileData ? '' : '<button data-game="partyludo">联机开房</button>') +
-      '<a href="/party-ludo.html">同屏轮玩</a></div>';
+  if (game.id === 'partyludo' || game.id === 'pairquiz') {
+    const page = game.id === 'pairquiz' ? 'pairquiz' : 'party-ludo';
+    return '<div class="party-card party-plane"><img src="' + game.cover + '" alt="">' +
+      title + '<small>' + game.players + '</small>' +
+      (__isMobileData ? '' : '<button data-game="' + game.id + '">联机开房</button>') +
+      '<a href="/' + page + '.html">同屏轮玩</a></div>';
   }
   if (game.comingSoon) {
     return '<button class="party-card" disabled>' + art + title + '<small>敬请期待</small></button>';

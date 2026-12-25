@@ -242,11 +242,12 @@
     panel.dataset.started = c.started;
     const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
     const colors = { red: '红 · 轻松', yellow: '黄 · 进阶', green: '绿 · 挑战' };
+    const guidance = { truthdare: '抽题不超过全员最低档。', pairquiz: '进入第三阶段时，轻松档自动换用备用题。' };
     panel.hidden = false;
     panel.innerHTML = `
       <button class="freeze" style="float:right" ${spectating ? 'disabled' : ''}>Freeze 暂停</button>
       <details ${expanded ? 'open' : ''}><summary>边界与角色 · 房间上限 ${levels[c.intensity]}</summary>
-        <p>18+ · 先征得同意，任何人都能叫停。${game === 'truthdare' ? '抽题不超过全员最低档。' : '请按全员最低档协商选包。'}</p>
+        <p>18+ · 先征得同意，任何人都能叫停。${guidance[game] || '请按全员最低档协商选包。'}</p>
         <label>角色 <select id="partyPreset" ${!isHost || c.started ? 'disabled' : ''}>
           <option value="3p_hwb">夫妻与单男</option><option value="4p_swap">两对夫妻</option><option value="4p_hbb">夫妻与两名单男</option>
         </select></label>
@@ -696,8 +697,14 @@
 
       const handler = handlerMap.get(msg.type);
       if (msg.common) window.roomCommon = msg.common;
+      if (game === 'pairquiz' && (msg.type === 'room_joined' || msg.type === 'game_started' || msg.phase === 'lobby')) {
+        window.gameRenderers.get(game)?.reset();
+      }
       if (typeof handler === 'function') handler(msg);
-      if (msg.common) renderSafety(msg.common);
+      if (msg.common) {
+        renderSafety(msg.common);
+        if (game === 'pairquiz') window.gameRenderers.get(game)?.onSafety(msg.common);
+      }
       if (msg.type === 'common:error') notify(msg.code === 'ERR_ROOM_FROZEN' ? '全房已暂停' : '当前无法修改房间设置');
     };
     ws.onclose = () => {
@@ -909,7 +916,7 @@
   }
 
   // currentPlayer is set in these too, but everyone acts at once or the game has its own host screen
-  const NO_TURN_RING = ['sheeptile', 'truthdare', 'partyludo', 'charades', 'turtlesoup', 'quizrace', 'reflexparty'];
+  const NO_TURN_RING = ['sheeptile', 'truthdare', 'partyludo', 'pairquiz', 'charades', 'turtlesoup', 'quizrace', 'reflexparty'];
   function isTurnOf(i) {
     return !!state && state.currentPlayer === i && i >= 0 &&
       (state.winner === null || state.winner === undefined) && NO_TURN_RING.indexOf(game) === -1;
@@ -1193,7 +1200,7 @@
     el.profileEdit.style.display = 'none';
     el.gameStage.style.display = '';
     el.playerBar.style.display = '';
-    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover' || game === 'truthdare') ? 'none' : '';
+    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover' || game === 'truthdare' || game === 'pairquiz') ? 'none' : '';
     // 动作条现在在文档流最底部、不遮挡棋盘，所有游戏都照常显示（观战的人没有重新开始）
     document.body.classList.add('gn-in-play');
     syncGameActions();
