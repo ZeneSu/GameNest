@@ -12,6 +12,7 @@ module.exports = {
   'kick_disallowed_playing': '游戏进行中，不能移出玩家',
   'kicked_by_host': '你已被房主移出房间',
   'game_no_ai': '该游戏不支持AI',
+  'lovedice_count': '请等所选人数到齐，或在边界与角色中调整人数',
   'room_full': '房间已满',
   'room_not_found': '房间不存在或已结束',
   'game_started': '游戏已经开始',

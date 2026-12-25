@@ -242,13 +242,14 @@
     panel.dataset.started = c.started;
     const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
     const counts = { 2: '2人', 3: '3人', 4: '4人', many: '多人' };
-    if (['peachslots', 'posedice', 'partywheel'].includes(game)) delete counts.many;
+    if (['peachslots', 'posedice', 'lovedice', 'partywheel'].includes(game)) delete counts.many;
     const sources = { room: '房间设置', boundary: '玩家边界', locked: '本局已锁定' };
     const colors = { red: '红 · 轻松', yellow: '黄 · 进阶', green: '绿 · 挑战' };
     const guidance = {
       truthdare: '抽题不超过全员最低档。',
       pairquiz: '进入第三阶段时，轻松档自动换用备用题。',
       partywheel: '任务按全员最低档抽取，下调上限会撤销超档任务。',
+      lovedice: '虚构成年角色，自愿参与。默认按到场人数开局，房主选定人数后须到齐。',
       posedice: '轻松档隔空互动，进阶档轻触，挑战档可含亲吻。下调上限后超档任务自动取消。',
       peachslots: '转轮按生效上限选词，下调后超出边界的任务会取消。',
     };
@@ -260,6 +261,7 @@
         <p>生效上限 · ${levels[c.effectiveCap]}（${sources[c.capSource]}）</p>
         <p>18+ · 先征得同意，任何人都能叫停。${guidance[game] || '请按全员最低档协商选包。'}</p>
         <label>人数 <select id="partyCount" ${!c.host || c.started ? 'disabled' : ''}>
+          ${game === 'lovedice' ? '<option value="auto">按到场人数</option>' : ''}
           ${Object.entries(counts).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
         </select></label>
         <label>强度上限 <select id="partyCap" ${spectating ? 'disabled' : ''}>
@@ -271,7 +273,10 @@
         ${c.started && !spectating && game === 'truthdare' ? '<button id="countSkip">记一次跳过</button>' : ''}
       </details>`;
     const count = panel.querySelector('#partyCount');
-    count.value = c.count;
+    count.value = c.autoCount ? 'auto' : c.count;
+    if (game === 'lovedice') {
+      for (const option of count.options) option.disabled = Number(option.value) < c.seats.length;
+    }
     count.onchange = () => send('common:set_count', { count: count.value });
     const cap = panel.querySelector('#partyCap');
     cap.value = c.intensity;
@@ -720,7 +725,7 @@
       if (typeof handler === 'function') handler(msg);
       if (msg.common) {
         renderSafety(msg.common);
-        if (game === 'pairquiz' || ['peachslots', 'posedice', 'partywheel'].includes(game)) window.gameRenderers.get(game)?.onSafety(msg.common);
+        if (game === 'pairquiz' || ['peachslots', 'posedice', 'lovedice', 'partywheel'].includes(game)) window.gameRenderers.get(game)?.onSafety(msg.common);
       }
       if (msg.type === 'common:error') notify(msg.code === 'ERR_ROOM_FROZEN' ? '全房已暂停' : '当前无法修改房间设置');
     };
@@ -933,7 +938,7 @@
   }
 
   // currentPlayer is set in these too, but everyone acts at once or the game has its own host screen
-  const NO_TURN_RING = ['sheeptile', 'truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'partywheel', 'charades', 'turtlesoup', 'quizrace', 'reflexparty'];
+  const NO_TURN_RING = ['sheeptile', 'truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'partywheel', 'charades', 'turtlesoup', 'quizrace', 'reflexparty'];
   function isTurnOf(i) {
     return !!state && state.currentPlayer === i && i >= 0 &&
       (state.winner === null || state.winner === undefined) && NO_TURN_RING.indexOf(game) === -1;
@@ -1217,7 +1222,7 @@
     el.profileEdit.style.display = 'none';
     el.gameStage.style.display = '';
     el.playerBar.style.display = '';
-    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover' || game === 'truthdare' || game === 'pairquiz' || ['peachslots', 'posedice', 'partywheel'].includes(game)) ? 'none' : '';
+    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover' || game === 'truthdare' || game === 'pairquiz' || ['peachslots', 'posedice', 'lovedice', 'partywheel'].includes(game)) ? 'none' : '';
     // 动作条现在在文档流最底部、不遮挡棋盘，所有游戏都照常显示（观战的人没有重新开始）
     document.body.classList.add('gn-in-play');
     syncGameActions();

@@ -561,3 +561,72 @@ test('pose dice synchronizes four authoritative faces, Freeze, resume and partne
 
 test('party wheel synchronizes authoritative sector, Freeze, resume and partner skip',
   () => verifyPartyTurn('partywheel', 'spin'));
+
+test('lovedice only sends own cup until reveal, resumes and enforces room Freeze', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const { roomId } = await requestRoom(host, 'lovedice');
+    const guest = await client();
+    guest.send({ type: 'join_room', data: { roomId } });
+    const { resumeToken } = await waitForMessage(guest, 'room_joined');
+    guest.msgs.length = 0;
+    guest.send({ type: 'player_ready' });
+    await waitForMessage(guest, 'room_update');
+    host.send({ type: 'start_game' });
+    const hands = [];
+    for (const peer of [host, guest]) {
+      const { state } = await waitForMessage(peer, 'game_started');
+      assert.deepEqual(Object.keys(state).sort(), ['bid', 'currentPlayer', 'losses', 'mine', 'result',
+        'revision', 'roles', 'round', 'task', 'winner']);
+      assert.equal(state.result, null);
+      assert.equal(state.mine.length, 5);
+      hands.push(state.mine);
+      peer.msgs.length = 0;
+    }
+    const debug = await fetch(`http://127.0.0.1:${PORT}/api/debug/room/${roomId}`);
+    assert.equal((await debug.json()).hands, undefined);
+    const late = await client();
+    late.send({ type: 'join_room', data: { roomId } });
+    assert.equal((await waitForMessage(late, 'error')).message, errors.game_started);
+    guest.ws.close();
+    const resumed = await client();
+    resumed.send({ type: 'join_room', data: { roomId, resumeToken } });
+    assert.deepEqual((await waitForMessage(resumed, 'room_joined')).state.mine, hands[1]);
+
+    async function freeze(value) {
+      host.msgs.length = 0;
+      resumed.send({ type: value ? 'common:freeze' : 'common:unfreeze' });
+      // A reconnect snapshot can still be in flight on the host's socket.
+      const signal = AbortSignal.timeout(3000);
+      while (!host.msgs.some(msg => msg.type === 'common:snapshot' && msg.common.frozen === value)) {
+        await once(host.ws, 'message', { signal });
+      }
+    }
+    async function blocked(peer, data) {
+      peer.msgs.length = 0;
+      peer.send({ type: 'game_move', data });
+      assert.equal((await waitForMessage(peer, 'common:error')).code, 'ERR_ROOM_FROZEN');
+    }
+    const bid = { action: 'bid', revision: 0, qty: 2, face: 5 };
+    await freeze(true);
+    await blocked(host, bid);
+    host.msgs.length = 0;
+    host.send({ type: 'common:unfreeze' });
+    assert.equal((await waitForMessage(host, 'common:error')).code, 'ERR_FREEZE_OWNER');
+    await freeze(false);
+    host.send({ type: 'game_move', data: bid });
+    const next = (await waitForMessage(resumed, 'game_state')).state;
+    assert.deepEqual(next.mine, hands[1]);
+    assert.equal(next.result, null);
+    const open = { action: 'open', revision: 1 };
+    await freeze(true);
+    await blocked(resumed, open);
+    await freeze(false);
+    resumed.send({ type: 'game_move', data: open });
+    const result = (await waitForMessage(host, 'game_state')).state.result;
+    assert.deepEqual(result.hands, hands);
+    await freeze(true);
+    await blocked([host, resumed][result.loser], { action: 'next', revision: 2 });
+    for (const peer of [host, resumed, late]) peer.ws.close();
+  });
+});
