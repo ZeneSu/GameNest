@@ -727,7 +727,7 @@ document.getElementById('quickCreate').addEventListener('click', function() {
   createRoom();
 });
 
-function joinRoom(code) {
+function joinRoom(code, replace = true) {
   code = (code || '').trim().toUpperCase();
   if (!code) {
     toast(typeof _t === 'function' ? _t('room_code_empty') : '\u8bf7\u8f93\u5165\u623f\u95f4\u53f7');
@@ -753,7 +753,7 @@ function joinRoom(code) {
       rememberLastGame(msg.game);
       if (!msg.tabGuest && msg.resumeToken !== resumeToken) GNSession.sendProfile(ws);
       ws.close();
-      goToRoom(true);
+      goToRoom(replace);
     } else if (msg.type === 'kicked') {
       ws.close();
       location.replace('/?kicked=1');
@@ -1062,7 +1062,7 @@ function renderResumeBanner() {
   }
   if (section) section.style.display = '';
   if (btn) btn.onclick = function() {
-    goToRoom(false);
+    joinRoom(roomId, false);
   };
 }
 
