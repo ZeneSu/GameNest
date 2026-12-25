@@ -741,12 +741,12 @@ function joinRoom(code) {
   }
   const ws = new WebSocket(getSocketURL());
   ws.onopen = function() {
-    releaseOldSeat(ws, code);
     ws.send(JSON.stringify({ type: 'join_room', data: { roomId: code, lang: window.__ACTIVE_LANG || 'zh' } }));
   };
   ws.onmessage = function(e) {
     const msg = JSON.parse(e.data);
     if (msg.type === 'room_joined') {
+      releaseOldSeat(ws, code);
       GNSession.set({ roomId: msg.roomId, playerIndex: msg.playerIndex, game: msg.game, resumeToken: msg.resumeToken });
       rememberLastGame(msg.game);
       GNSession.sendProfile(ws); // new seat: apply the remembered name / avatar
@@ -754,7 +754,7 @@ function joinRoom(code) {
       goToRoom(true);
     } else if (msg.type === 'error') {
       toast((typeof _t === 'function' ? _t('error_prefix') : '\u9519\u8bef\uff1a') + msg.message);
-      if (msg.code === 'ROOM_NOT_FOUND') GNSession.clear();
+      ws.close();
       var jb = document.getElementById('joinBtn');
       if (jb) jb.textContent = typeof _t === 'function' ? _t('join') : '加入';
     }
@@ -1067,7 +1067,8 @@ if (__saved && __saved.roomId && __saved.resumeToken) {
   renderResumeBanner();
   // Verify the room still exists with the server
   fetch('/api/room-exists/' + encodeURIComponent(roomId)).then(function(r) { return r.json(); }).then(function(data) {
-    if (!data.exists) {
+    // A join may have replaced this seat while the existence check was pending.
+    if (!data.exists && GNSession.get()?.resumeToken === __saved.resumeToken) {
       GNSession.clear();
       document.getElementById('resumeSection').style.display = 'none';
       renderLastGame();
@@ -1105,7 +1106,8 @@ if (__saved && __saved.roomId && __saved.resumeToken) {
     GNSession.clear();
     history.replaceState(null, '', location.pathname);
   }
-  const roomCode = params.get('room');
+  const invite = location.pathname.match(/^\/join\/([a-z0-9]{1,8})\/?$/i);
+  const roomCode = invite ? invite[1] : params.get('room');
   if (!roomCode) return;
   // Block room join on mobile data (multiplayer unavailable)
   if (__isMobileData) {
@@ -1117,8 +1119,16 @@ if (__saved && __saved.roomId && __saved.resumeToken) {
     history.replaceState(null, '', location.pathname);
     return;
   }
-  document.getElementById('roomCodeInput').value = roomCode.trim().toUpperCase();
-  // Instant feedback \u2014 pre-fill and join immediately
+  const code = roomCode.trim().toUpperCase();
+  document.getElementById('roomCodeInput').value = code;
+  history.replaceState(null, '', '/');
+  // The profile picker scripts load after this inline script.
+  if (__saved?.roomId !== code && !GNSession.getProfile().name) {
+    document.addEventListener('DOMContentLoaded', function() {
+      document.getElementById('meBtn').click();
+    });
+    return;
+  }
   var joinBtn = document.getElementById('joinBtn');
   joinBtn.textContent = '...';
   joinBtn.click();

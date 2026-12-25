@@ -132,6 +132,11 @@ app.use(express.static(path.join(__dirname, 'public'), {
   },
 }));
 
+// Path-style invites use the same lobby as the ?room= links generated below.
+app.get(/^\/join\/[a-z0-9]{1,8}\/?$/i, (req, res) => {
+  res.set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
 function roomShareUrl(req, room) {
   let host = req.get('Host') || 'localhost:3000';
   // Only a plain host[:port] is trusted; a crafted Host header falls back to localhost handling.
