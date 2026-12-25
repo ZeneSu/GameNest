@@ -654,6 +654,11 @@ function checkWaiting(room) {
   if (hostGoneMs > (isGameRunning(room) ? AWAY_ASK_MS : HOST_GRACE_MS)) {
     const next = pickNewHost(room);
     if (next && !room.players.get(next).spectator) handHostTo(room, next);
+  } else if (room.common.frozenBy && host?.hiddenAt && now - host.hiddenAt >= IDLE_ASK_MS) {
+    // A hidden host cannot respond to Freeze. Only hand off to a visible player.
+    const next = pickNewHost(room, room.hostWS);
+    const player = room.players.get(next);
+    if (player && !player.spectator && !player.hiddenAt) handHostTo(room, next);
   }
 
   if (room._waitState !== room.state) { room._waitState = room.state; room._waitSince = new Map(); room._patient = new Set(); }
