@@ -218,13 +218,12 @@
     const dice = root.querySelector('#rollFlight');
     dice.onclick = () => card ? showCard(canAct) : move('roll');
     if (!animate) return finishRoll(canAct);
+    const piece = root.querySelector(`.pl-piece[data-seat="${roll.seat}"]`);
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      const piece = root.querySelector('.pl-piece[data-seat= + roll.seat + ]');
       piece.style.cssText += ';' + place(rules.paths[roll.seat][players[roll.seat].step]);
       return finishRoll(canAct);
     }
     dice.classList.add('rolling');
-    const piece = root.querySelector('.pl-piece[data-seat= + roll.seat + ]');
     let step = roll.from;
     function advance() {
       const [row, col] = rules.paths[roll.seat][++step];

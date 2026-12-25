@@ -120,6 +120,7 @@ test('same-device renderer returns to saved setup and can resume the board after
   let storage = JSON.stringify({ count: 2, seats, edits: [], state: active });
 
   async function open() {
+    const timers = [];
     const controls = new Map();
     let html = '';
     const local = {
@@ -127,18 +128,30 @@ test('same-device renderer returns to saved setup and can resume the board after
       set innerHTML(value) {
         html = value;
         controls.clear();
-        for (const [, id] of value.matchAll(/id="([^"]+)"/g)) controls.set('#' + id, {});
+        for (const [, id] of value.matchAll(/id="([^"]+)"/g)) {
+          controls.set('#' + id, { classList: { add() {} } });
+        }
+        for (const [, seat] of value.matchAll(/data-seat="(\d+)" class="pl-piece"/g)) {
+          controls.set(`.pl-piece[data-seat="${seat}"]`, { style: {} });
+        }
       },
       get innerHTML() { return html; },
       querySelector: selector => controls.get(selector),
       querySelectorAll: () => [],
+      append(modal) { this.card = modal; },
+      runAnimation() { while (timers.length) timers.shift()(); },
     };
     vm.runInNewContext(renderer, {
       PartyLudo: rules,
-      document: { getElementById: () => local },
+      window: {},
+      document: {
+        getElementById: () => local,
+        createElement: () => ({ showModal() {}, querySelector: () => ({}) }),
+      },
       localStorage: { getItem: () => storage, setItem: (_, value) => { storage = value; } },
       fetch: async () => ({ json: async () => structuredClone(themes) }),
       clearTimeout,
+      setTimeout: callback => timers.push(callback),
     });
     await new Promise(resolve => setImmediate(resolve));
     return local;
@@ -153,6 +166,12 @@ test('same-device renderer returns to saved setup and can resume the board after
   local = await open();
   assert.ok(local.querySelector('#rollFlight'));
   assert.match(local.innerHTML, /0\/52/);
+  local.querySelector('#rollFlight').onclick();
+  local.runAnimation();
+  const rolled = JSON.parse(storage).state;
+  const [r, c] = rules.paths[0][rolled.players[0].step];
+  assert.equal(local.querySelector('.pl-piece[data-seat="0"]').style.gridArea, (r + 1) + '/' + (c + 1));
+  assert.match(local.card.innerHTML, /接受任务/);
 });
 
 test('expired seats stop blocking setup, preserve roll order, and leave no plane on the track', () => {
