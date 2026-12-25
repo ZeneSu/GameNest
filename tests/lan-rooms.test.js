@@ -192,6 +192,36 @@ async function waitForMessage(peer, type) {
   return peer.msgs.find(msg => msg.type === type);
 }
 
+test('two live tabs receive ready, Freeze and thaw together, including on foreground', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const guest = await client();
+    const { roomId, resumeToken } = await requestRoom(host, 'truthdare');
+    guest.send({ type: 'join_room', data: { roomId, resumeToken, invite: true } });
+    assert.equal((await waitForMessage(guest, 'room_joined')).playerIndex, 1);
+    for (const peer of [host, guest]) await waitForMessage(peer, 'common:snapshot');
+    host.send({ type: 'page_hidden', data: { hidden: true } });
+    for (const [type, ready, frozen] of [
+      ['player_ready', true, false], ['common:freeze', true, true],
+      ['common:unfreeze', true, false], ['player_ready', false, false],
+    ]) {
+      for (const peer of [host, guest]) peer.msgs.length = 0;
+      guest.send({ type });
+      for (const peer of [host, guest]) {
+        const snapshot = await waitForMessage(peer, 'common:snapshot');
+        assert.equal(snapshot.common.frozen, frozen);
+        assert.equal(snapshot.players.find(p => p.index === 1).ready, ready);
+        if (type === 'player_ready') assert.equal((await waitForMessage(peer, 'room_update')).phase, snapshot.phase);
+      }
+    }
+    host.msgs.length = 0;
+    host.send({ type: 'page_hidden', data: { hidden: false } });
+    assert.equal((await waitForMessage(host, 'common:snapshot')).phase, 'lobby');
+    host.ws.close();
+    guest.ws.close();
+  });
+});
+
 test('common snapshots survive resume, freeze both clients and cap Truth or Dare draws', async () => {
   await withServer('server.js', async () => {
     const host = await client();
