@@ -200,3 +200,12 @@ test('expired seats stop blocking setup, preserve roll order, and leave no plane
   assert.equal(collision.card, null);
   assert.equal(collision.currentPlayer, 1);
 });
+
+test('expiry of the last seat clears the turn for remaining spectators', () => {
+  const state = start();
+  game.onPlayerLeft(state, 1);
+  game.onPlayerLeft(state, 0);
+  assert.equal(state.phase, 'setup');
+  assert.equal(state.currentPlayer, null);
+  assert.deepEqual(game.getPendingActors(state), []);
+});

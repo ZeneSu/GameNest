@@ -61,9 +61,15 @@ const PartyLudo = (() => {
 
   function advanceTurn(state) {
     state.card = null;
-    do {
-      state.currentPlayer = (state.currentPlayer + 1) % state.players.length;
-    } while (state.players[state.currentPlayer].left);
+    for (let distance = 1; distance <= state.players.length; distance++) {
+      const seat = (state.currentPlayer + distance) % state.players.length;
+      if (!state.players[seat].left) {
+        state.currentPlayer = seat;
+        return;
+      }
+    }
+    state.phase = 'setup';
+    state.currentPlayer = null;
   }
 
   function leave(state, seat) {
