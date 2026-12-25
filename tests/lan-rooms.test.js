@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const vm = require('node:vm');
+const fs = require('node:fs');
 const WebSocket = require('ws');
 const errors = require('../lang/server-zh');
 
@@ -65,7 +66,7 @@ test('launch server creates a Truth or Dare room', async () => {
 });
 
 // Run the served lobby's invite handler and Join button against a real socket.
-async function openInvite(path, saved, name) {
+async function openInvite(path, saved, name, session) {
   const response = await fetch(`http://127.0.0.1:${PORT}${path}`, { redirect: 'error' });
   assert.equal(response.status, 200);
   const html = await response.text();
@@ -90,12 +91,12 @@ async function openInvite(path, saved, name) {
       },
       __isMobileData: false, __saved: saved, window: {}, WebSocket,
       getSocketURL: () => `ws://127.0.0.1:${PORT}`,
-      GNSession: {
+      GNSession: session || {
         getProfile: () => ({ name }), get: () => seat,
         set(value) { seat = value; }, sendProfile() {},
       },
       releaseOldSeat() {}, rememberLastGame() {},
-      goToRoom: () => resolve(seat), toast: reject,
+      goToRoom: () => resolve(session ? session.get() : seat), toast: reject,
     });
   });
   return { elements, profileOpened, joined };
@@ -124,7 +125,94 @@ test('an invite overrides a different saved seat and query links reuse the match
     assert.equal(seat.roomId, roomId);
     assert.notEqual(seat.resumeToken, old.resumeToken);
     const again = await openInvite('/?room=' + roomId, seat, '小林');
-    assert.equal(await again.joined, seat);
+    const resumed = await again.joined;
+    assert.equal(resumed.resumeToken, seat.resumeToken);
+    assert.equal(resumed.playerIndex, seat.playerIndex);
+    host.ws.close();
+  });
+});
+
+function storage() {
+  const items = new Map();
+  return {
+    getItem: key => items.get(key) ?? null,
+    setItem: (key, value) => items.set(key, String(value)),
+    removeItem: key => items.delete(key),
+  };
+}
+
+function loadTab(localStorage, sessionStorage) {
+  const window = { localStorage, sessionStorage };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/session-store.js'), 'utf8'), { window });
+  return window.GNSession;
+}
+
+async function waitForMessage(peer, type) {
+  const signal = AbortSignal.timeout(3000);
+  while (!peer.msgs.some(msg => msg.type === type)) {
+    await once(peer.ws, 'message', { signal });
+  }
+  return peer.msgs.find(msg => msg.type === type);
+}
+
+test('same-tab refresh reclaims the host even before the previous socket closes', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const created = await requestRoom(host, 'truthdare');
+    const shared = storage();
+    const tab = storage();
+    loadTab(shared, tab).set(created);
+    const refreshed = await client();
+    refreshed.send({ type: 'join_room', data: loadTab(shared, tab).get() });
+    const seat = await waitForMessage(refreshed, 'room_joined');
+    assert.equal(seat.resumeToken, created.resumeToken);
+    assert.equal(seat.players.length, 1);
+    assert.equal(seat.players[0].isHost, true);
+    host.ws.close();
+    refreshed.ws.close();
+  });
+});
+
+test('a second tab joins as an independent guest and both tabs start Truth or Dare', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const created = await requestRoom(host, 'truthdare');
+    const shared = storage();
+    const primary = loadTab(shared, storage());
+    primary.set(created);
+    primary.saveName('小林');
+    primary.saveAvatar('a01');
+    primary.sendProfile(host.ws);
+
+    const tab = storage();
+    const guest = loadTab(shared, tab);
+    const invite = await openInvite('/join/' + created.roomId, guest.get(), null, guest);
+    const seat = await invite.joined;
+    assert.notEqual(seat.resumeToken, created.resumeToken);
+    assert.notEqual(seat.playerIndex, created.playerIndex);
+    assert.notEqual(guest.getProfile().name, '小林');
+    guest.saveName('小叶');
+    guest.saveAvatar('a02');
+    assert.deepEqual({ ...primary.getProfile() }, { name: '小林', avatar: 'a01' });
+    assert.equal(primary.get().resumeToken, created.resumeToken);
+
+    const reloaded = loadTab(shared, tab);
+    assert.equal(reloaded.get().resumeToken, seat.resumeToken);
+    assert.equal(reloaded.getProfile().name, '小叶');
+    const peer = await client();
+    peer.send({ type: 'join_room', data: reloaded.get() });
+    const joined = await waitForMessage(peer, 'room_joined');
+    assert.equal(joined.players.length, 2);
+    assert.equal(joined.players.find(p => p.isHost).index, created.playerIndex);
+    assert.equal(joined.playerIndex, seat.playerIndex);
+    peer.send({ type: 'player_ready' });
+    await waitForMessage(peer, 'room_update');
+    host.send({ type: 'start_game' });
+    await Promise.all([host, peer].map(player => waitForMessage(player, 'game_started')));
+    reloaded.clear();
+    assert.equal(reloaded.get(), null);
+    assert.equal(primary.get().resumeToken, created.resumeToken);
+    peer.ws.close();
     host.ws.close();
   });
 });
