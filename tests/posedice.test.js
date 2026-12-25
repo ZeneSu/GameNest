@@ -112,3 +112,17 @@ test('same-device setup assigns roles, renders 24 sides and blocks a roll during
   assert.match(root.innerHTML, /搭档 夫妻A妻/);
   assert.match(root.innerHTML, /pd-roll/);
 });
+
+test('pending actors include the partner only during the offer, with skip permission only', () => {
+  const { getPendingActors } = require('../games/posedice');
+  const state = start();
+  assert.deepEqual(getPendingActors(state), [0]);
+  move(state, 'roll');
+  assert.deepEqual(getPendingActors(state), [0, 1]);
+  assert.ok(move(state, 'complete', 1));
+  assert.equal(move(state, 'skip', 1), null);
+  assert.deepEqual(getPendingActors(state), [1]);
+  rules.leave(state, 0);
+  rules.leave(state, 1);
+  assert.deepEqual(getPendingActors(state), []);
+});

@@ -8,4 +8,7 @@ exports.initGame = rules.initGame;
 exports.handleMove = (move, state, seat, cap = 'light') => rules.handleMove(move, state, seat, cap);
 exports.limit = rules.limit;
 exports.onPlayerLeft = rules.leave;
-exports.getPendingActors = state => state.winner === null ? [state.currentPlayer] : [];
+exports.getPendingActors = state => {
+  if (state.winner !== null) return [];
+  return state.task ? [state.currentPlayer, state.task.partner] : [state.currentPlayer];
+};

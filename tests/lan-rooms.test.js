@@ -509,7 +509,9 @@ async function verifyPartyTurn(game, action) {
     assert.equal((await waitForMessage(guest, 'error')).code, 'g_not_your_turn');
     host.send(attempt);
     const { state } = await waitForMessage(host, 'game_state');
-    assert.deepEqual((await waitForMessage(guest, 'game_state')).state, state);
+    const guestView = await waitForMessage(guest, 'game_state');
+    assert.deepEqual(guestView.state, state);
+    if (game === 'posedice') assert.equal(guestView.yourTurn, true);
     assert.equal(state.task.tier, 'light');
     if (game === 'posedice') {
       assert.equal(state.task.faces.length, 4);
