@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
 const game = require('../games/snakes');
 const rules = require('../public/js/snakes');
 const deck = require('../public/snakes.json');
@@ -87,4 +89,25 @@ test('overshoot stops at 55 and resolves finish pool even when skipped', t => {
   assert.equal(game.handleMove({ action: 'skip' }, state, 1), null);
   assert.equal(state.winner, 1);
   assert.deepEqual(state.pending, []);
+});
+
+test('finished renderer keeps the clockwise board and final token positions', () => {
+  function element() {
+    return {
+      style: {}, children: [], classList: { add() {} },
+      querySelector() { return null; },
+      append(child) { this.children.push(child); },
+      replaceChildren(child) { this.children = [child]; },
+    };
+  }
+  const window = { Snakes: rules };
+  const document = { getElementById: () => null, createElement: element };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/renderers/snakes'), 'utf8'), { window, document });
+  const root = element();
+  window.gameRenderers.get('snakes').render({ phase: 'over', winner: 1, landing: 55, positions: [23, 55, 42] }, root, 0);
+  const cells = root.children[0].children.find(child => child.className === 'sn-grid').children;
+  assert.equal(cells.length, 55);
+  assert.equal(new Set(cells.map(cell => cell.style.gridArea)).size, 55);
+  assert.deepEqual(cells.slice(0, 3).map(cell => cell.style.gridArea), ['1 / 1', '1 / 2', '1 / 3']);
+  assert.equal(cells[54].children[1].children[0].textContent, '妻');
 });

@@ -91,6 +91,7 @@
       else line('h2', '请与丈夫席商定 DIY 和终点奖惩池，等待开局。');
     } else if (view.phase === 'over') {
       line('h2', view.winner == null ? '座位已离开，本局结束' : labels[view.winner] + ' 率先抵达终点');
+      panel.append(board(view));
       if (local) line('a', '再来一局').href = '/snakes.html';
       return;
     } else {
