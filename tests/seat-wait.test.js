@@ -179,3 +179,19 @@ test('chess gives a minute, an AI client three times as long, and it never becom
   await delay(900);
   assert.equal(all[1].saw('seat_waiting').length, 0);
 });
+
+test('pose dice nudges the idle roller even while the partner can skip', async () => {
+  const [host, roller, partner] = await table('posedice', 3);
+  host.send('game_move', { action: 'roll', revision: 0 });
+  await host.until(c => c.state.revision === 1);
+  host.send('game_move', { action: 'skip', revision: 1 });
+  await roller.until(c => c.state.revision === 2);
+  roller.send('game_move', { action: 'roll', revision: 2 });
+  await partner.until(c => c.state.revision === 3);
+  assert.equal(partner.state.task.partner, partner.seat);
+  const ask = await host.until('seat_waiting');
+  assert.equal(ask.index, roller.seat);
+  assert.equal(ask.reason, 'idle');
+  await roller.until('seat_nudge');
+  assert.equal(partner.saw('seat_nudge').length, 0);
+});

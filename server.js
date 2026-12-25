@@ -632,7 +632,9 @@ function waitedSeats(room, gameMod) {
   const people = new Map();
   for (const [ws, info] of room.players) if (!info.spectator) people.set(info.index, { ws, info });
   let seats;
-  if (gameMod.realtime) seats = [...people.keys()].filter((i) => people.get(i).info.disconnectedAt);
+  // The partner may decline, but only the roller is expected to act.
+  if (room.game === 'posedice') seats = [room.state.currentPlayer];
+  else if (gameMod.realtime) seats = [...people.keys()].filter((i) => people.get(i).info.disconnectedAt);
   else {
     try {
       seats = typeof gameMod.getPendingActors === 'function' ? gameMod.getPendingActors(room.state) || [] : [getCurrentActor(room.state, gameMod)];
