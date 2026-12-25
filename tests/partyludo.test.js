@@ -154,3 +154,30 @@ test('same-device renderer returns to saved setup and can resume the board after
   assert.ok(local.querySelector('#rollFlight'));
   assert.match(local.innerHTML, /0\/52/);
 });
+
+test('expired seats stop blocking setup, preserve roll order, and leave no plane on the track', () => {
+  const state = game.createState();
+  game.initGame(state, 4);
+  assert.equal(game.handleMove({ action: 'configure', config }, state, 0), null);
+  assert.equal(game.handleMove({ action: 'configure', config }, state, 1), null);
+  game.onPlayerLeft(state, 2);
+  assert.equal(state.phase, 'setup');
+  game.onPlayerLeft(state, 3);
+  assert.equal(state.phase, 'play');
+  state.currentPlayer = 0;
+  state.players[0].step = 12;
+  state.players[3].step = rules.paths[3].indexOf(rules.paths[0][13]);
+  roll(state, 1);
+  assert.equal(state.card.executor, 0);
+  game.handleMove({ action: 'stop' }, state, 0);
+  assert.deepEqual(game.getPendingActors(state), [0, 1]);
+
+  const collision = start(4);
+  collision.players[0].step = 36;
+  collision.players[2].step = 1;
+  roll(collision, 1);
+  assert.equal(collision.card.executor, 2);
+  game.onPlayerLeft(collision, 2);
+  assert.equal(collision.card, null);
+  assert.equal(collision.currentPlayer, 1);
+});

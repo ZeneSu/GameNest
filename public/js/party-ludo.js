@@ -47,12 +47,32 @@ const PartyLudo = (() => {
     const { name, role, mixed, ids } = config;
     state.players[seat].config = { name: name.trim(), role, mixed, ids: ids.slice() };
     state.packs[seat] = library.filter(theme => ids.includes(theme.id));
-    if (state.players.every(player => player.config)) {
-      state.phase = 'play';
-      state.currentPlayer = Math.floor(random() * state.players.length);
-      state.first = state.currentPlayer;
-    }
+    startIfReady(state, random);
     return null;
+  }
+
+  function startIfReady(state, random) {
+    const seats = state.players.flatMap((player, i) => player.left ? [] : [i]);
+    if (seats.length < 2 || seats.some(i => !state.players[i].config)) return;
+    state.phase = 'play';
+    state.currentPlayer = seats[Math.floor(random() * seats.length)];
+    state.first = state.currentPlayer;
+  }
+
+  function advanceTurn(state) {
+    state.card = null;
+    do {
+      state.currentPlayer = (state.currentPlayer + 1) % state.players.length;
+    } while (state.players[state.currentPlayer].left);
+  }
+
+  function leave(state, seat) {
+    state.players[seat].left = true;
+    if (state.phase === 'setup') {
+      startIfReady(state, Math.random);
+    } else if (seat === (state.card?.executor ?? state.currentPlayer)) {
+      advanceTurn(state);
+    }
   }
 
   // Share a bag between players using the same packs. Rewards have a separate
@@ -90,15 +110,16 @@ const PartyLudo = (() => {
     const point = paths[seat][player.step];
     const index = ring.indexOf(point);
     const lucky = index >= 0 && stars.some(star => Math.abs(star - index) <= 1);
-    const opponent = state.players.findIndex((other, i) => i !== seat && paths[i][other.step] === point);
+    const opponent = state.players.findIndex((other, i) => i !== seat && !other.left && paths[i][other.step] === point);
     const executor = opponent < 0 ? seat : opponent;
     state.card = { ...draw(state, seat, lucky, random), executor, lucky, collision: opponent >= 0 };
   }
 
   function handleMove(move, state, seat, library, random = Math.random) {
-    if (state.winner !== null || !state.players[seat]) return 'g_invalid_action';
+    if (state.winner !== null || !state.players[seat] || state.players[seat].left) return 'g_invalid_action';
     if (move.action === 'stop') {
-      initGame(state, state.players.length);
+      const players = state.players.map(player => ({ step: 0, config: null, left: player.left }));
+      Object.assign(state, createState(), { players, first: null });
       return null;
     }
     if (state.phase === 'setup') {
@@ -116,11 +137,10 @@ const PartyLudo = (() => {
       const player = state.players[seat];
       player.step = card.collision ? 0 : Math.max(0, player.step - 2);
     }
-    state.card = null;
-    state.currentPlayer = (state.currentPlayer + 1) % state.players.length;
+    advanceTurn(state);
     return null;
   }
 
-  return { roles, stars, ring, paths, eligible, valid, createState, initGame, handleMove };
+  return { roles, stars, ring, paths, eligible, valid, createState, initGame, handleMove, leave };
 })();
 if (typeof module !== 'undefined') module.exports = PartyLudo;

@@ -117,7 +117,7 @@
       <header><h2>飞行棋</h2>${local ? '<a href="/">大厅</a><button id="library">主题库</button>' : '联机选题'}</header>
       <p>18+ 仅限成年人。1 聊天破冰 · 2 浪漫互动 · 3 亲密接触 · 4 高亲密 · 5 成人挑战。情境包可能含露骨内容。先约定边界，任何人随时可以叫停。</p>
       ${local ? `<nav>同屏人数 ${[2,3,4].map(n => `<button data-count="${n}" class="${settings.count === n ? 'primary' : ''}">${n}</button>`).join('')}</nav>` :
-        state.players.map((p, i) => `<small>${escape(p.config?.name || window.getPlayerName(i))} · ${p.config ? '已确认' : '选题中'}</small>`).join(' ')}
+        state.players.map((p, i) => `<small>${escape(p.config?.name || window.getPlayerName(i))} · ${p.left ? '已离席' : p.config ? '已确认' : '选题中'}</small>`).join(' ')}
       ${indexes.map(i => {
         const seat = settings.seats[i];
         const names = library.filter(t => seat.ids.includes(t.id)).map(t => t.name);
@@ -126,6 +126,7 @@
           <select aria-label="角色">${options(rules.roles, seat.role)}</select>
           <button>${escape(names.join(' + ') || '选择主题')}</button></div>`;
       }).join('')}
+      ${!local && state.players.filter(p => !p.left).length < 2 ? '<p>人数不足，请返回房间重新邀请玩家。</p>' : ''}
       ${indexes.length ? `<button class="primary" id="confirmFlight">${local ? '开始飞行' : '确认配置 · 全员确认后起飞'}</button>` : ''}
       ${local && state.phase === 'play' && state.winner === null ? '<button id="resumeFlight">继续上次飞行</button>' : ''}
       <small>★ 及相邻格抽奖励 · 相遇时由对方执行，拒绝回起点 · 先到 52 步获胜</small>
@@ -200,9 +201,9 @@
         <strong>${winner !== null ? name(winner) + ' 获胜' : (roll ? '轮到 ' : '先手 · ') + name(currentPlayer)}</strong>
         <button class="primary" id="rollFlight" ${!canAct || card || winner !== null ? 'disabled' : ''}>
           ${roll ? '⚀⚁⚂⚃⚄⚅'[roll.face - 1] : '⚄'} 掷骰</button></header>
-      <div class="pl-track">${track()}${players.map((player, i) =>
-        `<b class="pl-piece" style="background:${colors[i]};${place(rules.paths[i][animate && i === roll.seat ? roll.from : player.step])}">${i+1}</b>`).join('')}</div>
-      <footer>${players.map((p, i) => `<span style="border-color:${colors[i]}">${i+1} · ${name(i)} ${p.step}/52</span>`).join('')}</footer>
+      <div class="pl-track">${track()}${players.map((player, i) => player.left ? '' :
+        `<b data-seat="${i}" class="pl-piece" style="background:${colors[i]};${place(rules.paths[i][animate && i === roll.seat ? roll.from : player.step])}">${i+1}</b>`).join('')}</div>
+      <footer>${players.map((p, i) => p.left ? '' : `<span style="border-color:${colors[i]}">${i+1} · ${name(i)} ${p.step}/52</span>`).join('')}</footer>
     </section>`;
     const stop = root.querySelector('#stopFlight');
     stop.disabled = !local && me < 0;
@@ -218,12 +219,12 @@
     dice.onclick = () => move('roll');
     if (!animate) return finishRoll(canAct);
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      const piece = root.querySelectorAll('.pl-piece')[roll.seat];
+      const piece = root.querySelector('.pl-piece[data-seat= + roll.seat + ]');
       piece.style.cssText += ';' + place(rules.paths[roll.seat][players[roll.seat].step]);
       return finishRoll(canAct);
     }
     dice.classList.add('rolling');
-    const piece = root.querySelectorAll('.pl-piece')[roll.seat];
+    const piece = root.querySelector('.pl-piece[data-seat= + roll.seat + ]');
     let step = roll.from;
     function advance() {
       const [row, col] = rules.paths[roll.seat][++step];
