@@ -88,3 +88,14 @@ body .td-btn.random { background: #efbd79; color: #39221c; }
   .party-feature img { grid-area: 1 / 2; max-width: none; }
   .party-card:disabled { padding: 20px 8px; }
 }
+
+.party-plane button, .party-plane a {
+  font: inherit;
+  padding: 9px 16px;
+  border-radius: 24px;
+  background: #922c21;
+  color: #ffefce;
+  cursor: pointer;
+  border: 0;
+}
+.party-plane a { color: #78251a; background: transparent; }

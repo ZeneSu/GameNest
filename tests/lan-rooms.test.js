@@ -332,3 +332,42 @@ test('GET /api/rooms returns public waiting rooms and filters private/playing/fu
     await delay(100);
   });
 });
+
+test('party flying chess synchronizes seat configuration, server roll, task, reconnect and resolution', async () => {
+  await withServer('server.js', async () => {
+    const peers = [await client(), await client()];
+    const room = await requestRoom(peers[0], 'partyludo');
+    assert.match(room.roomId, /^\d{6}$/);
+    peers[1].send({ type: 'join_room', data: { roomId: room.roomId } });
+    const guest = await waitForMessage(peers[1], 'room_joined');
+    peers[1].send({ type: 'player_ready' });
+    await waitForMessage(peers[1], 'room_update');
+    peers[0].send({ type: 'start_game' });
+    await Promise.all(peers.map(p => waitForMessage(p, 'game_started')));
+    async function move(seat, data) {
+      for (const peer of peers) peer.msgs.length = 0;
+      peers[seat].send({ type: 'game_move', data });
+      const [host, other] = await Promise.all(peers.map(p => waitForMessage(p, 'game_state')));
+      assert.deepEqual(host.state, other.state);
+      assert.equal(host.state.packs, undefined);
+      return host.state;
+    }
+    const configure = name => ({ action: 'configure', config: { name, role: 'LADY', ids: ['sweet'], mixed: false } });
+    assert.equal((await move(0, configure('甲'))).phase, 'setup');
+    const start = await move(1, configure('乙'));
+    const rolled = await move(start.first, { action: 'roll', face: 99, winner: 1 });
+    assert.ok(rolled.roll.face >= 1 && rolled.roll.face <= 6);
+    assert.equal(rolled.players[start.first].step, rolled.roll.face);
+    assert.ok(rolled.card.text);
+    peers[1].ws.close();
+    peers[1] = await client();
+    peers[1].send({ type: 'join_room', data: { roomId: room.roomId, resumeToken: guest.resumeToken } });
+    const resumed = await waitForMessage(peers[1], 'room_joined');
+    assert.equal(resumed.playerIndex, 1);
+    assert.deepEqual(resumed.state.card, rolled.card);
+    const next = await move(start.first, { action: 'accept' });
+    assert.equal(next.currentPlayer, 1 - start.first);
+    assert.equal(next.card, null);
+    peers.forEach(p => p.ws.close());
+  });
+});

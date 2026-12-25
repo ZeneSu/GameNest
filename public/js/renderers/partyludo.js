@@ -1,0 +1,314 @@
+(() => {
+  const rules = PartyLudo;
+  const local = document.getElementById('localFlight');
+  const colors = ['#3765b0', '#bc3930', '#287e56', '#c78313'];
+  const roles = Object.keys(rules.roles);
+  const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+  const key = 'gn.partyLudo.v1';
+  let root, state, me, library, animation, lastRoll, loading, pendingResult;
+  let settings = { count: 2, seats: [], edits: [] };
+
+  function save() {
+    if (!local) return;
+    try {
+      localStorage.setItem(key, JSON.stringify({ ...settings, state }));
+    } catch {
+      alert('本机无法保存，请检查浏览器存储空间。');
+    }
+  }
+
+  function defaults(i) {
+    return { name: local ? '玩家' + (i + 1) : window.getPlayerName(i),
+      role: roles[i % roles.length], mixed: false, ids: [] };
+  }
+
+  function options(entries, selected) {
+    return Object.entries(entries).map(([value, label]) =>
+      `<option value="${escape(value)}" ${selected === value ? 'selected' : ''}>${escape(label)}</option>`
+    ).join('');
+  }
+
+  function dialog(html) {
+    const modal = document.createElement('dialog');
+    modal.className = 'pl-dialog';
+    modal.innerHTML = html;
+    modal.onclose = () => modal.remove();
+    root.append(modal);
+    modal.showModal();
+    return modal;
+  }
+
+  function selectThemes(config) {
+    const draft = new Set(config.ids);
+    const available = library.filter(t => rules.eligible(t, config.role) && t.tasks.length);
+    const modal = dialog(`<h2>${escape(config.name)} · 选择主题</h2>
+      <label><input type="checkbox" id="mixed" ${config.mixed ? 'checked' : ''}> 混合模式（恰选两包）</label>
+      <div class="pl-packs">${available.map(t => `<label>
+        <input type="checkbox" value="${escape(t.id)}" ${draft.has(t.id) ? 'checked' : ''}>
+        <span>${escape(t.name)} · ${t.tasks.length} 题<small>${escape(t.desc || '')}</small></span>
+      </label>`).join('')}</div>
+      <footer><button>取消</button><button class="primary">确认</button></footer>`);
+    const mixed = modal.querySelector('#mixed');
+    const checks = modal.querySelectorAll('.pl-packs input');
+    function update() {
+      for (const check of checks) check.checked = draft.has(check.value);
+      modal.querySelector('.primary').disabled = draft.size !== (mixed.checked ? 2 : 1);
+    }
+    mixed.onchange = () => {
+      if (!mixed.checked && draft.size > 1) draft.clear();
+      update();
+    };
+    for (const check of checks) {
+      check.onchange = () => {
+        if (!mixed.checked) draft.clear();
+        if (check.checked && draft.size < 2) draft.add(check.value);
+        else draft.delete(check.value);
+        update();
+      };
+    }
+    modal.querySelector('button').onclick = () => modal.close();
+    modal.querySelector('.primary').onclick = () => {
+      config.mixed = mixed.checked;
+      config.ids = [...draft];
+      modal.close();
+      save();
+      setup();
+    };
+    update();
+  }
+
+  function editPack(theme) {
+    const modal = dialog(`<h2>主题库</h2>
+      <select aria-label="主题">${options(Object.fromEntries(library.map(t => [t.id, t.name])), theme.id)}
+        <option value="new" ${theme.id ? '' : 'selected'}>＋ 新建主题</option></select>
+      <input maxlength="32" placeholder="主题名称" value="${escape(theme.name)}">
+      <select aria-label="适用角色">${options({ common: '通用', ...rules.roles }, theme.audience)}</select>
+      <label>每行一题，增删行即可增删任务。以 [★] 开头表示奖励。</label>
+      <textarea rows="12" aria-label="任务">${escape(theme.tasks.join('\n'))}</textarea>
+      <footer><button>关闭</button><button class="primary">保存主题</button></footer>`);
+    const [picker, audience] = modal.querySelectorAll('select');
+    picker.onchange = () => {
+      modal.close();
+      editPack(library.find(t => t.id === picker.value) || { name: '', audience: 'common', tasks: [] });
+    };
+    modal.querySelector('button').onclick = () => modal.close();
+    modal.querySelector('.primary').onclick = () => {
+      const name = modal.querySelector('input').value.trim();
+      if (!name) return alert('请输入主题名称');
+      const tasks = modal.querySelector('textarea').value.split('\n').map(line => line.trim()).filter(Boolean);
+      const pack = { ...theme, name, tasks, audience: audience.value, id: theme.id || 'custom-' + Date.now() };
+      settings.edits = settings.edits.filter(t => t.id !== pack.id).concat(pack);
+      if (theme.id) library[library.indexOf(theme)] = pack;
+      else library.push(pack);
+      for (const seat of settings.seats) {
+        seat.ids = seat.ids.filter(id => id !== pack.id || (rules.eligible(pack, seat.role) && tasks.length));
+      }
+      save();
+      modal.close();
+      setup();
+    };
+  }
+
+  function setup() {
+    const indexes = local ? Array.from({ length: settings.count }, (_, i) => i) : me >= 0 ? [me] : [];
+    for (const index of indexes) settings.seats[index] ??= defaults(index);
+    root.innerHTML = `<section class="pl-setup">
+      <header><h2>飞行棋</h2>${local ? '<a href="/">大厅</a><button id="library">主题库</button>' : '联机选题'}</header>
+      <p>18+ 仅限成年人。1 聊天破冰 · 2 浪漫互动 · 3 亲密接触 · 4 高亲密 · 5 成人挑战。情境包可能含露骨内容。先约定边界，任何人随时可以叫停。</p>
+      ${local ? `<nav>同屏人数 ${[2,3,4].map(n => `<button data-count="${n}" class="${settings.count === n ? 'primary' : ''}">${n}</button>`).join('')}</nav>` :
+        state.players.map((p, i) => `<small>${escape(p.config?.name || window.getPlayerName(i))} · ${p.config ? '已确认' : '选题中'}</small>`).join(' ')}
+      ${indexes.map(i => {
+        const seat = settings.seats[i];
+        const names = library.filter(t => seat.ids.includes(t.id)).map(t => t.name);
+        return `<div class="pl-seat" style="border-color:${colors[i]}">
+          <input aria-label="玩家${i + 1}昵称" maxlength="20" value="${escape(seat.name)}">
+          <select aria-label="角色">${options(rules.roles, seat.role)}</select>
+          <button>${escape(names.join(' + ') || '选择主题')}</button></div>`;
+      }).join('')}
+      ${indexes.length ? `<button class="primary" id="confirmFlight">${local ? '开始飞行' : '确认配置 · 全员确认后起飞'}</button>` : ''}
+      ${local && state.phase === 'play' && state.winner === null ? '<button id="resumeFlight">继续上次飞行</button>' : ''}
+      <small>★ 及相邻格抽奖励 · 相遇时由对方执行，拒绝回起点 · 先到 52 步获胜</small>
+    </section>`;
+    root.querySelectorAll('[data-count]').forEach(button => button.onclick = () => {
+      settings.count = Number(button.dataset.count);
+      save();
+      setup();
+    });
+    if (local) root.querySelector('#library').onclick = () => editPack(library[0]);
+    const resume = root.querySelector('#resumeFlight');
+    if (resume) resume.onclick = board;
+    root.querySelectorAll('.pl-seat').forEach((row, j) => {
+      const seat = settings.seats[indexes[j]];
+      row.querySelector('input').oninput = e => {
+        seat.name = e.target.value;
+        save();
+      };
+      row.querySelector('select').onchange = e => {
+        seat.role = e.target.value;
+        seat.ids = seat.ids.filter(id => library.some(t => t.id === id && rules.eligible(t, seat.role)));
+        save();
+        setup();
+      };
+      row.querySelector('button').onclick = () => selectThemes(seat);
+    });
+    if (!indexes.length) return;
+    root.querySelector('#confirmFlight').onclick = () => {
+      const invalid = indexes.find(i => !rules.valid(settings.seats[i], library));
+      if (invalid !== undefined) return alert('请为玩家 ' + (invalid + 1) + ' 填写昵称并选择主题，混合模式需选两包。');
+      if (!local) return window.makeGameMove({ action: 'configure', config: settings.seats[me] });
+      rules.initGame(state, settings.count);
+      indexes.forEach(i => rules.handleMove({ action: 'configure', config: settings.seats[i] }, state, i, library));
+      save();
+      board();
+    };
+  }
+
+  function place([row, col]) {
+    return `grid-area:${row + 1}/${col + 1}`;
+  }
+
+  function track() {
+    let html = rules.ring.map((point, i) =>
+      `<div class="pl-tile" style="${place(point)}">${rules.stars.includes(i) ? '★' : 'ϟ'}</div>`).join('');
+    rules.paths.forEach((path, i) => {
+      const [row, col] = path[0];
+      html += `<div class="pl-camp" style="grid-area:${row}/${col}/span 3/span 3;background:${colors[i]}">✈︎</div>`;
+      for (const point of path.slice(47, 52)) {
+        html += `<div class="pl-home" style="${place(point)};background:${colors[i]}"></div>`;
+      }
+    });
+    return html + '<div class="pl-goal" style="grid-area:7/7">🏆</div>';
+  }
+
+  function move(action) {
+    if (!local) return window.makeGameMove({ action });
+    rules.handleMove({ action }, state, state.card?.executor ?? state.currentPlayer, library);
+    save();
+    board();
+  }
+
+  function board() {
+    clearTimeout(animation);
+    const { players, currentPlayer, roll, card, winner } = state;
+    const name = i => escape(players[i].config.name);
+    const canAct = local || me === (card?.executor ?? currentPlayer);
+    const animate = roll && lastRoll !== undefined && roll.number !== lastRoll && (card || winner !== null);
+    lastRoll = roll?.number ?? 0;
+    root.innerHTML = `<section class="pl-board">
+      <header><button id="stopFlight">${local ? '返回配置' : '叫停'}</button>
+        <strong>${winner !== null ? name(winner) + ' 获胜' : (roll ? '轮到 ' : '先手 · ') + name(currentPlayer)}</strong>
+        <button class="primary" id="rollFlight" ${!canAct || card || winner !== null ? 'disabled' : ''}>
+          ${roll ? '⚀⚁⚂⚃⚄⚅'[roll.face - 1] : '⚄'} 掷骰</button></header>
+      <div class="pl-track">${track()}${players.map((player, i) =>
+        `<b class="pl-piece" style="background:${colors[i]};${place(rules.paths[i][animate && i === roll.seat ? roll.from : player.step])}">${i+1}</b>`).join('')}</div>
+      <footer>${players.map((p, i) => `<span style="border-color:${colors[i]}">${i+1} · ${name(i)} ${p.step}/52</span>`).join('')}</footer>
+    </section>`;
+    const stop = root.querySelector('#stopFlight');
+    stop.disabled = !local && me < 0;
+    stop.onclick = () => {
+      clearTimeout(animation);
+      if (local) {
+        lastRoll = state.roll?.number ?? 0;
+        setup();
+      }
+      else window.makeGameMove({ action: 'stop' });
+    };
+    const dice = root.querySelector('#rollFlight');
+    dice.onclick = () => move('roll');
+    if (!animate) return finishRoll(canAct);
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      const piece = root.querySelectorAll('.pl-piece')[roll.seat];
+      piece.style.cssText += ';' + place(rules.paths[roll.seat][players[roll.seat].step]);
+      return finishRoll(canAct);
+    }
+    dice.classList.add('rolling');
+    const piece = root.querySelectorAll('.pl-piece')[roll.seat];
+    let step = roll.from;
+    function advance() {
+      const [row, col] = rules.paths[roll.seat][++step];
+      piece.style.gridArea = (row + 1) + '/' + (col + 1);
+      if (step < players[roll.seat].step) animation = setTimeout(advance, 110);
+      else animation = setTimeout(() => finishRoll(canAct), 220);
+    }
+    animation = setTimeout(advance, 420);
+  }
+
+  function finishRoll(canAct) {
+    animation = null;
+    showCard(canAct);
+    const finish = pendingResult;
+    pendingResult = null;
+    if (finish) finish();
+  }
+
+  function showCard(canAct) {
+    const card = state.card;
+    if (!card) return;
+    const modal = dialog(`<small>${card.collision ? '不期而遇' : card.lucky ? '幸运格' : '任务卡'} · ${escape(card.source)}</small>
+      <h2>${escape(state.players[card.executor].config.name)} 执行</h2>
+      <p>${escape(card.text)}</p>
+      <footer><button ${canAct ? '' : 'disabled'}>拒绝（${card.collision ? '回到起点' : '退后两步'}）</button>
+      <button class="primary" ${canAct ? '' : 'disabled'}>接受任务</button></footer>
+      <button class="stop">叫停并返回配置</button>`);
+    modal.oncancel = event => event.preventDefault();
+    modal.querySelector('button').onclick = () => move('reject');
+    modal.querySelector('.primary').onclick = () => move('accept');
+    modal.querySelector('.stop').disabled = !local && me < 0;
+    modal.querySelector('.stop').onclick = () => root.querySelector('#stopFlight').click();
+  }
+
+  function render(next, container, index) {
+    state = next;
+    me = index;
+    root = container;
+    root.classList.add('pl-root');
+    if (!library) {
+      if (loading) return;
+      root.textContent = '正在加载主题…';
+      loading = true;
+      fetch('/party-ludo.json').then(response => response.json()).then(themes => {
+        library = themes;
+        if (local) {
+          for (const theme of settings.edits) {
+            const i = library.findIndex(t => t.id === theme.id);
+            if (i < 0) library.push(theme);
+            else library[i] = theme;
+          }
+        }
+        render(state, root, me);
+      }).catch(() => {
+        loading = false;
+        root.textContent = '主题加载失败，请刷新重试';
+      });
+      return;
+    }
+    if (!local && state.phase === 'play' && me >= 0 && !settings.seats[me]) {
+      settings.seats[me] = { ...state.players[me].config, ids: state.players[me].config.ids.slice() };
+    }
+    if (state.phase === 'setup') {
+      clearTimeout(animation);
+      animation = pendingResult = null;
+      lastRoll = null;
+      if (root.querySelector('.pl-packs')) return;
+      if (!local && me >= 0 && state.players[me].config && !settings.seats[me]) {
+        settings.seats[me] = JSON.parse(JSON.stringify(state.players[me].config));
+      }
+      setup();
+    } else board();
+  }
+
+  if (local) {
+    try { settings = JSON.parse(localStorage.getItem(key)) || settings; } catch {}
+    render(settings.state || rules.createState(), local, 0);
+  } else {
+    window.gameRenderers = window.gameRenderers || new Map();
+    window.gameRenderers.set('partyludo', {
+      render,
+      whenIdle(finish) {
+        if (animation) pendingResult = finish;
+        else finish();
+      }
+    });
+  }
+})();
