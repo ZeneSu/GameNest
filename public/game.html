@@ -66,7 +66,12 @@
     </header>
 
     <section id="roomSafety" hidden></section>
-    <dialog id="pausedRoom"><h2>全房已暂停</h2><p>先确认每个人都愿意继续。</p><button>解除暂停</button></dialog>
+    <dialog id="pausedRoom">
+      <h2>全房已暂停</h2>
+      <p>先确认每个人都愿意继续。</p>
+      <button>解除暂停</button>
+      <button onclick="window.doLeaveRoom()">返回大厅</button>
+    </dialog>
     <section class="room-stage">
       <div id="waitingRoom" class="waiting-room refresh" style="display:none">
         <div class="waiting-layout">
