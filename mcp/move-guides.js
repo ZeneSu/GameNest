@@ -2,6 +2,7 @@
 // Concise move formats per game (derived from games/<id>.js handleMove).
 // Every move is sent as `data` of a game_move message. Seats are 0-based.
 module.exports = {
+  partywheel: 'Include revision:state.revision. The currentPlayer can spin and may pass_bonus when canChain. Only task.actor can confirm complete. Either task participant can skip.',
   posedice: 'Include revision:state.revision. Only state.currentPlayer can roll (action:"roll"), choose each 6 (action:"choose", die:0..3, face:1..5) or confirm (action:"complete"). Either participant may decline with action:"skip".',
   peachslots: 'On your turn include revision:state.revision with every action. Use action:"spin" without a task, or "skip" to decline a task. Only participants can confirm completion.',
   pairquiz: 'For state.question send {action:"answer",id:state.question.id,choice:0} with choice 0, 1, 2 or null to skip. Wait if there is no question. Only aggregate scores appear at phase over.',

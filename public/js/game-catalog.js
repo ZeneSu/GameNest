@@ -411,6 +411,19 @@
       supportsAI: true,
       maxPlayers: 4,
     },
+    partywheel: {
+      name: '情趣转盘',
+      icon: '◉',
+      subtitle: '转动十二格，解锁搭档互动',
+      description: '加权转盘抽取分级任务，可能连锁加转、转移任务或免记跳过。',
+      players: '2-4人',
+      duration: '约15分钟',
+      category: '派对同乐',
+      tags: ['转盘', '双人互动'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: '/assets/party/partywheel.webp'
+    },
     posedice: {
       name: '姿势骰',
       icon: '⚄',
@@ -717,6 +730,7 @@
     'pairquiz',
     'peachslots',
     'posedice',
+    'partywheel',
     'werewolf',
     'sanguo',
     'snakebattle',

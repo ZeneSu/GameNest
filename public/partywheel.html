@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>情趣转盘 · 烛光小聚</title>
+  <link rel="stylesheet" href="/party.css">
+  <link rel="stylesheet" href="/peachslots.css">
+  <link rel="stylesheet" href="/partywheel.css">
+</head>
+<body class="ps-local">
+  <nav><a href="/">返回大厅</a><button id="pwFreeze" hidden>Freeze 暂停</button></nav>
+  <main id="pwLocal"></main>
+  <dialog id="pwPaused">
+    <h2>已暂停</h2>
+    <p>确认每个人都愿意后再继续。</p>
+    <form method="dialog"><button>解除暂停</button></form>
+  </dialog>
+  <script src="/js/party-roles.js"></script>
+  <script src="/js/partywheel.js"></script>
+  <script src="/js/renderers/partywheel.js"></script>
+</body>
+</html>
