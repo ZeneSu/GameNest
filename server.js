@@ -132,7 +132,8 @@ app.use(express.static(path.join(__dirname, 'public'), {
   },
 }));
 
-// Path-style invites use the same lobby as the ?room= links generated below.
+// Serve both six-digit and legacy alphanumeric invites. Older ?room= links
+// are still handled by the lobby at /.
 app.get(/^\/join\/[a-z0-9]{1,8}\/?$/i, (req, res) => {
   res.set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'public', 'index.html'));
 });
@@ -146,7 +147,7 @@ function roomShareUrl(req, room) {
     if (lan) host = `${lan.ip}:${activePort}`;
   }
   const proto = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
-  return `${proto}://${host}/?room=${encodeURIComponent(room)}`;
+  return `${proto}://${host}/join/${encodeURIComponent(room)}`;
 }
 
 app.get('/api/share-url', (req, res) => {
@@ -448,14 +449,7 @@ wss.on('close', () => clearInterval(wssHeartbeat));
 // ---- Room & Game Management ----
 const rooms = new Map();
 
-// Short memorable room IDs: 3-4 char alphanumeric, easy to type & share
-function generateRoomId(minLen) {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let id = '';
-  const len = minLen || (Math.random() < 0.5 ? 3 : 4);
-  for (let i = 0; i < len; i++) id += chars[Math.floor(Math.random() * chars.length)];
-  return id;
-}
+const { allocateRoomCode } = require('./games/lib/room-code');
 
 function createRoom(ws, gameType, lang) {
   const gameMod = gameRegistry[gameType];
@@ -468,9 +462,8 @@ function createRoom(ws, gameType, lang) {
     console.error('createState failed for game "' + gameType + '":', e && e.message);
     return null;
   }
-  // Never overwrite a live room; after many collisions fall back to longer IDs.
-  let roomId = generateRoomId();
-  for (let tries = 0; rooms.has(roomId); tries++) roomId = generateRoomId(tries > 20 ? 5 : 0);
+  const roomId = allocateRoomCode(rooms);
+  if (!roomId) return null;
   const room = {
     game: gameType,
     maxPlayers: gameMod.maxPlayers,

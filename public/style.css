@@ -3963,7 +3963,9 @@ body.gn-fs .spectator-banner .spectator-nudge { white-space: nowrap; flex: none;
 .qr-card img { order: 1; }
 .qr-card .qr-room-code { order: 2; }
 .qr-card .qr-hint { order: 3; }
-.qr-card #shareLinkBtn { order: 4; margin-top: 8px; }
+.qr-card #copyRoomCode { background: transparent; border: 0; cursor: pointer; }
+#copyCodeLabel { display: block; font-size: 12px; letter-spacing: normal; color: var(--text-muted); }
+.qr-card #shareLinkBtn, .qr-card #copyInviteLink { order: 4; margin-top: 8px; }
 .qr-card .qr-toggle { display: none; }
 @media (max-width: 1100px) and (orientation: portrait), (max-width: 820px), (max-width: 1100px) and (max-height: 540px) {
   .waiting-side-panel { display: contents; }
@@ -3980,7 +3982,7 @@ body.gn-fs .spectator-banner .spectator-nudge { white-space: nowrap; flex: none;
   }
   .qr-card.is-solo { order: 0; }
   .qr-card .qr-room-code { order: 1; flex: 1 1 auto; margin-top: 0; text-align: left; }
-  .qr-card #shareLinkBtn { order: 2; margin-top: 0; }
+  .qr-card #shareLinkBtn, .qr-card #copyInviteLink { order: 2; margin-top: 0; }
   .qr-card .qr-toggle { display: inline-flex; order: 3; }
   .qr-pop { display: none; order: 4; flex: 1 0 100%; padding: 6px 0 4px; }
   .qr-card.qr-open .qr-pop { display: block; }
