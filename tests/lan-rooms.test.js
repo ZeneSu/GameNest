@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
+const vm = require('node:vm');
 const WebSocket = require('ws');
 const errors = require('../lang/server-zh');
 
@@ -59,6 +60,71 @@ test('launch server creates a Truth or Dare room', async () => {
     assert.equal(created.game, 'truthdare');
     const { rooms } = await fetchRooms();
     assert.deepEqual(rooms.map(room => room.roomId), [created.roomId]);
+    host.ws.close();
+  });
+});
+
+// Run the served lobby's invite handler and Join button against a real socket.
+async function openInvite(path, saved, name) {
+  const response = await fetch(`http://127.0.0.1:${PORT}${path}`, { redirect: 'error' });
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /id="roomCodeInput"/);
+  const join = html.slice(html.indexOf('function joinRoom('), html.indexOf('function fetchLanRooms('));
+  const start = html.indexOf('(function() {\n  const params = new URLSearchParams');
+  const init = html.slice(start, html.indexOf('})();', start) + 5);
+  let seat = saved;
+  let profileOpened = false;
+  const elements = {
+    roomCodeInput: { addEventListener() {} },
+    joinBtn: { addEventListener(event, handler) { this.click = handler; } },
+    meBtn: { click() { profileOpened = true; } },
+  };
+  const joined = new Promise((resolve, reject) => {
+    vm.runInNewContext(join + '\n' + init, {
+      location: new URL(response.url), URLSearchParams,
+      history: { replaceState() { assert.ok(saved, 'keep the invite URL during profile setup'); } },
+      document: {
+        getElementById: id => elements[id],
+        addEventListener(event, handler) { if (event === 'DOMContentLoaded') handler(); },
+      },
+      __isMobileData: false, __saved: saved, window: {}, WebSocket,
+      getSocketURL: () => `ws://127.0.0.1:${PORT}`,
+      GNSession: {
+        getProfile: () => ({ name }), get: () => seat,
+        set(value) { seat = value; }, sendProfile() {},
+      },
+      releaseOldSeat() {}, rememberLastGame() {},
+      goToRoom: () => resolve(seat), toast: reject,
+    });
+  });
+  return { elements, profileOpened, joined };
+}
+
+test('GET /join/:code opens profile setup and Join enters the invited room', { timeout: 8000 }, async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const { roomId } = await requestRoom(host, 'truthdare');
+    const invite = await openInvite('/join/' + roomId.toLowerCase(), null, null);
+    assert.equal(invite.profileOpened, true);
+    assert.equal(invite.elements.roomCodeInput.value, roomId);
+    invite.elements.joinBtn.click();
+    assert.equal((await invite.joined).roomId, roomId);
+    host.ws.close();
+  });
+});
+
+test('an invite overrides a different saved seat and query links reuse the matching seat', { timeout: 8000 }, async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const { roomId } = await requestRoom(host, 'truthdare');
+    const old = { roomId: 'OTHER', resumeToken: 'old' };
+    const invite = await openInvite('/join/' + roomId, old, '小林');
+    const seat = await invite.joined;
+    assert.equal(seat.roomId, roomId);
+    assert.notEqual(seat.resumeToken, old.resumeToken);
+    const again = await openInvite('/?room=' + roomId, seat, '小林');
+    assert.equal(await again.joined, seat);
     host.ws.close();
   });
 });
