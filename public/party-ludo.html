@@ -8,6 +8,12 @@
   <link rel="stylesheet" href="/party-ludo.css">
 </head>
 <body class="pl-local">
+  <button id="localFreeze" onclick="document.getElementById('localPause').showModal()">Freeze 暂停</button>
+  <dialog id="localPause" oncancel="event.preventDefault()">
+    <h2>已暂停</h2>
+    <p>先确认每个人都愿意继续。</p>
+    <form method="dialog"><button>解除暂停</button></form>
+  </dialog>
   <main id="localFlight"></main>
   <script src="/js/party-ludo.js"></script>
   <script src="/js/renderers/partyludo.js"></script>

@@ -238,18 +238,22 @@
   function renderSafety(c) {
     const panel = document.getElementById('roomSafety');
     const paused = document.getElementById('pausedRoom');
-    const expanded = panel.dataset.started === String(c.started) ? panel.querySelector('details').open : !c.started;
+    const expanded = panel.dataset.started === String(c.started) && panel.querySelector('details')?.open;
     panel.dataset.started = c.started;
     const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
+    const counts = { 2: '2人', 3: '3人', 4: '4人', many: '多人' };
+    const sources = { room: '房间设置', boundary: '玩家边界', locked: '本局已锁定' };
     const colors = { red: '红 · 轻松', yellow: '黄 · 进阶', green: '绿 · 挑战' };
     const guidance = { truthdare: '抽题不超过全员最低档。', pairquiz: '进入第三阶段时，轻松档自动换用备用题。' };
     panel.hidden = false;
     panel.innerHTML = `
-      <button class="freeze" style="float:right" ${spectating ? 'disabled' : ''}>Freeze 暂停</button>
-      <details ${expanded ? 'open' : ''}><summary>边界与角色 · 房间上限 ${levels[c.intensity]}</summary>
+      <button class="freeze" ${spectating ? 'disabled' : ''}>Freeze 暂停</button>
+      <details ${expanded ? 'open' : ''}><summary>边界与角色 · ${counts[c.count]} · ${levels[c.effectiveCap]}<span>（${sources[c.capSource]}）</span></summary>
+        <p>强度是房间上限，边界是个人可接受的最高档，取全员与房间的最低档，开局后只降不升。</p>
+        <p>生效上限 · ${levels[c.effectiveCap]}（${sources[c.capSource]}）</p>
         <p>18+ · 先征得同意，任何人都能叫停。${guidance[game] || '请按全员最低档协商选包。'}</p>
-        <label>角色 <select id="partyPreset" ${!isHost || c.started ? 'disabled' : ''}>
-          <option value="3p_hwb">夫妻与单男</option><option value="4p_swap">两对夫妻</option><option value="4p_hbb">夫妻与两名单男</option>
+        <label>人数 <select id="partyCount" ${!c.host || c.started ? 'disabled' : ''}>
+          ${Object.entries(counts).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
         </select></label>
         <label>强度上限 <select id="partyCap" ${spectating ? 'disabled' : ''}>
           ${Object.keys(levels).map(key => `<option value="${key}">${levels[key]}</option>`).join('')}
@@ -259,9 +263,9 @@
         ${c.seats.map(p => `<small>${escapeHtml(p.nickname)} · ${p.label} · 跳过 ${p.skipCount}${c.readySeats.includes(p.index) ? ' · 已校准' : ''}</small>`).join('')}
         ${c.started && !spectating && game === 'truthdare' ? '<button id="countSkip">记一次跳过</button>' : ''}
       </details>`;
-    const preset = panel.querySelector('#partyPreset');
-    preset.value = c.preset;
-    preset.onchange = () => send('common:set_preset', { preset: preset.value });
+    const count = panel.querySelector('#partyCount');
+    count.value = c.count;
+    count.onchange = () => send('common:set_count', { count: count.value });
     const cap = panel.querySelector('#partyCap');
     cap.value = c.intensity;
     for (const option of cap.options) option.disabled = c.started && option.index > cap.selectedIndex;
@@ -271,8 +275,7 @@
     });
     const skip = panel.querySelector('#countSkip');
     if (skip) skip.onclick = () => send('common:skip');
-    window.freezeRoom = () => send('common:freeze');
-    panel.querySelector('.freeze').onclick = window.freezeRoom;
+    panel.querySelector('.freeze').onclick = () => send('common:freeze');
     clearTimeout(thawTimer);
     if (!c.frozen) return paused.close();
     paused.oncancel = event => event.preventDefault();
@@ -1222,6 +1225,7 @@
   }
 
   function showLobby() {
+    currentRenderer?.onReturnToLobby?.();
     document.body.classList.remove('gn-in-play');
     resultHapticPlayed = false;
     resetResultWaitState();

@@ -33,12 +33,21 @@
   :root[data-theme="dark"] .seat-swap-option { background: rgba(255,255,255,0.06); border-color: var(--border); color: var(--text); }
   :root[data-theme="dark"] .seat-swap-option.current { background: var(--accent-dim); }
   :root[data-theme="dark"] .seat-swap-tags { color: var(--text-muted); }
-  #roomSafety { position: sticky; top: 0; z-index: 30; background: #382322; color: #fff1d8; border-radius: 12px; padding: 5px 10px; font-size: 14px; }
-  #roomSafety button, #roomSafety select, #pausedRoom button { padding: 7px 10px; border: 0; border-radius: 10px; background: #fff1d8; color: #442627; margin: 2px; }
-  #roomSafety button[aria-pressed=true], #roomSafety .freeze { background: #ae3544; color: white; }
-  #roomSafety summary { cursor: pointer; padding: 9px 0; }
-  #roomSafety small { display: inline-block; background: #563938; border-radius: 8px; padding: 5px; margin: 3px; }
-  #pausedRoom { margin: auto; border: 0; border-radius: 18px; padding: 24px; background: #fff1d8; color: #382322; text-align: center; }
+  #roomSafety { position: sticky; top: 0; z-index: 30; background: var(--board); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 5px 10px; font-size: 14px; }
+  #roomSafety button, #roomSafety select, #pausedRoom button { padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px; background: #29231f; color: var(--text); margin: 2px; }
+  #roomSafety button[aria-pressed=true], #roomSafety .freeze { background: var(--wine); color: white; }
+  #roomSafety .freeze { float: right; }
+  #roomSafety summary { cursor: pointer; padding: 9px 0; white-space: nowrap; font-size: clamp(11px, 3.4vw, 14px); }
+  @media (max-width: 420px) {
+    #roomSafety summary span { display: none; }
+    #roomSafety .freeze { font-size: 12px; }
+  }
+  #roomSafety details[open] { max-height: 55dvh; overflow: auto; }
+  #roomSafety details[open] p { clear: both; }
+  body.gn-in-play:has(.pl-dialog[open]) #roomSafety { position: fixed; top: 6px; right: 4vw; padding: 0; }
+  body.gn-in-play:has(.pl-dialog[open]) #roomSafety details { display: none; }
+  #roomSafety small { display: inline-block; background: #29231f; border-radius: 8px; padding: 5px; margin: 3px; }
+  #pausedRoom { margin: auto; border: 1px solid var(--accent); border-radius: 18px; padding: 24px; background: var(--board); color: var(--text); text-align: center; }
   #pausedRoom::backdrop { background: #1b0f10fa; }
   body.gn-fs #roomSafety { position: fixed; top: 0; right: 0; z-index: 9999; }
 </style>
