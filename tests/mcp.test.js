@@ -94,7 +94,8 @@ test('MCP server also speaks Streamable HTTP (non-stdio clients)', { timeout: 30
   const r = await client.callTool({ name: 'list_games', arguments: {} });
   const games = JSON.parse(r.content[0].text);
   assert.deepStrictEqual(games.map(g => g.id).sort(), ['pairquiz', 'partyludo', 'truthdare']);
-  assert.equal(games[0].minPlayers, 2);
+  assert.equal(games.find(g => g.id === 'partyludo').minPlayers, 2);
+  assert.equal(games.find(g => g.id === 'pairquiz').minPlayers, 3);
   const post = (origin) => fetch('http://127.0.0.1:' + port + '/mcp', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, origin ? { origin } : {}), body: '{}' });
   assert.equal((await post('http://evil.example')).status, 403, 'foreign Origin must be rejected (DNS rebinding)');
   assert.notEqual((await post('http://localhost:5173')).status, 403);

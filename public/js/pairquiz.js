@@ -34,6 +34,8 @@
 
   function pending(state) {
     if (state.phase !== 'answer') return [];
+    // MCP evaluates turn ownership from the seat's filtered view.
+    if (!state.answers) return state.question ? [state.seat] : [];
     return state.answers.flatMap((answers, i) => !state.left[i] && answers.length < state.stage * 12 ? [i] : []);
   }
 
@@ -83,7 +85,7 @@
     const index = state.answers[seat]?.length;
     return {
       phase: state.phase, stage: state.stage, mode: state.mode, startedAt: state.startedAt, winner: null,
-      remaining: waiting.length, index,
+      remaining: waiting.length, index, seat,
       question: waiting.includes(seat) ? state.questions[index] : null,
       results: state.phase === 'over' && index != null && !state.left[seat] ? state.results : undefined,
       ticket: state.tickets[seat],

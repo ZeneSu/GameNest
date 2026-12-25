@@ -43,6 +43,7 @@ for (const n of [3, 4]) test(n + ' seats answer privately in three blocks and sc
       for (let i = 0; i < 12; i++) {
         const view = game.playerView(state, seat);
         assert.equal(view.stage, stage);
+        assert.deepEqual(game.getPendingActors(view), [seat]);
         assert.equal(view.results, undefined);
         assert.equal(view.answers, undefined);
         assert.equal(view.question.id.startsWith('light'), stage === 3 && n === 4);
@@ -51,7 +52,10 @@ for (const n of [3, 4]) test(n + ' seats answer privately in three blocks and sc
         assert.equal(game.handleMove(move, state, seat), null);
         assert.ok(game.handleMove(move, state, seat));
       }
-      if (seat < n - 1) assert.equal(game.playerView(state, seat).question, null);
+      if (seat < n - 1) {
+        assert.equal(game.playerView(state, seat).question, null);
+        assert.deepEqual(game.getPendingActors(game.playerView(state, seat)), []);
+      }
     }
   }
   assert.equal(state.phase, 'over');
