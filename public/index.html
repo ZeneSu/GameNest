@@ -345,7 +345,8 @@ function buildBrowseCard(game) {
   const title = '<strong>' + escapeHtml(game.name) + '</strong>';
   if (game.id === 'partyludo') {
     return '<div class="party-card party-plane"><img src="/assets/party/plane.webp" alt="">' +
-      title + '<small>2 – 4 人</small><button data-game="partyludo">联机开房</button>' +
+      title + '<small>2 – 4 人</small>' +
+      (__isMobileData ? '' : '<button data-game="partyludo">联机开房</button>') +
       '<a href="/party-ludo.html">同屏轮玩</a></div>';
   }
   if (game.comingSoon) {
