@@ -1772,8 +1772,8 @@ wss.on('connection', (ws) => {
       // reclaim their seat even if the previous socket hasn't closed yet.
       const tabGuest = data.invite === true && !!seated && seated[0] !== ws &&
         seated[0].readyState === 1 && !seated[1]._left;
-      const resumable = seated || (reclaimed && [ws, reclaimed]);
-      if (resumable && !tabGuest) {
+      const resumable = !tabGuest && (seated || (reclaimed && [ws, reclaimed]));
+      if (resumable) {
         const oldWs = resumable[0];
         const info = resumable[1];
         if (info._disconnectTimer) clearTimeout(info._disconnectTimer);
