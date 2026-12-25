@@ -1062,6 +1062,13 @@ function renderResumeBanner() {
   }
   if (section) section.style.display = '';
   if (btn) btn.onclick = function() {
+    // Another tab may have replaced the saved seat since this banner rendered.
+    if (GNSession.get()?.resumeToken !== saved.resumeToken) {
+      section.style.display = 'none';
+      renderResumeBanner();
+      renderLastGame();
+      return;
+    }
     joinRoom(roomId, false);
   };
 }
