@@ -94,8 +94,9 @@
                 <img id="qrImage" src="" alt="QR">
                 <div class="qr-hint">扫码或输入房间号加入</div>
               </div>
-              <div class="qr-room-code" id="qrRoomCode"></div>
-              <button class="btn btn-outline btn-sm" id="shareLinkBtn" type="button">分享链接</button>
+              <button class="qr-room-code" id="copyRoomCode" type="button"><span id="qrRoomCode"></span> <small id="copyCodeLabel">复制房间号</small></button>
+              <button class="btn btn-outline btn-sm" id="copyInviteLink" type="button">复制邀请链接</button>
+              <button class="btn btn-outline btn-sm" id="shareLinkBtn" type="button" style="display:none">分享链接</button>
               <button class="btn btn-outline btn-sm qr-toggle" id="qrToggleBtn" type="button" aria-expanded="false" aria-controls="qrPop">二维码</button>
             </div>
           </aside>

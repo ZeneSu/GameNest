@@ -7,6 +7,7 @@ const { once } = require('node:events');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const WebSocket = require('ws');
+const QRCode = require('qrcode');
 const errors = require('../lang/server-zh');
 
 const PORT = 3193;
@@ -59,6 +60,7 @@ test('launch server creates a Truth or Dare room', async () => {
     const created = await requestRoom(host, 'truthdare');
     assert.equal(created.type, 'room_created');
     assert.equal(created.game, 'truthdare');
+    assert.match(created.roomId, /^\d{6}$/);
     const { rooms } = await fetchRooms();
     assert.deepEqual(rooms.map(room => room.roomId), [created.roomId]);
     host.ws.close();
@@ -70,7 +72,7 @@ async function openInvite(path, saved, name, session) {
   const response = await fetch(`http://127.0.0.1:${PORT}${path}`, { redirect: 'error' });
   assert.equal(response.status, 200);
   const html = await response.text();
-  assert.match(html, /id="roomCodeInput"/);
+  assert.match(html, /id="roomCodeInput"[^>]*maxlength="6"/);
   const join = html.slice(html.indexOf('function joinRoom('), html.indexOf('function fetchLanRooms('));
   const start = html.indexOf('(function() {\n  const params = new URLSearchParams');
   const init = html.slice(start, html.indexOf('})();', start) + 5);
@@ -102,11 +104,46 @@ async function openInvite(path, saved, name, session) {
   return { elements, profileOpened, joined };
 }
 
+test('typing all six digits joins the room even with a stale legacy seat', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const { roomId } = await requestRoom(host, 'truthdare');
+    const old = { roomId: '2DZ', resumeToken: 'old' };
+    const lobby = await openInvite('/', old, '小林');
+    lobby.elements.roomCodeInput.value = roomId;
+    lobby.elements.joinBtn.click();
+    const seat = await lobby.joined;
+    assert.equal(seat.roomId, roomId);
+    assert.notEqual(seat.resumeToken, old.resumeToken);
+    host.ws.close();
+  });
+});
+
+test('QR and HTTPS share URL encode the same six digits, including leading zeros', async () => {
+  await withServer('server.js', async () => {
+    const base = `http://127.0.0.1:${PORT}`;
+    const options = { headers: { 'x-forwarded-proto': 'https' } };
+    const share = await fetch(base + '/api/share-url?room=004217', options);
+    const { url } = await share.json();
+    assert.equal(new URL(url).protocol, 'https:');
+    assert.equal(new URL(url).pathname, '/join/004217');
+    const lobby = await openInvite(new URL(url).pathname, null, null);
+    assert.equal(lobby.elements.roomCodeInput.value, '004217');
+    const qr = await fetch(base + '/qr?room=004217', options);
+    assert.equal(qr.headers.get('content-type'), 'image/png');
+    const expected = await QRCode.toBuffer(url, {
+      width: 256, margin: 2, color: { dark: '#1a1a1a', light: '#ffffff' },
+    });
+    assert.deepEqual(Buffer.from(await qr.arrayBuffer()), expected);
+  });
+});
+
 test('GET /join/:code opens profile setup and Join enters the invited room', { timeout: 8000 }, async () => {
   await withServer('server.js', async () => {
     const host = await client();
     const { roomId } = await requestRoom(host, 'truthdare');
-    const invite = await openInvite('/join/' + roomId.toLowerCase(), null, null);
+    assert.match(roomId, /^\d{6}$/);
+    const invite = await openInvite('/join/' + roomId, null, null);
     assert.equal(invite.profileOpened, true);
     assert.equal(invite.elements.roomCodeInput.value, roomId);
     invite.elements.joinBtn.click();

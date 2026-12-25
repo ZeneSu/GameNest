@@ -899,11 +899,19 @@
       .then(function(j) { if (j && j.url) shareUrl = j.url; })
       .catch(function() {});
   }
-  function copyText(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      return navigator.clipboard.writeText(text).then(function() { return true; }, function() { return legacyCopy(text); });
+  function inviteUrl() {
+    return shareUrl || window.location.origin + '/join/' + encodeURIComponent(roomId);
+  }
+  async function copyInviteValue(text, successKey) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (err) {
+      if (!legacyCopy(text)) {
+        window.prompt(_t('copy_manually'), text);
+        return;
+      }
     }
-    return Promise.resolve(legacyCopy(text));
+    showToast(_t(successKey));
   }
   function legacyCopy(text) {
     var ta = document.createElement('textarea');
@@ -917,6 +925,16 @@
     document.body.removeChild(ta);
     return ok;
   }
+  const copyCodeBtn = document.getElementById('copyRoomCode');
+  const copyLinkBtn = document.getElementById('copyInviteLink');
+  if (copyCodeBtn) {
+    document.getElementById('copyCodeLabel').textContent = _t('copy_room_code');
+    copyCodeBtn.addEventListener('click', () => copyInviteValue(roomId, 'room_code_copied'));
+  }
+  if (copyLinkBtn) {
+    copyLinkBtn.textContent = _t('copy_invite_link');
+    copyLinkBtn.addEventListener('click', () => copyInviteValue(inviteUrl(), 'link_copied'));
+  }
   // Phones: the QR code stays folded in the invite bar until asked for (desktop always shows it).
   var qrToggleBtn = document.getElementById('qrToggleBtn');
   if (qrToggleBtn) {
@@ -926,33 +944,18 @@
       qrToggleBtn.setAttribute('aria-expanded', String(open));
     });
   }
-  if (el.shareLinkBtn) {
+  if (el.shareLinkBtn && (window.GameNestNative?.shareText || window.navigator?.share)) {
+    el.shareLinkBtn.style.display = '';
     el.shareLinkBtn.textContent = _t('share_room_link');
     el.shareLinkBtn.addEventListener('click', function() {
-      if (!shareUrl) { prefetchShareUrl(); return; }
-      var url = shareUrl;
-      var done = function(ok) {
-        if (!ok) return;
-        var btn = el.shareLinkBtn;
-        btn.style.minWidth = btn.offsetWidth + 'px';
-        btn.classList.add('is-copied');
-        btn.textContent = '✓ ' + _t('link_copied');
-        clearTimeout(btn._copyTimer);
-        btn._copyTimer = setTimeout(function() {
-          btn.classList.remove('is-copied');
-          btn.textContent = _t('share_room_link');
-          btn.style.minWidth = '';
-        }, 1600);
-      };
+      const url = inviteUrl();
       if (window.GameNestNative && window.GameNestNative.shareText) {
         window.GameNestNative.shareText(url);
-      } else if (navigator.share) {
+      } else {
         navigator.share({ url: url }).catch(function(err) {
           if (err && err.name === 'AbortError') return; // user cancelled
-          copyText(url).then(done);
+          copyInviteValue(url, 'link_copied');
         });
-      } else {
-        copyText(url).then(done);
       }
     });
   }
