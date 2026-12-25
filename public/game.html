@@ -33,6 +33,14 @@
   :root[data-theme="dark"] .seat-swap-option { background: rgba(255,255,255,0.06); border-color: var(--border); color: var(--text); }
   :root[data-theme="dark"] .seat-swap-option.current { background: var(--accent-dim); }
   :root[data-theme="dark"] .seat-swap-tags { color: var(--text-muted); }
+  #roomSafety { position: sticky; top: 0; z-index: 30; background: #382322; color: #fff1d8; border-radius: 12px; padding: 5px 10px; font-size: 14px; }
+  #roomSafety button, #roomSafety select, #pausedRoom button { padding: 7px 10px; border: 0; border-radius: 10px; background: #fff1d8; color: #442627; margin: 2px; }
+  #roomSafety button[aria-pressed=true], #roomSafety .freeze { background: #ae3544; color: white; }
+  #roomSafety summary { cursor: pointer; padding: 9px 0; }
+  #roomSafety small { display: inline-block; background: #563938; border-radius: 8px; padding: 5px; margin: 3px; }
+  #pausedRoom { margin: auto; border: 0; border-radius: 18px; padding: 24px; background: #fff1d8; color: #382322; text-align: center; }
+  #pausedRoom::backdrop { background: #1b0f10fa; }
+  body.gn-fs #roomSafety { position: fixed; top: 0; right: 0; z-index: 9999; }
 </style>
   <link rel="stylesheet" href="/party-ludo.css">
 </head>
@@ -57,6 +65,13 @@
       </div>
     </header>
 
+    <section id="roomSafety" hidden></section>
+    <dialog id="pausedRoom">
+      <h2>全房已暂停</h2>
+      <p>先确认每个人都愿意继续。</p>
+      <button>解除暂停</button>
+      <button onclick="window.doLeaveRoom()">返回大厅</button>
+    </dialog>
     <section class="room-stage">
       <div id="waitingRoom" class="waiting-room refresh" style="display:none">
         <div class="waiting-layout">

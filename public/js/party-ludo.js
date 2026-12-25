@@ -1,7 +1,7 @@
 // Shared by the GameNest server and pass-and-play. Paths adapted from
 // zainsu-bot/party-ludo (MIT), see /party-ludo-LICENSE.txt.
 const PartyLudo = (() => {
-  const roles = { GENTLEMAN: '绅士', LADY: '淑女', KNIGHT: '骑士' };
+  const roles = { GENTLEMAN: '丈夫', LADY: '妻子', KNIGHT: '单男' };
   const stars = [7, 16, 25, 34, 43];
   const ring = [];
   let quadrant = [[3,0],[3,1],[3,2],[3,3],[2,3],[1,3],[0,3],[0,4],[0,5],[0,6],[0,7],[0,8]];
