@@ -278,7 +278,7 @@
     if (!paused.open) paused.showModal();
     const thaw = paused.querySelector('button');
     thaw.onclick = () => send('common:unfreeze');
-    thaw.hidden = !c.mine && !isHost;
+    thaw.hidden = !c.mine && !c.host;
     thaw.disabled = !c.mine && c.hostWait > 0;
     thaw.textContent = thaw.disabled ? '房主可在暂停满 30 秒后解除' : '解除暂停';
     if (thaw.disabled) thawTimer = setTimeout(() => {

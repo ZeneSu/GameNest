@@ -39,6 +39,7 @@ function publicSnapshot(room, player) {
   return {
     // Publishing the minimum would identify the other person's choice in a two-seat room.
     preset, intensity, started,
+    host: !!player && room.players.get(room.hostWS) === player,
     frozen: !!frozenBy, frozenBy: frozenBy?.index ?? null, mine: !!frozenBy && frozenBy === player,
     hostWait: frozenBy ? Math.max(0, frozenAt + 30000 - Date.now()) : 0,
     calibration: player?.calibration || null,

@@ -50,8 +50,10 @@ test('lowest calibration wins privately, effective cap cannot rise during play',
 });
 
 test('freeze is idempotent, only originator or host after 30s may thaw', () => {
-  const { send, view } = table();
+  const { room, send, view } = table();
   send('guest', 'freeze', {}, 100);
+  room.players.get('host').spectator = true;
+  assert.equal(view('host').host, true);
   send('other', 'freeze', {}, 200);
   assert.equal(send('host', 'unfreeze', {}, 30099), 'ERR_FREEZE_OWNER');
   assert.equal(send('other', 'unfreeze', {}, 30100), 'ERR_FREEZE_OWNER');
