@@ -353,6 +353,12 @@
     };
 
     const handlers = {
+      'common:snapshot'(msg) {
+        if (!msg.players || roomPhase === 'playing') return;
+        const changed = msg.phase !== roomPhase || msg.players.length !== players.length ||
+          msg.players.some((p, i) => p.index !== players[i].index || p.ready !== players[i].ready);
+        if (changed) handlers.room_update(msg);
+      },
       room_joined(msg) {
         handleRoomJoined(msg);
       },
@@ -683,6 +689,7 @@
     const handlerMap = new Map(Object.entries(handlers));
 
     ws.onmessage = (e) => {
+      if (sock !== ws) return;
       const msg = JSON.parse(e.data);
       GNSession.touch();
       if (msg.state && window.ServerClock) window.ServerClock.stamp(msg.state);
@@ -2337,13 +2344,6 @@
       }
       readyBtn.onclick = function() {
         send('player_ready');
-        myReady = !myReady;
-        // Optimistic update
-        if (players) {
-          const me = players.find(p => p.index === playerIndex && !p.isBot);
-          if (me) me.ready = myReady;
-        }
-        updateWaitingRoom();
       };
     }
 

@@ -490,11 +490,17 @@ function createRoom(ws, gameType, lang) {
   return { roomId, room };
 }
 
+function sendCommon(room, client, info) {
+  client.send(JSON.stringify({
+    type: 'common:snapshot', common: common.publicSnapshot(room, info),
+    phase: room.phase,
+    players: room.phase === 'playing' ? undefined : roomPlayersList(room),
+  }));
+}
+
 function broadcastCommon(room) {
   for (const [client, info] of room.players) {
-    if (client.readyState === 1) client.send(JSON.stringify({
-      type: 'common:snapshot', common: common.publicSnapshot(room, info),
-    }));
+    if (client.readyState === 1) sendCommon(room, client, info);
   }
 }
 
@@ -1773,6 +1779,7 @@ wss.on('connection', (ws) => {
     if (type === 'page_hidden') {
       const info = currentRoom && currentRoom.players.get(ws);
       if (info) info.hiddenAt = data && data.hidden ? info.hiddenAt || Date.now() : null;
+      if (info && data?.hidden === false) sendCommon(currentRoom, ws, info);
       return;
     }
 
