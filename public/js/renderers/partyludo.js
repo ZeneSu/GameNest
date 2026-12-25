@@ -6,7 +6,7 @@
   const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const key = 'gn.partyLudo.v1';
-  let root, state, me, library, animation, lastRoll, loading, pendingResult;
+  let root, state, me, library, animation, lastRoll, loading, pendingResult, dismissedRoll;
   let settings = { count: 2, seats: [], edits: [] };
 
   function save() {
@@ -199,8 +199,8 @@
     root.innerHTML = `<section class="pl-board">
       <header><button id="stopFlight">${local ? '返回配置' : '叫停'}</button>
         <strong>${winner !== null ? name(winner) + ' 获胜' : (roll ? '轮到 ' : '先手 · ') + name(currentPlayer)}</strong>
-        <button class="primary" id="rollFlight" ${!canAct || card || winner !== null ? 'disabled' : ''}>
-          ${roll ? '⚀⚁⚂⚃⚄⚅'[roll.face - 1] : '⚄'} 掷骰</button></header>
+        <button class="primary" id="rollFlight" ${(card ? animate : !canAct || winner !== null) ? 'disabled' : ''}>
+          ${card ? '查看任务' : (roll ? '⚀⚁⚂⚃⚄⚅'[roll.face - 1] : '⚄') + ' 掷骰'}</button></header>
       <div class="pl-track">${track()}${players.map((player, i) => player.left ? '' :
         `<b data-seat="${i}" class="pl-piece" style="background:${colors[i]};${place(rules.paths[i][animate && i === roll.seat ? roll.from : player.step])}">${i+1}</b>`).join('')}</div>
       <footer>${players.map((p, i) => p.left ? '' : `<span style="border-color:${colors[i]}">${i+1} · ${name(i)} ${p.step}/52</span>`).join('')}</footer>
@@ -216,7 +216,7 @@
       else window.makeGameMove({ action: 'stop' });
     };
     const dice = root.querySelector('#rollFlight');
-    dice.onclick = () => move('roll');
+    dice.onclick = () => card ? showCard(canAct) : move('roll');
     if (!animate) return finishRoll(canAct);
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       const piece = root.querySelector('.pl-piece[data-seat= + roll.seat + ]');
@@ -237,7 +237,10 @@
 
   function finishRoll(canAct) {
     animation = null;
-    showCard(canAct);
+    if (state.card) {
+      root.querySelector('#rollFlight').disabled = false;
+      if (dismissedRoll !== state.roll.number) showCard(canAct);
+    }
     const finish = pendingResult;
     pendingResult = null;
     if (finish) finish();
@@ -249,11 +252,15 @@
     const modal = dialog(`<small>${card.collision ? '不期而遇' : card.lucky ? '幸运格' : '任务卡'} · ${escape(card.source)}</small>
       <h2>${escape(state.players[card.executor].config.name)} 执行</h2>
       <p>${escape(card.text)}</p>
-      <footer><button ${canAct ? '' : 'disabled'}>拒绝（${card.collision ? '回到起点' : '退后两步'}）</button>
+      <footer><button id="rejectFlight" ${canAct ? '' : 'disabled'}>拒绝（${card.collision ? '回到起点' : '退后两步'}）</button>
       <button class="primary" ${canAct ? '' : 'disabled'}>接受任务</button></footer>
-      <button class="stop">叫停并返回配置</button>`);
-    modal.oncancel = event => event.preventDefault();
-    modal.querySelector('button').onclick = () => move('reject');
+      <footer><button id="hideTask">暂时关闭</button><button class="stop">叫停并返回配置</button></footer>`);
+    modal.onclose = () => {
+      dismissedRoll = state.roll?.number;
+      modal.remove();
+    };
+    modal.querySelector('#hideTask').onclick = () => modal.close();
+    modal.querySelector('#rejectFlight').onclick = () => move('reject');
     modal.querySelector('.primary').onclick = () => move('accept');
     modal.querySelector('.stop').disabled = !local && me < 0;
     modal.querySelector('.stop').onclick = () => root.querySelector('#stopFlight').click();
@@ -290,7 +297,7 @@
     if (state.phase === 'setup') {
       clearTimeout(animation);
       animation = pendingResult = null;
-      lastRoll = null;
+      dismissedRoll = lastRoll = null;
       if (root.querySelector('.pl-packs')) return;
       if (!local && me >= 0 && state.players[me].config && !settings.seats[me]) {
         settings.seats[me] = JSON.parse(JSON.stringify(state.players[me].config));
