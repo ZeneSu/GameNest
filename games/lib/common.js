@@ -1,12 +1,14 @@
 const ROLE_PRESETS = require('../../public/js/party-roles');
 const tiers = ['light', 'medium', 'heavy'];
 const caps = { red: 'light', yellow: 'medium', green: 'heavy' };
+const countPresets = { 2: '2p_pair', 3: '3p_hwb', 4: '4p_swap', many: 'many' };
 
 function create() {
   return { preset: '3p_hwb', intensity: 'medium', started: false, frozenBy: null };
 }
 
 function roleFor(preset, index) {
+  if (preset === '2p_pair' && index < 2) preset = '3p_hwb';
   const [roleId, label] = Object.entries(ROLE_PRESETS[preset] || {})[index] || ['guest', '玩家' + (index + 1)];
   return { roleId, label };
 }
@@ -23,7 +25,7 @@ function effectiveCap(room) {
 
 function start(room, count) {
   const c = room.common;
-  if (!c.manual) c.preset = count === 4 ? '4p_swap' : '3p_hwb';
+  if (!c.manual) c.preset = countPresets[count] || 'many';
   c.effectiveCap = effectiveCap(room);
   c.started = true;
 }
@@ -32,9 +34,13 @@ function start(room, count) {
 function publicSnapshot(room, player) {
   const { preset, intensity, started, frozenBy, frozenAt } = room.common;
   const players = seats(room);
+  const limit = effectiveCap(room);
+  const boundary = players.some(p => caps[p.calibration] === limit);
   return {
-    // Publishing the minimum would identify the other person's choice in a two-seat room.
-    preset, intensity, started,
+    preset, intensity, started, effectiveCap: limit,
+    count: preset === 'many' ? 'many' : preset[0],
+    // Report the limiting category without attaching a calibration to any seat.
+    capSource: limit === intensity ? 'room' : boundary ? 'boundary' : 'locked',
     host: !!player && room.players.get(room.hostWS) === player,
     frozen: !!frozenBy, frozenBy: frozenBy?.index ?? null, mine: !!frozenBy && frozenBy === player,
     hostWait: frozenBy ? Math.max(0, frozenAt + 30000 - Date.now()) : 0,
@@ -49,6 +55,13 @@ function update(room, ws, type, data = {}, now = Date.now()) {
   const p = room.players.get(ws);
   if (!p || (p.spectator && !(ws === room.hostWS && type === 'common:unfreeze'))) return 'ERR_PLAYER_ONLY';
   switch (type) {
+    case 'common:set_count':
+      if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
+      if (c.started) return 'ERR_PRESET_LOCKED';
+      if (typeof data.count !== 'string' || !Object.hasOwn(countPresets, data.count)) return 'ERR_COUNT';
+      c.preset = countPresets[data.count];
+      c.manual = false;
+      break;
     case 'common:set_preset':
       if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (c.started) return 'ERR_PRESET_LOCKED';

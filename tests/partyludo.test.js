@@ -136,7 +136,7 @@ test('same-device renderer returns to saved setup and can resume the board after
         }
       },
       get innerHTML() { return html; },
-      querySelector: selector => controls.get(selector),
+      querySelector: selector => selector === '.pl-board, .pl-setup' ? local : controls.get(selector),
       querySelectorAll: () => [],
       append(modal) { this.card = modal; },
       runAnimation() { while (timers.length) timers.shift()(); },
@@ -146,12 +146,15 @@ test('same-device renderer returns to saved setup and can resume the board after
       window: {},
       document: {
         getElementById: () => local,
-        createElement: () => ({ showModal() {}, querySelector: () => ({}) }),
+        createElement: () => ({ show() {}, addEventListener() {}, querySelector: () => ({}) }),
       },
       localStorage: { getItem: () => storage, setItem: (_, value) => { storage = value; } },
       fetch: async () => ({ json: async () => structuredClone(themes) }),
       clearTimeout,
-      setTimeout: callback => timers.push(callback),
+      setTimeout(callback, delay) {
+        if (!local.firstDelay) local.firstDelay = delay;
+        timers.push(callback);
+      },
     });
     await new Promise(resolve => setImmediate(resolve));
     return local;
@@ -159,6 +162,9 @@ test('same-device renderer returns to saved setup and can resume the board after
 
   let local = await open();
   assert.match(local.innerHTML, /先手 · 小云/);
+  assert.equal(local.innerHTML.match(/class="pl-star"/g).length, rules.stars.length);
+  assert.doesNotMatch(local.innerHTML, /ϟ/);
+  assert.match(local.innerHTML, /class="pl-camp pl-active"/);
   local.querySelector('#stopFlight').onclick();
   assert.match(local.innerHTML, /甜蜜日常 \+ 暧昧升温/);
   assert.match(local.innerHTML, /主题库/);
@@ -167,8 +173,16 @@ test('same-device renderer returns to saved setup and can resume the board after
   assert.ok(local.querySelector('#rollFlight'));
   assert.match(local.innerHTML, /0\/52/);
   local.querySelector('#rollFlight').onclick();
+  assert.equal(local.firstDelay, 650);
+  assert.match(local.innerHTML, /--roll-duration:650ms/);
+  assert.match(local.innerHTML, /id="rollFlight"[^>]*disabled/);
+  assert.equal(local.card, undefined);
   local.runAnimation();
   const rolled = JSON.parse(storage).state;
+  assert.equal(local.innerHTML.match(/<i style="grid-area:/g).length, rolled.roll.face);
+  assert.equal(local.card.className, 'pl-dialog pl-task');
+  assert.doesNotMatch(local.card.innerHTML, /Freeze|叫停/);
+  assert.equal(local.inert, true);
   const [r, c] = rules.paths[0][rolled.players[0].step];
   assert.equal(local.querySelector('.pl-piece[data-seat="0"]').style.gridArea, (r + 1) + '/' + (c + 1));
   assert.match(local.card.innerHTML, /接受任务/);

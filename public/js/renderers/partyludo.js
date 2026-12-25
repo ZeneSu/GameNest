@@ -1,7 +1,9 @@
 (() => {
   const rules = PartyLudo;
   const local = document.getElementById('localFlight');
-  const colors = ['#3765b0', '#bc3930', '#287e56', '#c78313'];
+  const colors = ['#53739c', '#a84b54', '#518575', '#a78349'];
+  const pips = [[5], [1, 9], [1, 5, 9], [1, 3, 7, 9], [1, 3, 5, 7, 9], [1, 3, 4, 6, 7, 9]];
+  const rollDuration = 650;
   const roles = Object.keys(rules.roles);
   const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -32,23 +34,22 @@
     ).join('');
   }
 
-  function dialog(html) {
+  function dialog(html, task = false) {
     const modal = document.createElement('dialog');
-    modal.className = 'pl-dialog';
+    modal.className = task ? 'pl-dialog pl-task' : 'pl-dialog';
     modal.innerHTML = html;
-    if (!local && me >= 0) {
-      const freeze = document.createElement('button');
-      freeze.textContent = 'Freeze 暂停';
-      freeze.onclick = window.freezeRoom;
-      modal.append(freeze);
-    }
-    modal.onclose = () => modal.remove();
+    // Only the game surface is inert. The global pause control stays reachable.
+    const surface = root.querySelector('.pl-board, .pl-setup');
+    surface.inert = true;
+    modal.onclose = () => {
+      if (!root.querySelector('.pl-dialog[open]')) surface.inert = false;
+      modal.remove();
+    };
+    modal.onkeydown = event => {
+      if (event.key === 'Escape') modal.close();
+    };
     root.append(modal);
-    if (!local && window.roomCommon?.frozen) {
-      document.getElementById('pausedRoom').addEventListener('close', () => {
-        if (modal.isConnected) modal.showModal();
-      }, { once: true });
-    } else modal.showModal();
+    modal.show();
     return modal;
   }
 
@@ -188,17 +189,17 @@
     return `grid-area:${row + 1}/${col + 1}`;
   }
 
-  function track() {
+  function track(active) {
     let html = rules.ring.map((point, i) =>
-      `<div class="pl-tile" style="${place(point)}">${rules.stars.includes(i) ? '★' : 'ϟ'}</div>`).join('');
+      `<div class="pl-tile" style="${place(point)}">${rules.stars.includes(i) ? '<span class="pl-star">✦</span>' : ''}</div>`).join('');
     rules.paths.forEach((path, i) => {
       const [row, col] = path[0];
-      html += `<div class="pl-camp" style="grid-area:${row}/${col}/span 3/span 3;background:${colors[i]}">✈︎</div>`;
+      html += `<div class="pl-camp${i === active ? ' pl-active' : ''}" style="grid-area:${row}/${col}/span 3/span 3;--seat:${colors[i]}"></div>`;
       for (const point of path.slice(47, 52)) {
-        html += `<div class="pl-home" style="${place(point)};background:${colors[i]}"></div>`;
+        html += `<div class="pl-home" style="${place(point)};--seat:${colors[i]}"></div>`;
       }
     });
-    return html + '<div class="pl-goal" style="grid-area:7/7">🏆</div>';
+    return html + '<div class="pl-goal" role="img" aria-label="终点" style="grid-area:7/7"></div>';
   }
 
   function move(action) {
@@ -212,27 +213,32 @@
     clearTimeout(animation);
     const { players, currentPlayer, roll, card, winner } = state;
     const name = i => escape(players[i].config.name);
-    const canAct = local || me === (card?.executor ?? currentPlayer);
+    const active = winner === null ? (card?.executor ?? currentPlayer) : null;
+    const canAct = local || me === active;
     const animate = roll && lastRoll !== undefined && roll.number !== lastRoll && (card || winner !== null);
+    const face = roll?.face ?? 5;
+    const action = card ? '查看任务' : '掷骰';
     lastRoll = roll?.number ?? 0;
     root.innerHTML = `<section class="pl-board">
-      <header><button id="stopFlight">${local ? '返回配置' : '叫停'}</button>
-        <strong>${winner !== null ? name(winner) + ' 获胜' : (roll ? '轮到 ' : '先手 · ') + name(currentPlayer)}</strong>
-        <button class="primary" id="rollFlight" ${(card ? animate : !canAct || winner !== null) ? 'disabled' : ''}>
-          ${card ? '查看任务' : (roll ? '⚀⚁⚂⚃⚄⚅'[roll.face - 1] : '⚄') + ' 掷骰'}</button></header>
-      <div class="pl-track">${track()}${players.map((player, i) => player.left ? '' :
-        `<b data-seat="${i}" class="pl-piece" style="background:${colors[i]};${place(rules.paths[i][animate && i === roll.seat ? roll.from : player.step])}">${i+1}</b>`).join('')}</div>
-      <footer>${players.map((p, i) => p.left ? '' : `<span style="border-color:${colors[i]}">${i+1} · ${name(i)} ${p.step}/52</span>`).join('')}</footer>
+      <div class="pl-track">${track(active)}${players.map((player, i) => player.left ? '' :
+        `<b data-seat="${i}" class="pl-piece" aria-current="${i === active}"
+          style="--seat:${colors[i]};${place(rules.paths[i][animate && i === roll.seat ? roll.from : player.step])}">${i+1}</b>`).join('')}</div>
+      <aside class="pl-tower">
+        <div class="pl-dock">
+          <strong aria-live="polite">${winner !== null ? name(winner) + ' 获胜' : card ? '执行 · ' + name(active) : (roll ? '轮到 ' : '先手 · ') + name(currentPlayer)}</strong>
+          ${local ? '<button id="stopFlight">返回配置</button>' : ''}
+          <button id="rollFlight" aria-label="${action}${roll ? ' · ' + face + ' 点' : ''}" ${(card ? animate : !canAct || winner !== null) ? 'disabled' : ''}>
+            <span class="pl-die" aria-hidden="true" style="--roll-duration:${rollDuration}ms">${pips[face - 1].map(pos =>
+              `<i style="grid-area:${Math.ceil(pos / 3)}/${(pos - 1) % 3 + 1}"></i>`).join('')}</span>${action}</button>
+        </div>
+        <footer>${players.map((p, i) => p.left ? '' :
+          `<span class="pl-score${i === active ? ' pl-active' : ''}" style="--seat:${colors[i]}"><b>${i+1}</b><span>${name(i)}</span><small>${p.step}/52</small></span>`).join('')}</footer>
+      </aside>
     </section>`;
-    const stop = root.querySelector('#stopFlight');
-    stop.disabled = !local && me < 0;
-    stop.onclick = () => {
+    if (local) root.querySelector('#stopFlight').onclick = () => {
       clearTimeout(animation);
-      if (local) {
-        lastRoll = state.roll?.number ?? 0;
-        setup();
-      }
-      else window.makeGameMove({ action: 'stop' });
+      lastRoll = state.roll?.number ?? 0;
+      setup();
     };
     const dice = root.querySelector('#rollFlight');
     dice.onclick = () => card ? showCard(canAct) : move('roll');
@@ -250,7 +256,7 @@
       if (step < players[roll.seat].step) animation = setTimeout(advance, 110);
       else animation = setTimeout(() => finishRoll(canAct), 220);
     }
-    animation = setTimeout(advance, 420);
+    animation = setTimeout(advance, rollDuration);
   }
 
   function finishRoll(canAct) {
@@ -270,18 +276,14 @@
     const modal = dialog(`<small>${card.collision ? '不期而遇' : card.lucky ? '幸运格' : '任务卡'} · ${escape(card.source)}</small>
       <h2>${escape(state.players[card.executor].config.name)} 执行</h2>
       <p>${escape(card.text)}</p>
-      <footer><button id="rejectFlight" ${canAct ? '' : 'disabled'}>拒绝（${card.collision ? '回到起点' : '退后两步'}）</button>
+      <footer class="pl-task-actions"><button id="rejectFlight" ${canAct ? '' : 'disabled'}>拒绝（${card.collision ? '回到起点' : '退后两步'}）</button>
       <button class="primary" ${canAct ? '' : 'disabled'}>接受任务</button></footer>
-      <footer><button id="hideTask">暂时关闭</button><button class="stop">叫停并返回配置</button></footer>`);
-    modal.onclose = () => {
-      dismissedRoll = state.roll?.number;
-      modal.remove();
-    };
+      <button id="hideTask">暂时关闭</button>`, true);
+    const number = state.roll.number;
+    modal.addEventListener('close', () => { dismissedRoll = number; });
     modal.querySelector('#hideTask').onclick = () => modal.close();
     modal.querySelector('#rejectFlight').onclick = () => move('reject');
     modal.querySelector('.primary').onclick = () => move('accept');
-    modal.querySelector('.stop').disabled = !local && me < 0;
-    modal.querySelector('.stop').onclick = () => root.querySelector('#stopFlight').click();
   }
 
   function render(next, container, index) {

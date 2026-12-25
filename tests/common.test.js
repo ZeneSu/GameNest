@@ -27,7 +27,24 @@ test('presets validate host and role fallback, auto-select swap and lock at star
   assert.equal(manual.view('host').seats[2].label, '单男A');
 });
 
-test('lowest calibration wins privately, effective cap cannot rise during play', () => {
+test('player count previews roles and actual seats determine them at start', () => {
+  const { room, send, view } = table();
+  assert.equal(send('guest', 'set_count', { count: '2' }), 'ERR_HOST_ONLY');
+  assert.equal(send('host', 'set_count', { count: 'constructor' }), 'ERR_COUNT');
+  for (const [count, labels] of Object.entries({
+    2: ['丈夫', '妻子', '玩家3'], 3: ['丈夫', '妻子', '单男'],
+    4: ['夫妻A夫', '夫妻A妻', '夫妻B夫'], many: ['玩家1', '玩家2', '玩家3'],
+  })) {
+    assert.equal(send('host', 'set_count', { count }), undefined);
+    assert.equal(view('guest').count, count);
+    assert.deepEqual(view('guest').seats.map(p => p.label), labels);
+  }
+  common.start(room, 3);
+  assert.equal(view('host').count, '3');
+  assert.equal(send('host', 'set_count', { count: '2' }), 'ERR_PRESET_LOCKED');
+});
+
+test('lowest cap and source are shared without individual colors and cannot rise during play', () => {
   const { room, send, view } = table();
   assert.equal(common.effectiveCap(room), 'medium');
   send('host', 'set_intensity', { intensity: 'heavy' });
@@ -39,14 +56,17 @@ test('lowest calibration wins privately, effective cap cannot rise during play',
   assert.doesNotMatch(JSON.stringify(view('host')), /yellow/);
   common.start(room, 3);
   assert.equal(view('host').intensity, 'heavy');
-  assert.equal(Object.hasOwn(view('host'), 'effectiveCap'), false);
+  assert.equal(view('host').effectiveCap, 'medium');
+  assert.equal(view('host').capSource, 'boundary');
   send('guest', 'calibration', { color: 'green' });
+  assert.equal(view('host').capSource, 'locked');
   assert.equal(common.effectiveCap(room), 'medium');
   send('guest', 'set_intensity', { intensity: 'medium' });
   assert.equal(send('guest', 'set_intensity', { intensity: 'heavy' }), 'ERR_CAP_LOCKED');
   assert.equal(send('guest', 'set_intensity', { intensity: 'light' }), undefined);
   send('guest', 'calibration', { color: 'green' });
   assert.equal(common.effectiveCap(room), 'light');
+  assert.equal(view('guest').capSource, 'room');
 });
 
 test('freeze is idempotent, only originator or host after 30s may thaw', () => {
