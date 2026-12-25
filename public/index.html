@@ -1121,7 +1121,6 @@ if (__saved && __saved.roomId && __saved.resumeToken) {
   }
   const code = roomCode.trim().toUpperCase();
   document.getElementById('roomCodeInput').value = code;
-  history.replaceState(null, '', '/');
   // The profile picker scripts load after this inline script.
   if (__saved?.roomId !== code && !GNSession.getProfile().name) {
     document.addEventListener('DOMContentLoaded', function() {
@@ -1129,6 +1128,8 @@ if (__saved && __saved.roomId && __saved.resumeToken) {
     });
     return;
   }
+  // A matching seat uses push navigation, so Back should return to the lobby.
+  if (__saved?.roomId === code && __saved.resumeToken) history.replaceState(null, '', '/');
   var joinBtn = document.getElementById('joinBtn');
   joinBtn.textContent = '...';
   joinBtn.click();

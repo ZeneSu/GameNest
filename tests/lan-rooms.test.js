@@ -82,7 +82,8 @@ async function openInvite(path, saved, name) {
   };
   const joined = new Promise((resolve, reject) => {
     vm.runInNewContext(join + '\n' + init, {
-      location: new URL(response.url), URLSearchParams, history: { replaceState() {} },
+      location: new URL(response.url), URLSearchParams,
+      history: { replaceState() { assert.ok(saved, 'keep the invite URL during profile setup'); } },
       document: {
         getElementById: id => elements[id],
         addEventListener(event, handler) { if (event === 'DOMContentLoaded') handler(); },
