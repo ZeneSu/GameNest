@@ -106,3 +106,17 @@ test('same-device setup assigns roles and the single Freeze blocks play until re
   spinButton.onclick();
   assert.match(root.innerHTML, /双方已完成/);
 });
+
+test('either participant can decline after swap, while only the spinner can score', () => {
+  for (const count of [2, 3, 4]) {
+    const state = spin('swap', count);
+    const move = (seat, action) => rules.handleMove({ action, revision: 1 }, state, seat, deck, 'light');
+    const other = count === 2 ? 1 : 2;
+    if (count > 2) assert.ok(move(1, 'skip'));
+    assert.ok(move(other, 'complete'));
+    assert.equal(move(other, 'skip'), null);
+    assert.equal(state.currentPlayer, 1);
+    assert.equal(state.task, null);
+    assert.ok(state.scores.every(score => score === 0));
+  }
+});

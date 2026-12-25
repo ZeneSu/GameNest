@@ -39,8 +39,14 @@ const PeachSlots = (() => {
     return items[Math.floor(random() * items.length)];
   }
 
+  function participates(task, seat) {
+    return !!task && (seat === task.actor || seat === task.partner);
+  }
+
   function handleMove(move, state, seat, deck, cap, random = Math.random) {
-    if (state.winner !== null || state.left[seat] !== false || seat !== state.currentPlayer) return 'g_not_your_turn';
+    const canSkip = move?.action === 'skip' && participates(state.task, seat);
+    if (state.winner !== null || state.left[seat] !== false ||
+        (seat !== state.currentPlayer && !canSkip)) return 'g_not_your_turn';
     if (move?.revision !== state.revision || !levels.includes(cap)) return 'g_invalid_action';
     const task = state.task;
     if (!task) {
@@ -75,12 +81,12 @@ const PeachSlots = (() => {
         if (state.scores[seat] === 100) state.winner = seat;
       }
       state.task = null;
-      if (state.winner === null) state.currentPlayer = next(state, seat);
+      if (state.winner === null) state.currentPlayer = next(state, state.currentPlayer);
     } else return 'g_invalid_action';
     state.revision++;
     return null;
   }
 
-  return { levels, specials, createState, initGame, handleMove, limit, leave };
+  return { levels, specials, createState, initGame, handleMove, participates, limit, leave };
 })();
 if (typeof module === 'object') module.exports = PeachSlots;

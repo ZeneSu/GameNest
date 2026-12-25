@@ -125,6 +125,8 @@
     const { task, scores, currentPlayer, winner } = state;
     const active = local || me === currentPlayer;
     const done = winner !== null;
+    const waiting = rules.participates(task, me)
+      ? '<button data-action="skip">跳过</button>' : '等待当前玩家操作';
     const action = task ? `<div>${specialControls(task)}</div>
       <button data-action="skip">跳过</button>
       <button class="ps-primary" data-action="complete">双方已完成 +${task.special === 'double' ? 20 : 10}</button>`
@@ -141,7 +143,7 @@
         ${task ? `<small>${tiers[task.tier]} · ${name(task.actor)} → ${name(task.partner)}</small>
           <p>${escape(task.words.join(' · '))}</p>
           ${task.special ? `<p class="ps-effect">✦ ${rules.specials[task.special]} · ${task.used ? '已使用' : effects[task.special]}</p>` : ''}` : ''}
-        ${done ? (local ? '<button data-again>重新开局</button>' : '') : active ? action : '等待当前玩家操作'}
+        ${done ? (local ? '<button data-again>重新开局</button>' : '') : active ? action : waiting}
       </div>
       <small>18+ · 双方自愿，随时暂停。完成加 10，跳过不扣分。</small>
       ${credit}</section>`;

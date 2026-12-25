@@ -532,11 +532,11 @@ test('peach slots enforces turn, calibration and Freeze, restores the same reels
       await once(host.ws, 'message', { signal: AbortSignal.timeout(3000) });
     }
     host.msgs.length = 0;
-    host.send(skip);
+    resumed.send(skip);
     const next = (await waitForMessage(host, 'game_state')).state;
     assert.equal(next.currentPlayer, 1);
     assert.deepEqual(next.scores, [0, 0]);
-    assert.equal((await waitForMessage(host, 'common:snapshot')).common.seats[0].skipCount, 1);
+    assert.equal((await waitForMessage(host, 'common:snapshot')).common.seats[1].skipCount, 1);
     host.ws.close();
     resumed.ws.close();
   });
