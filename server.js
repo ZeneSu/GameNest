@@ -658,7 +658,7 @@ function checkWaiting(room) {
     // A hidden host cannot respond to Freeze. Only hand off to a visible player.
     const next = pickNewHost(room, room.hostWS);
     const player = room.players.get(next);
-    if (player && !player.spectator && !player.hiddenAt) handHostTo(room, next);
+    if (player && !next._agent && !player.spectator && !player.hiddenAt) handHostTo(room, next);
   }
 
   if (room._waitState !== room.state) { room._waitState = room.state; room._waitSince = new Map(); room._patient = new Set(); }
