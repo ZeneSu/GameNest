@@ -115,11 +115,16 @@
       line(dimensions.map(percent).join('   /   '), y + 52, 32);
     });
     line('烛光小聚  ·  只记录此刻的默契', 1330, 32);
+    const preview = root.querySelector('.pq-image');
+    if (window.GameNestNative) {
+      preview.replaceChildren(canvas, '请截图保存证书');
+      return;
+    }
     const link = document.createElement('a');
     link.textContent = '下载证书 PNG';
     link.download = '色心成双.png';
     link.href = canvas.toDataURL('image/png');
-    root.querySelector('.pq-image').replaceChildren(canvas, link);
+    preview.replaceChildren(canvas, link);
   }
 
   function results() {
