@@ -52,7 +52,10 @@ test('lowest cap and source are shared without individual colors and cannot rise
   send('guest', 'calibration', { color: 'yellow' });
   assert.equal(common.effectiveCap(room), 'medium');
   assert.equal(view('host').calibration, 'green');
-  assert.deepEqual(view('host').readySeats, [0, 1]);
+  assert.deepEqual(view('host').readySeats, [0]);
+  assert.deepEqual(view('guest').readySeats, [1]);
+  assert.deepEqual(view('other').readySeats, []);
+  assert.deepEqual(view('spectator').readySeats, []);
   assert.doesNotMatch(JSON.stringify(view('host')), /yellow/);
   common.start(room, 3);
   assert.equal(view('host').intensity, 'heavy');

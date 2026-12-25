@@ -45,7 +45,7 @@ function publicSnapshot(room, player) {
     frozen: !!frozenBy, frozenBy: frozenBy?.index ?? null, mine: !!frozenBy && frozenBy === player,
     hostWait: frozenBy ? Math.max(0, frozenAt + 30000 - Date.now()) : 0,
     calibration: player?.calibration || null,
-    readySeats: players.filter(p => p.calibration).map(p => p.index),
+    readySeats: player?.calibration ? [player.index] : [],
     seats: players.map(p => ({ index: p.index, nickname: p.name, skipCount: p.skipCount || 0, ...roleFor(preset, p.index) })),
   };
 }
