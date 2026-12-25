@@ -411,6 +411,19 @@
       supportsAI: true,
       maxPlayers: 4,
     },
+    partyludo: {
+      name: '飞行棋',
+      icon: '✈',
+      subtitle: '掷骰起飞，沿途抽取任务',
+      description: '每人一架飞机，先飞到中心奖杯的人获胜。',
+      players: '2-4人',
+      duration: '约20分钟',
+      category: '派对同乐',
+      tags: ['社交', '骰子'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: '/assets/party/plane.webp'
+    },
     truthdare: {
       name: '真心话大冒险',
       icon: '?',
@@ -661,6 +674,7 @@
     'oldmaid',
     'exploding-kittens',
     'truthdare',
+    'partyludo',
     'werewolf',
     'sanguo',
     'snakebattle',
