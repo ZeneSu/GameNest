@@ -424,6 +424,19 @@
       maxPlayers: 4,
       cover: '/assets/party/partywheel.webp'
     },
+    crown: {
+      name: '国王游戏 · 情侣 / 绿帽版',
+      icon: '♛',
+      subtitle: '暗抽王冠，盲点双号',
+      description: '国王按号码发出分级邀请，仅限成年人自愿互动，随时可跳过。',
+      players: '2-4人',
+      duration: '约10分钟',
+      category: '派对同乐',
+      tags: ['暗签', '角色扮演'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: '/assets/party/crown.webp'
+    },
     ghostcard: {
       name: '抽鬼牌 · 情侣 / 绿帽版',
       icon: '♠',
@@ -755,6 +768,7 @@
     'partyludo',
     'pairquiz',
     'peachslots',
+    'crown',
     'ghostcard',
     'lovedice',
     'posedice',

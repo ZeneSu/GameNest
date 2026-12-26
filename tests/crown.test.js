@@ -1,0 +1,114 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const game = require('../games/crown');
+
+for (const roles of [
+  ['恋人甲', '恋人乙'],
+  ['丈夫', '妻子', '单男'],
+  ['夫妻A夫', '夫妻A妻', '夫妻B夫', '夫妻B妻']
+]) {
+  test('crown blind order and safety cap for ' + roles.length + ' seats', () => {
+    const state = game.createState();
+    game.initGame(state, roles.length, 'medium');
+    assert.deepEqual(state.roles, roles);
+    const views = () => roles.map((_, i) => game.playerView(state, i).mine);
+    const king = views().findIndex(mine => mine.crowned);
+    const other = (king + 1) % roles.length;
+    assert.equal(views().filter(mine => mine.crowned).length, 1);
+    assert.equal(views()[king].number, null);
+    assert.equal(game.playerView(state, -1).mine, null);
+    assert.doesNotMatch(JSON.stringify(state), /king|number|crowned/);
+    const order = { action: 'issue', id: 'medium0', a: 1, b: 2, revision: state.revision };
+    assert.ok(game.handleMove(order, state, other));
+    for (const bad of [{ id: 'heavy0' }, { id: 'unknown' }, { a: 2 }, { a: '1' }, { b: 5 }, { b: 1.1 }]) {
+      assert.ok(game.handleMove({ ...order, ...bad }, state, king));
+    }
+    assert.equal(game.handleMove({ ...order, text: 'forged' }, state, king), null);
+    assert.match(state.command.text, /1号.*2号/);
+    assert.doesNotMatch(state.command.text, /forged/);
+    assert.deepEqual(views().map(m => m.number).sort(), roles.map((_, i) => i + 1));
+    assert.ok(game.handleMove(order, state, king));
+    assert.ok(game.limit(state, 'light'));
+    assert.equal(state.command, null);
+    assert.equal(state.phase, 'cancelled');
+    assert.equal(game.limit(state, 'heavy'), false);
+    assert.equal(game.handleMove({ action: 'next', revision: state.revision }, state, other), null);
+    assert.equal(state.round, 2);
+    assert.equal(state.cap, 'light');
+    assert.ok(game.handleMove(order, state, king));
+    game.onPlayerLeft(state, other);
+    assert.equal(game.playerView(state, king).mine, null);
+    assert.equal(state.winner, -1);
+  });
+}
+
+test('crown themes use original numbered invitations at each allowed level', () => {
+  for (const count of [1, 5]) assert.throws(() => game.roles(count));
+  const levels = ['light', 'medium', 'heavy'];
+  const texts = new Set();
+  for (const count of [2, 3]) {
+    for (const [i, cap] of levels.entries()) {
+      const cards = game.templates(count, cap);
+      assert.deepEqual([...new Set(cards.map(c => c.level))], levels.slice(0, i + 1));
+      assert.equal(new Set(cards.map(c => c.id)).size, cards.length);
+      for (const card of cards.filter(c => c.level === cap)) {
+        assert.match(card.text, /\{A\}.*\{B\}/);
+        assert.ok(!texts.has(card.text));
+        texts.add(card.text);
+      }
+    }
+  }
+});
+
+test('crown handoff removes private markup on hide, background and Freeze', () => {
+  const listeners = {};
+  const controls = { '#royalCount': { value: '2' }, '#royalCap': { value: 'light' },
+    '#royalNames': {}, '#royalA': { value: '1' }, '#royalB': { value: '2' }, button: {} };
+  const root = {
+    querySelector: key => controls[key],
+    querySelectorAll(key) {
+      if (key === 'input') return [{ value: '甲' }, { value: '乙' }];
+      this.buttons = Array.from(this.innerHTML.matchAll(/data-action="(\w+)"/g),
+        ([, action]) => ({ dataset: { action, id: 'light0' }, isConnected: true }));
+      return this.buttons;
+    }
+  };
+  const elements = { royalLocal: root, royalFreeze: {}, royalPause: { showModal() {} } };
+  const context = {
+    document: { getElementById: id => elements[id], addEventListener() {} },
+    window: { addEventListener(event, fn) { listeners[event] = fn; } }
+  };
+  for (const script of ['party-roles', 'party-freeze', 'crown', 'renderers/crown']) {
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + script), 'utf8'), context);
+  }
+  const click = action => root.buttons.find(btn => btn.dataset.action === action).onclick();
+  controls.button.onclick();
+  for (const label of ['甲', '乙']) {
+    assert.ok(root.innerHTML.includes(label + ' · 恋人'));
+    assert.doesNotMatch(root.innerHTML, /仅自己可见|你是国王|\d 号/);
+    click('show');
+    assert.match(root.innerHTML, /仅自己可见/);
+    listeners.blur();
+    assert.doesNotMatch(root.innerHTML, /仅自己可见/);
+    click('show');
+    elements.royalFreeze.onclick();
+    assert.equal(root.innerHTML, '');
+    elements.royalPause.onclose();
+    assert.match(root.innerHTML, /本人确认/);
+    click('show');
+    click('hide');
+  }
+  assert.match(root.innerHTML, /抽到王冠的人/);
+  click('show');
+  assert.doesNotMatch(root.innerHTML, /恋人甲|恋人乙/);
+  click('issue');
+  assert.match(root.innerHTML, /揭晓时刻/);
+  assert.match(root.innerHTML, /恋人甲/);
+  click('complete');
+  click('next');
+  assert.match(root.innerHTML, /第 2 轮/);
+  click('skip');
+  assert.match(root.innerHTML, /本轮已跳过/);
+});
