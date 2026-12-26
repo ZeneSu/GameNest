@@ -424,6 +424,19 @@
       maxPlayers: 4,
       cover: '/assets/party/partywheel.webp'
     },
+    desireauction: {
+      name: '欲望拍卖 · 绿帽/情侣版',
+      icon: '◆',
+      subtitle: '公开竞价，私密揭卡',
+      description: '使用欲望币竞拍情侣主题任务，完成任务赢取心动星。18+ 自愿参与。',
+      players: '2-4人',
+      duration: '5 / 10 / 15 轮',
+      category: '派对同乐',
+      tags: ['情侣', '竞拍', '传机'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: '/assets/party/gavel.webp'
+    },
     adventure: {
       name: '冒险棋 · 绿帽/情侣版',
       icon: '♟',
@@ -800,6 +813,7 @@
     'crown',
     'couplemono',
     'adventure',
+    'desireauction',
     'ghostcard',
     'lovedice',
     'posedice',
