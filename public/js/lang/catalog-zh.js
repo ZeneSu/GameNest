@@ -285,7 +285,6 @@
       name: '真心话大冒险',
       subtitle: '选一档强度，轮流翻牌',
       description: '说一件心事，或演一场好戏。',
-      players: '2-10人',
       duration: '约15分钟',
       category: '派对同乐',
       tags: ['社交', '轻松'],

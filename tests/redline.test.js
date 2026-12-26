@@ -142,6 +142,7 @@ test('server handoff and renderer hide private content until the next seat confi
   const sent = [];
   const socket = { readyState: 1, send: raw => sent.push(JSON.parse(raw)) };
   runInNewContext(readFileSync(require.resolve('../public/js/renderers/redline'), 'utf8'), {
+    PartyUI: { begin: () => true, end() {}, seatLabel: i => (i + 1) + ' 号' },
     document: { getElementById: id => elements[id], addEventListener() {} },
     window: { addEventListener() {} }, location: { search: '?room=123456' },
     sessionStorage: { getItem: () => 'token' },

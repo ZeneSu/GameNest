@@ -16,8 +16,8 @@
     // Fills a round frame that already has a size (seat cards, table seats)
     '.gn-av.fill { width: 100%; height: 100%; }' +
     // Seen only until the atlas is there (or if it never comes)
-    '.gn-av::before { content: attr(data-l); font-size: .8em; font-weight: 700; }' +
-    '.gn-av::after { content: ""; position: absolute; inset: 0; background: url("' + SRC + '") no-repeat var(--av-x, 0) var(--av-y, 0) / ' + (COLS * 100) + '% ' + (ROWS * 100) + '%; }';
+    '.gn-av:not(.fallback)::before { content: attr(data-l); font-size: .8em; font-weight: 700; }' +
+    '.gn-av:not(.fallback)::after { content: ""; position: absolute; inset: 0; background: url("' + SRC + '") no-repeat var(--av-x, 0) var(--av-y, 0) / ' + (COLS * 100) + '% ' + (ROWS * 100) + '%; }';
 
   var doc = root.document;
   if (doc && doc.head && doc.createElement) {
@@ -63,6 +63,9 @@
 
   function html(av, cls, who) {
     var id = resolve(av, who);
+    if (!av && who) {
+      return '<span class="gn-av fallback ' + esc(cls) + '" aria-hidden="true">' + esc(letterFor('', who)) + '</span>';
+    }
     if (!id) return esc(av);
     var c = cellOf(id);
     return '<span class="gn-av' + (cls ? ' ' + esc(cls) : '') + '" data-av="' + id + '" data-l="' + esc(letterFor(id, who)) + '" aria-hidden="true" style="--av-x:' +

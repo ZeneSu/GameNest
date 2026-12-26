@@ -38,12 +38,12 @@
       const label = p.isHost ? '房主' : p.ready ? '已准备' : '待准备';
       const remove = isHost() && !p.connected && p !== me
         ? `<button class="secondary" data-action="remove" data-seat="${p.index}">移除离线座位</button>` : '';
-      return `<p>${p.index + 1} 号 · ${label}${p === me ? ' · 我' : ''}${p.connected ? '' : ' · 离线'} ${remove}</p>`;
+      return `<p>${PartyUI.avatar(p.index, p.name, roster)} ${p.index + 1} 号 · ${label}${p === me ? ' · 我' : ''}${p.connected ? '' : ' · 离线'} ${remove}</p>`;
     }).join('');
     const canStart = roster.length >= 2 && roster.length <= 4 && roster.every(p => p.connected && (p.ready || p.isHost));
     const controls = isHost() ? roundsSelect + button('start', '分配角色', !canStart)
       : `<p>本局 ${rounds} 轮</p>` + button('ready', me?.ready ? '取消准备' : '准备', !me);
-    return `<section><h1>房间 ${room}</h1><p>在大厅输入房号加入 · 仅限 18+</p>${list}${controls}</section>`;
+    return `<section><h1>房间 ${room} · ${PartyUI.range('desireauction')}</h1><p>在大厅输入房号加入 · 仅限 18+</p>${list}${controls}</section>`;
   }
 
   function check(id, text) {
@@ -71,7 +71,7 @@
       ${button('pass', '放弃本轮', false, true)}</div>
       <div class="row"><label>自定义总价 <input id="amount" type="number" inputmode="numeric" min="${min}" max="${coins}" step="1"></label>
       ${button('custom', '出价', min > coins)}</div>` : '';
-    return `<h2>轮到 ${view.players[view.currentPlayer].role} 出价</h2>
+    return `<h2>轮到 ${PartyUI.avatar(view.currentPlayer, view.players[view.currentPlayer].role, roster)} ${view.players[view.currentPlayer].role} 出价</h2>
       <p>${leader ? leader.role + ' 领先 · ' + view.price + ' 币' : '尚未出价 · 10 币起拍'}</p>${controls}`;
   }
 
@@ -94,11 +94,11 @@
   function play() {
     const finished = view.phase === 'finished';
     const title = finished
-      ? view.winners.length ? view.winners.map(i => view.players[i].role).join('、') + ' 获胜' : '本局结束'
+      ? view.winners.length ? view.winners.map(i => PartyUI.avatar(i, view.players[i].role, roster) + view.players[i].role).join('、') + ' 获胜' : '本局结束'
       : `第 ${view.round} / ${view.rounds} 轮`;
     const lot = view.lot ? `<p>拍品 · ${levels[view.lot.level - 1]} · ${view.lot.tags.join('、')}</p>` : '';
     const players = view.players.map((p, i) => `<article class="${!finished && i === view.currentPlayer ? 'active' : ''}">
-      <strong>${p.role}${room && seat === i ? '（我）' : ''}</strong>
+      <strong>${PartyUI.avatar(i, p.role, roster)} ${p.role}${room && seat === i ? '（我）' : ''}</strong>
       <div>${p.coins} 币 · ${p.stars} 心动星</div>
       ${view.phase === 'bidding' && p.passed ? '<small>已放弃本轮</small>' : ''}</article>`).join('');
     const notice = view.notice ? `<p>${view.notice}</p>` : '';
@@ -112,7 +112,7 @@
     const canResolve = seat === view.frozenBy || !!local;
     freeze.hidden = ['lobby', 'finished'].includes(view.phase) || !view.players[seat];
     freeze.disabled = frozen && !canResolve;
-    freeze.textContent = frozen ? '继续游戏' : 'Freeze 暂停';
+    freeze.textContent = frozen ? '继续游戏' : '暂停一下';
     const seatDecision = !frozen && offlineSeat !== null && isHost() && view.phase !== 'finished'
       ? `<section><p>${offlineSeat + 1} 号离线</p><div class="row">
         ${button('remove-active', '移除离线座位')}${button('wait', '继续等待', false, true)}</div></section>` : '';
@@ -180,6 +180,7 @@
       return send('seat_decision', { index: offlineSeat, action: action === 'wait' ? 'wait' : 'remove' });
     }
     if (action === 'ready') return send('player_ready');
+    if (room && action === 'start' && !PartyUI.begin('正在开局')) return;
     if (action === 'start') return send('start_game');
     if (action === 'agree') {
       const adult = consentDraft.has('adult');
@@ -224,6 +225,7 @@
     let joined = false;
     status.textContent = '正在连接房间…';
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+    PartyUI.bindBoard(socket, 'desireauction', room);
     socket.onopen = () => send('join_room', { roomId: room, resumeToken, game: 'desireauction' });
     socket.onmessage = event => {
       const msg = JSON.parse(event.data);

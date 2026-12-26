@@ -9,6 +9,12 @@ function spin(special, count = 3, cap = 'light') {
   const draws = [0.99, 0, 0, 0, 0, Object.keys(rules.specials).indexOf(special) / 4];
   assert.equal(rules.handleMove({ action: 'spin', revision: 0 }, state, 0, deck, cap, () => draws.shift()), null);
   assert.equal(state.task.special, special);
+  if (special === 'swap') {
+    assert.equal(state.task.actor, 0);
+    assert.equal(state.task.partner, 1);
+    assert.ok(rules.handleMove({ action: 'complete', revision: 1 }, state, 0, deck, cap));
+    assert.equal(rules.handleMove({ action: 'confirm_swap', revision: 1 }, state, 0, deck, cap), null);
+  }
   return state;
 }
 
@@ -86,6 +92,7 @@ test('same-device setup assigns roles and the single Freeze blocks play until re
   };
   const elements = { psLocal: root, psFreeze: {}, psPaused: { showModal() {} } };
   const context = {
+    PartyUI: { avatar: () => '' },
     document: { getElementById: id => elements[id] },
     fetch: async () => ({ json: () => deck }),
   };
@@ -104,13 +111,13 @@ test('same-device setup assigns roles and the single Freeze blocks play until re
   assert.match(root.innerHTML, /转动三列/);
   elements.psPaused.onclose();
   spinButton.onclick();
-  assert.match(root.innerHTML, /双方已完成/);
+  assert.match(root.innerHTML, /双方已完成|确认换搭档/);
 });
 
 test('either participant can decline after swap, while only the spinner can score', () => {
   for (const count of [2, 3, 4]) {
     const state = spin('swap', count);
-    const move = (seat, action) => rules.handleMove({ action, revision: 1 }, state, seat, deck, 'light');
+    const move = (seat, action) => rules.handleMove({ action, revision: state.revision }, state, seat, deck, 'light');
     const other = count === 2 ? 1 : 2;
     if (count > 2) assert.ok(move(1, 'skip'));
     assert.ok(move(other, 'complete'));

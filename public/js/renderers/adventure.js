@@ -27,12 +27,12 @@
       const label = p.isHost ? '房主' : p.ready ? '已准备' : '待准备';
       const remove = me?.isHost && !p.connected && p !== me
         ? `<button class="secondary" data-action="remove" data-seat="${p.index}">移除离线座位</button>` : '';
-      return `<p>${p.index + 1} 号 · ${label}${p === me ? ' · 我' : ''}${p.connected ? '' : ' · 离线'} ${remove}</p>`;
+      return `<p>${PartyUI.avatar(p.index, p.name, roster)} ${p.index + 1} 号 · ${label}${p === me ? ' · 我' : ''}${p.connected ? '' : ' · 离线'} ${remove}</p>`;
     }).join('');
     const controls = me?.isHost
       ? counts + button('start', '分配角色', roster.length !== targetCount || roster.some(p => !p.connected || (!p.ready && !p.isHost)))
       : `<p>本局 ${targetCount} 人</p>` + button('ready', me?.ready ? '取消准备' : '准备', !me);
-    return `<section><h1>房间 ${room}</h1><p>邀请朋友在大厅输入房号加入 · 仅限 18+</p>${list}${controls}</section>`;
+    return `<section><h1>房间 ${room} · ${PartyUI.range('adventure')}</h1><p>邀请朋友在大厅输入房号加入 · 仅限 18+</p>${list}${controls}</section>`;
   }
 
   function setup() {
@@ -60,7 +60,7 @@
       return `<span class="${style}" title="${i + 1} · ${type}">${labels[type]}</span>`;
     });
     return `<article class="${current ? 'active' : ''}">
-      <header><b>${index + 1} · ${p.role}${room && seat === index ? '（我）' : ''}${p.rest ? ' · 休息' : ''}</b>
+      <header><b>${PartyUI.avatar(index, p.role, roster)} ${index + 1} · ${p.role}${room && seat === index ? '（我）' : ''}${p.rest ? ' · 休息' : ''}</b>
       <span>${current ? '本回合 · ' : ''}${p.position} / 28　${p.score} 分</span></header>
       <div class="track">${cells.join('')}</div></article>`;
   }
@@ -68,11 +68,11 @@
   function turn() {
     if (view.phase === 'finished') {
       const winner = view.players[view.winner];
-      return `<h1>${winner ? winner.role + ' 率先抵达终点' : '本局结束'}</h1>`;
+      return `<h1>${winner ? PartyUI.avatar(view.winner, winner.role, roster) + winner.role + ' 率先抵达终点' : '本局结束'}</h1>`;
     }
     const actor = view.players[view.currentPlayer];
     const mine = seat === view.currentPlayer;
-    const title = `<h2>${view.currentPlayer + 1} 号 · ${actor.role}</h2>`;
+    const title = `<h2>${PartyUI.avatar(view.currentPlayer, actor.role, roster)} ${view.currentPlayer + 1} 号 · ${actor.role}</h2>`;
     if (view.step === 'roll') return title + (mine ? button('roll', '掷骰') : '等待掷骰');
     if (!view.card) return title + '正在查看私密卡';
     const event = view.card.type === '事件';
@@ -115,7 +115,7 @@
     const draft = room && view.phase === 'setup' && !frozen
       ? [...root.querySelectorAll('input:checked')].map(input => input.id) : [];
     freeze.disabled = frozen && view.frozenBy !== seat;
-    freeze.textContent = frozen ? '继续游戏' : 'Freeze 暂停';
+    freeze.textContent = frozen ? '继续游戏' : '暂停一下';
     if (frozen) {
       root.innerHTML = `<section>已暂停，等待 ${view.frozenBy + 1} 号恢复。</section>`;
     } else if (view.phase === 'lobby') {
@@ -131,7 +131,7 @@
     } else {
       root.innerHTML = `<section>${view.notice ? '<p>' + view.notice + '</p>' : ''}${turn()}</section>
         ${view.players.map(lane).join('')}
-        <details><summary>格子与计分</summary>
+        <details data-rules><summary>格子与计分</summary>
           每条轨道从左往右，换行继续。普通格停留，真心和挑战由本人抽取，事件由全员参与、共同计分。
           捷径前进两格，陷阱后退两格，休息停掷一轮。奖励移动不连锁触发。先到第 28 格获胜。
         </details>`;
@@ -177,6 +177,7 @@
     }
     if (action === 'remove') return send('kick_player', { playerIndex: Number(event.target.dataset.seat) });
     if (action === 'ready') return send('player_ready');
+    if (room && action === 'start' && !PartyUI.begin('正在开局')) return;
     if (action === 'start') return send('start_game');
     if (action === 'level') return move(action, { level: Number(document.getElementById('level').value) });
     if (action === 'agree') {
@@ -216,6 +217,7 @@
     let joined = false;
     status.textContent = '正在连接房间…';
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+    PartyUI.bindBoard(socket, 'adventure', room);
     socket.onopen = () => send('join_room', { roomId: room, resumeToken, game: 'adventure' });
     socket.onmessage = event => {
       const msg = JSON.parse(event.data);

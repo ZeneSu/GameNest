@@ -1,0 +1,55 @@
+.party-message, dialog.party-dialog {
+  background: var(--board, #29231f);
+  color: var(--text, #fff4df);
+  border: 1px solid var(--accent, #dfc086);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 8px 24px #0006;
+  overflow-wrap: anywhere;
+}
+.party-message {
+  position: fixed;
+  z-index: 100000;
+  inset-inline: 0;
+  width: fit-content;
+  max-width: 90vw;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.party-message[role=status]::before {
+  content: '';
+  width: 1em;
+  height: 1em;
+  border: 2px solid;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: party-spin .8s linear infinite;
+}
+@keyframes party-spin { to { transform: rotate(360deg); } }
+dialog.party-dialog, #tutorialOverlay .rd-dialog {
+  width: min(92vw, 520px);
+  max-height: 85dvh;
+  margin: auto;
+  text-align: left;
+}
+.party-dialog::backdrop { background: #110907bb; }
+.party-dialog .party-body, #tutorialOverlay .rd-sections {
+  overflow-y: auto;
+  max-height: 55dvh;
+  line-height: 1.7;
+}
+.party-dialog h2, #tutorialOverlay .rd-dialog-title { font-size: 1.25rem; margin: 0 0 12px; }
+.party-dialog form { display: flex; justify-content: end; gap: 12px; margin-top: 16px; }
+.party-dialog button, .party-message button, #tutorialOverlay .rd-got-it {
+  border: 0;
+  border-radius: 12px;
+  padding: 10px 16px;
+  background: var(--wine, #82313b);
+  color: white;
+  white-space: nowrap;
+  cursor: pointer;
+}
+body.gn-in-play .game-topbar .back-btn .back-label { display: inline; font-size: 13px; }
+body > nav { padding-top: max(8px, env(safe-area-inset-top)); }

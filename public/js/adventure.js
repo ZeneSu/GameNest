@@ -34,6 +34,8 @@ const Adventure = (() => {
   }
 
   function next(state) {
+    state.die = null;
+    state.notice = state.notice.replace(/ 掷出 [1-6] · /, ' · ');
     state.card = null;
     state.step = 'roll';
     do {

@@ -77,7 +77,7 @@ const Crown = (() => {
       const crowned = deal.king === seat;
       mine = { crowned, number: crowned && phase === 'command' ? null : deal.numbers[seat] };
     }
-    return { roles, cap, phase, command, winner, round, revision, mine };
+    return { roles, cap, phase, command, winner, round, revision, mine, skippedRounds: state.skippedRounds || [] };
   }
 
   function finish(state, phase) {
@@ -101,7 +101,8 @@ const Crown = (() => {
     if (!Number.isInteger(seat) || seat < 0 || seat >= count || state.winner !== null ||
         move?.revision !== state.revision) return invalid;
     if (move.action === 'skip' && deals.has(state)) {
-      finish(state, 'skipped');
+      state.skippedRounds = [state.round, ...(state.skippedRounds || [])].slice(0, 12);
+      initGame(state, count, state.cap);
     } else if (move.action === 'next' && ['skipped', 'cancelled', 'done'].includes(state.phase)) {
       initGame(state, count, state.cap);
     } else if (move.action === 'complete' && state.phase === 'execute') {

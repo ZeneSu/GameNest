@@ -41,7 +41,7 @@ test('28 格独立轨道，拒绝越权、旧版本与指定点数', () => {
   assert.ok(act(state, 0, 'skip'));
   assert.ok(act(state, 0, 'roll', { revision: 0 }));
   act(state, 0, 'roll', { die: 6, position: 28 });
-  assert.equal(state.die, 1);
+  assert.equal(state.die, null);
   assert.deepEqual(state.players.map(p => p.position), [1, 0]);
   assert.equal(state.currentPlayer, 1);
   act(state, 1, 'roll', {}, 6);

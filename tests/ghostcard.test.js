@@ -104,6 +104,7 @@ function renderer(local) {
     querySelectorAll: key => key === 'input' ? [{ value: '阿月' }, { value: '阿星' }] : buttons
   };
   const context = {
+    PartyUI: { avatar: () => '' },
     window: { addEventListener(event, fn) { listeners[event] = fn; } },
     document: { getElementById: () => local ? root : null, addEventListener() {} }
   };

@@ -243,6 +243,7 @@ test('shared renderer removes the secret synchronously and waits for confirmatio
   const socket = { readyState: 1, send: raw => sent.push(JSON.parse(raw)) };
   const source = fs.readFileSync(require.resolve('../public/js/renderers/ledgeraffair'), 'utf8');
   require('node:vm').runInNewContext(source, {
+    PartyUI: { begin: () => true, end() {}, seatLabel: i => (i + 1) + ' 号' },
     document: { getElementById: id => elements[id], addEventListener() {} },
     window: { addEventListener() {} }, location: { search: '?room=123456' },
     sessionStorage: { getItem: () => 'token' },

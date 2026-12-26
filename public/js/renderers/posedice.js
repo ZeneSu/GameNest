@@ -17,9 +17,9 @@
   }
 
   function name(index) {
-    if (local) return roles[index];
+    if (local) return PartyUI.avatar(index, roles[index]) + roles[index];
     const seat = window.roomCommon?.seats.find(s => s.index === index);
-    return seat ? escape(seat.nickname) + ' · ' + escape(seat.label) : escape(window.getPlayerName(index));
+    return PartyUI.avatar(index, seat?.nickname) + (seat ? escape(seat.nickname) + ' · ' + escape(seat.label) : escape(window.getPlayerName(index)));
   }
 
   function dice(tier, faces, rolling) {
@@ -86,7 +86,7 @@
   }
 
   function draw(rolling = false) {
-    const { task, currentPlayer, turns, winner } = state;
+    const { task, currentPlayer, round, winner } = state;
     const done = winner !== null;
     const title = done ? '本局结束' : '轮到 ' + name(currentPlayer);
     let detail = '每人三轮 · 与下一位搭档';
@@ -100,9 +100,9 @@
       }
     }
     root.innerHTML = `<section class="ps-panel pd-panel">
-      <small>姿势骰 · ${done ? '谢谢参与' : '第 ' + (turns[currentPlayer] + 1) + ' / ' + PoseDice.rounds + ' 轮'}</small>
+      <small>姿势骰 · ${done ? '谢谢参与' : '第 ' + round + ' / ' + PoseDice.rounds + ' 轮'}</small>
       <h2>${title}</h2>
-      ${done ? '' : dice(task?.tier || 'light', task?.faces || [1, 2, 3, 4], rolling)}
+      ${task ? dice(task.tier, task.faces, rolling) : ''}
       <div class="pd-detail" aria-live="polite">${done ? '' : detail}</div>
       <div class="pd-actions">${controls()}</div>${notice}${credit}</section>`;
     root.querySelectorAll('[data-action]').forEach(button => {
@@ -124,12 +124,14 @@
   async function load() {
     if (loading) return;
     loading = true;
+    if (root) root.textContent = '正在加载词库…';
     try {
       const response = await fetch('/posedice.json');
       deck = await response.json();
     } catch {
       if (root) {
-        root.innerHTML = '<button>词库加载失败，点此重试</button>';
+        PartyUI.notice('词库加载失败');
+      root.innerHTML = '<button>词库加载失败，点此重试</button>';
         root.querySelector('button').onclick = load;
       }
       return;

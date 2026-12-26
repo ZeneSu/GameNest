@@ -11,6 +11,9 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/party.css">
 <!-- 字体已内嵌到 assets/fonts(离线可用),不再依赖 Google Fonts -->
+<link rel="stylesheet" href="/party-ui.css">
+<script src="/party-limits.js"></script>
+<script src="/js/party-ui.js"></script>
 </head>
 <body class="lobby-page">
   <header class="lb-top" id="lobbyHeader">
@@ -106,7 +109,21 @@
           <span class="lb-count-unit" id="countUnit">人</span>
         </div>
       </div>
-      <div class="party-grid" id="gameGrid" data-boot="1"></div>
+      <div class="party-grid" id="gameGrid" data-boot="1" aria-label="正在加载游戏">
+        <div class="party-card party-feature" aria-hidden="true">
+          <img alt=""><div><small>加载中</small><strong>加载中</strong><button class="party-cta" disabled>加载中</button></div>
+        </div>
+        <div class="party-card party-plane" aria-hidden="true">
+          <img alt=""><strong>加载中</strong><small>加载中</small><button disabled>加载中</button><a>加载中</a>
+        </div>
+      </div>
+      <script>
+        {
+          const grid = document.getElementById('gameGrid');
+          const card = grid.lastElementChild;
+          for (const id of Object.keys(window.partyLimits || {}).slice(2)) grid.append(card.cloneNode(true));
+        }
+      </script>
       <p class="lb-empty" id="emptyState" style="display:none">没有找到匹配的游戏，换个关键词试试。</p>
     </section>
 
@@ -128,6 +145,7 @@
 <script>window.__ACTIVE_LANG = 'zh';</script>
 <script src="/js/lang/catalog-zh.js"></script>
 <script src="/js/lang/catalog-en.js"></script>
+<script src="/js/party-catalog.js"></script>
 <script src="/js/game-catalog.js"></script>
 <script>
 const NEW_GAMES = [];
@@ -173,7 +191,7 @@ const __allFeatured = [];
 const __SOLO_GAMES = new Set(window.SOLO_GAMES || []);
 const __OFFLINE_HIDDEN = new Set(['werewolf']);
 function playable(g) {
-  if (!__isMobileData || ['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline'].includes(g.id)) return true;
+  if (!__isMobileData || ['truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline'].includes(g.id)) return true;
   if (__OFFLINE_HIDDEN.has(g.id)) return false;
   return g.supportsAI !== false || __SOLO_GAMES.has(g.id);
 }
@@ -354,24 +372,21 @@ function renderHero() {
 }
 
 function buildBrowseCard(game) {
-  const art = '<img src="/assets/party/' + game.id + '.webp" alt="">';
   const title = '<strong>' + escapeHtml(game.name) + '</strong>';
-  if (['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline'].includes(game.id)) {
-    const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
-    const cover = ['couplemono', 'adventure', 'permission', 'ledgeraffair', 'redline'].includes(game.id)
-      ? '<span class="mono-dice" aria-hidden="true">' + escapeHtml(game.icon) + '</span>' :
-      '<img src="' + game.cover + '" alt="">';
-    return '<div class="party-card party-plane">' + cover +
-      title + '<small>' + game.players + '</small>' +
-      (__isMobileData ? '' : '<button data-game="' + game.id + '">联机开房</button>') +
-      '<a href="/' + page + '.html">同屏轮玩</a></div>';
+  if (game.id === 'truthdare') {
+    return '<div class="party-card party-feature"><img src="' + game.cover + '" alt="">' +
+      '<div><small>' + game.players + ' · 三档强度</small>' + title +
+      (__isMobileData ? '' : '<button class="party-cta" data-game="truthdare">联机开房</button>') +
+      '<a class="party-cta" href="/truthdare.html">同屏轮玩</a></div></div>';
   }
-  if (game.comingSoon) {
-    return '<button class="party-card" disabled>' + art + title + '<small>敬请期待</small></button>';
-  }
-  return '<button class="party-card party-feature" data-game="truthdare">' + art +
-    '<span><small>2 – 10 人 · 三档强度</small>' + title +
-    '<span class="party-cta">创建房间 →</span></span></button>';
+  const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
+  const cover = ['couplemono', 'adventure', 'permission', 'ledgeraffair', 'redline'].includes(game.id)
+    ? '<span class="mono-dice" aria-hidden="true">' + escapeHtml(game.icon) + '</span>' :
+    '<img src="' + game.cover + '" alt="">';
+  return '<div class="party-card party-plane">' + cover +
+    title + '<small>' + game.players + '</small>' +
+    (__isMobileData ? '' : '<button data-game="' + game.id + '">联机开房</button>') +
+    '<a href="/' + page + '.html">同屏轮玩</a></div>';
 }
 
 // The floating button names the game it will open, so a tap is never a surprise
@@ -402,25 +417,15 @@ function pinyinKeys(name) {
 }
 
 function matches(game) {
-  const haystack = [
-    game.id,
-    pinyinKeys(game.name),
-    game.name,
-    game.subtitle,
-    game.description,
-    game.category,
-    (game.tags || []).join(' ')
-  ].join(' ').toLowerCase();
   const allLabel = (typeof _t === 'function' ? _t('all_categories') : '\u5168\u90e8');
-  if (activeCategory !== allLabel && game.category !== activeCategory) return false;
+
   if (activeCount) {
     const nums = (game.players || '').match(/\d+/g) || [];
     const lo = nums.length ? +nums[0] : 1, hi = nums.length ? +nums[nums.length - 1] : 99;
     const solo = activeCount === 1 && (window.SOLO_GAMES || []).indexOf(game.id) >= 0;
     if (!solo && (activeCount >= 6 ? hi < 6 : (activeCount < lo || activeCount > hi))) return false;
   }
-  if (!searchText) return true;
-  return haystack.indexOf(searchText) >= 0 || haystack.indexOf(searchText.replace(/\s+/g, '')) >= 0;
+  return PartyCatalog.matches(game, searchText, activeCategory === allLabel ? '' : activeCategory, pinyinKeys(game.name));
 }
 
 function updateSelectionUI() {
@@ -496,7 +501,7 @@ var catIndControl = (function() {
 })();
 
 function buildCategoryChips() {
-  const chips = [(typeof _t === 'function' ? _t('all_categories') : '\u5168\u90e8')].concat(window.gameCatalog.categories());
+  const chips = [(typeof _t === 'function' ? _t('all_categories') : '\u5168\u90e8')].concat(Array.from(new Set(catalog.map(game => game.category))));
   const root = document.getElementById('categoryChips');
   if (!root) return;
   root.innerHTML = '<span class="lb-chip-ind" aria-hidden="true"></span>' + chips.map(function(category) {
@@ -651,9 +656,20 @@ function renderCatalog(opts) {
   }
   const grid = document.getElementById('gameGrid');
   grid.removeAttribute('data-boot');
+  grid.removeAttribute('aria-label');
   grid.innerHTML = filtered.map(buildBrowseCard).join('');
   document.getElementById('emptyState').style.display = filtered.length ? 'none' : '';
-  wireCoverImages(grid);
+  grid.querySelectorAll('.party-card img').forEach(img => {
+    if (img.complete) return;
+    img.classList.add('pending-art');
+    img.onload = img.onerror = () => img.classList.remove('pending-art');
+  });
+  grid.querySelectorAll('a[href]').forEach(link => {
+    link.onclick = event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (!PartyUI.begin('正在进入游戏')) event.preventDefault();
+    };
+  });
   grid.querySelectorAll('button[data-game]').forEach(function(card) {
     card.addEventListener('click', function() {
       createRoom(this.dataset.game);
@@ -665,10 +681,43 @@ function renderCatalog(opts) {
 }
 
 function toast(msg) {
-  const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  setTimeout(function() { t.classList.remove('show'); }, 2500);
+  PartyUI.notice(msg);
+}
+
+function roomSocket(label) {
+  if (!PartyUI.begin(label)) return null;
+  let ws;
+  try {
+    ws = new WebSocket(getSocketURL());
+  } catch {
+    PartyUI.end();
+    toast('无法连接服务器');
+    return null;
+  }
+  const timeout = setTimeout(() => {
+    ws.onmessage = null;
+    finish();
+    ws.close();
+    toast('连接超时，请重试');
+  }, 12000);
+  let settled = false;
+  function finish() {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timeout);
+    PartyUI.end();
+  }
+  ws.addEventListener('message', event => {
+    const { type } = JSON.parse(event.data);
+    if (['room_created', 'room_joined', 'error', 'kicked'].includes(type)) finish();
+    if (type === 'error') ws.close();
+  });
+  ws.addEventListener('close', () => {
+    if (!settled) toast('连接已关闭，请重试');
+    finish();
+  });
+  ws.addEventListener('error', finish);
+  return ws;
 }
 
 function rememberLastGame(id) {
@@ -736,7 +785,8 @@ function openCoupleBoard(ws, msg) {
 
 function createRoom(gameId = selectedGame) {
   // Allowed on mobile data too: the room lives on this device's own server, so solo/AI play works.
-  const ws = new WebSocket(getSocketURL());
+  const ws = roomSocket('正在创建房间');
+  if (!ws) return;
   ws.onopen = function() {
     releaseOldSeat(ws, null);
     ws.send(JSON.stringify({ type: 'create_room', data: { game: gameId, lang: window.__ACTIVE_LANG || 'zh' } }));
@@ -784,7 +834,8 @@ function joinRoom(code, replace = true) {
     }
   } catch {}
   const resumeToken = boardToken || (saved?.roomId === code ? saved.resumeToken : undefined);
-  const ws = new WebSocket(getSocketURL());
+  const ws = roomSocket('正在加入房间');
+  if (!ws) return;
   ws.onopen = function() {
     ws.send(JSON.stringify({ type: 'join_room', data: { roomId: code, resumeToken, invite: true, lang: window.__ACTIVE_LANG || 'zh' } }));
   };
@@ -977,38 +1028,7 @@ if (refreshBtn) refreshBtn.addEventListener('click', fetchLanRooms);
   syncSearchTabIndex();
   updateHasValue();
 
-  // C6: sticky header hides on scroll down and reappears immediately on scroll up (phones only)
-  var lastY = window.scrollY;
-  var ticking = false;
-  window.addEventListener('scroll', function() {
-    if (ticking) return;
-    ticking = true;
-    requestAnimationFrame(function() {
-      var y = window.scrollY;
-      var dy = y - lastY;
-      if (!desktopMQ.matches) {
-        if (Math.abs(dy) > 6) {
-          // Only an active search with text keeps the header pinned. Focus merely left on a header
-          // button (e.g. the search icon after closing search) or an empty open search used to block
-          // hiding forever, so scrolling down now drops that focus / closes the empty search.
-          var typing = !!searchInput.value && (bar.classList.contains('searching') || document.activeElement === searchInput);
-          var shouldHide = dy > 0 && y > header.offsetHeight && !typing;
-          if (shouldHide) {
-            if (bar.classList.contains('searching')) setSearching(false, false);
-            var ae = document.activeElement;
-            if (ae && ae !== document.body && header.contains(ae) && typeof ae.blur === 'function') ae.blur();
-          }
-          header.classList.toggle('hide', shouldHide);
-          lastY = y;
-        }
-      } else {
-        header.classList.remove('hide');
-        lastY = y;
-      }
-      header.classList.toggle('scrolled', y > 4);
-      ticking = false;
-    });
-  }, { passive: true });
+  window.addEventListener('scroll', () => header.classList.toggle('scrolled', window.scrollY > 4), { passive: true });
 
   // C4: circular reveal from theme button
   async function circleReveal(e, update) {
@@ -1195,7 +1215,7 @@ if (__saved && __saved.roomId && __saved.resumeToken) {
     return;
   }
   var joinBtn = document.getElementById('joinBtn');
-  joinBtn.textContent = '...';
+
   joinBtn.click();
 })();
 

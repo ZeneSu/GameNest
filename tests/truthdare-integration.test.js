@@ -28,7 +28,8 @@ test('truthdare has waiting-room options and disables AI', () => {
   assert.match(catalog, /truthdare:\s*\{[\s\S]*?supportsAI:\s*false/);
   const roomClient = read('public/js/room-client.js');
   assert.match(roomClient, /game === 'truthdare'/);
-  assert.match(roomClient, /_tdCollectDecks/);
+  assert.doesNotMatch(roomClient, /tdIntensity|_tdCollectDecks/);
+  assert.match(roomClient, /common:set_intensity/);
 });
 
 test('truthdare has a tutorial entry for the game rules button', () => {

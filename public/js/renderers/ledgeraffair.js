@@ -8,7 +8,7 @@
     ANCHOR: '正宫', CONFIDANT: '暗线', AUDITOR: '账房', WILDCARD: '变量席'
   };
   const labels = { open: '明账', secret: '暗账', admit: '认账', hedge: '对冲', expose: '揭账', skip: '跳过' };
-  const guide = `<details><summary>角色和计分规则</summary>
+  const guide = `<details data-rules><summary>角色和计分规则</summary>
     <p>按人数取前 2–4 个角色，每回合顺移一席，所有人都要独立记账、表态。</p>
     <p>正宫 · 守护情侣约定，负责翻到下一页。<br>暗线 · 扮演秘密邀约的来客。<br>
     账房 · 从旁观察，猜哪笔账有人附和。<br>变量席 · 可以反着大家的心思下注。</p>
@@ -24,6 +24,10 @@
   let concealed = false;
   let freezeRevision = null;
 
+  function seatLabel(index) {
+    return PartyUI.seatLabel(index, options.shared ? [] : roster);
+  }
+
   function send(type, data = {}) {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, data }));
   }
@@ -38,19 +42,20 @@
   }
 
   function lobby(me) {
-    const count = options.shared ? select('count', '人数', [[2, 2], [3, 3], [4, 4]], options.count) : '';
+    if (!window.partyLimits?.ledgeraffair) return '<section>人数信息加载失败，请刷新页面重试。</section>';
+    const count = options.shared ? select('count', '人数', PartyUI.countOptions('ledgeraffair'), options.count) : '';
     const seats = options.shared ? '' : roster.map(p => {
       const role = p.isHost ? '房主' : p.ready ? '已准备' : '待准备';
       const remove = me.isHost && !p.connected ? button('remove-' + p.index, '移除离线座位', false, true) : '';
-      return `<p>${p.index + 1} 号 · ${role}${p === me ? '（我）' : ''}${p.connected ? '' : ' · 离线'} ${remove}</p>`;
+      return `<p>${seatLabel(p.index)} · ${role}${p === me ? '（我）' : ''}${p.connected ? '' : ' · 离线'} ${remove}</p>`;
     }).join('');
     const level = options.level ?? 1;
-    const ready = options.shared || (roster.length >= 2 && roster.every(p => p.connected && (p.isHost || p.ready)));
+    const ready = options.shared || (roster.length >= window.partyLimits.ledgeraffair.minPlayers && roster.every(p => p.connected && (p.isHost || p.ready)));
     const controls = me.isHost
       ? count + select('level', '密语等级', levels.map((name, i) => [i + 1, name]), level) + button('start', '开始游戏', !ready)
       : `<p>密语等级 · ${levels[level - 1]}</p>` + button('ready', me.ready ? '取消准备' : '准备');
-    return `<section><h1>${options.shared ? '同屏轮玩' : '房间 ' + room}</h1>
-      <p>${options.shared ? '交接时请把设备传给指定玩家。' : '邀请朋友在大厅输入六位房号加入，共 2–4 人。'}</p>
+    return `<section><h1>${options.shared ? '同屏轮玩' : '房间 ' + room} · ${PartyUI.range('ledgeraffair')}</h1>
+      <p>${options.shared ? '交接时请把设备传给指定玩家。' : '邀请朋友在大厅输入六位房号加入。'}</p>
       <p>2 人玩 4 回合，3–4 人玩 6 回合。角色自动轮换，先私下记账，再猜同伴的选择。</p>
       <p>${options.shared ? '请选择人数和等级后开局。' : me.isHost ? '请房主选好等级，等全员准备后开局。' : '请确认等级后准备，等待房主开局。'}</p>
       ${seats}<div class="row">${controls}</div>${guide}</section>`;
@@ -59,7 +64,7 @@
   function page({ round, entries }) {
     const rows = entries.map(entry => {
       const choice = entry.draft ? labels[entry.draft] + ' · ' + labels[entry.call] : '已跳过';
-      return `<p>${entry.seat + 1} 号 ${roles[entry.role]} · ${choice} · +${entry.points} 分
+      return `<p>${seatLabel(entry.seat)} ${roles[entry.role]} · ${choice} · +${entry.points} 分
         · 余额 ${entry.delta >= 0 ? '+' : ''}${entry.delta} → ${entry.balance}</p>`;
     });
     return `<article><h2>第 ${round} 回合</h2>${rows.join('')}</article>`;
@@ -69,7 +74,7 @@
     const ranking = [...view.players].sort((a, b) => b.score - a.score);
     const scores = ranking.map(player => {
       const rank = ranking.findIndex(p => p.score === player.score) + 1;
-      return `<p>第 ${rank} 名 · ${player.seat + 1} 号 · ${player.score} 分 · 余额 ${player.balance}</p>`;
+      return `<p>第 ${rank} 名 · ${seatLabel(player.seat)} · ${player.score} 分 · 余额 ${player.balance}</p>`;
     }).join('');
     return `<section><h1>终局排名 · ${view.notice}</h1>${scores}
       ${me.isHost ? button('restart', '再来一局 · 返回房间') : '等待房主返回房间'}
@@ -78,9 +83,9 @@
 
   function choices(actor) {
     const player = view.players[actor];
-    const who = `${actor + 1} 号 · ${roles[player.role]}`;
+    const who = `${seatLabel(actor)} · ${roles[player.role]}`;
     if (view.handoff || concealed) {
-      return `<h2>${view.shared ? '请把设备交给' : '请由'} ${actor + 1} 号，确认后查看</h2>
+      return `<h2>${view.shared ? '请把设备交给' : '请由'} ${seatLabel(actor)}，确认后查看</h2>
         ${button(view.handoff ? 'accept' : 'show', '我是 ' + (actor + 1) + ' 号，确认查看')}`;
     }
     if (player.submitted) return `<p>${who} 已提交，请等待其他玩家。</p>`;
@@ -109,13 +114,13 @@
     const actor = view.shared ? view.currentPlayer : seat;
     if (view.phase === 'REVEAL_SETTLE') {
       const next = view.round === view.totalRounds ? '查看终局排名' : '进入下一回合';
-      return `<section><h1>对账结算</h1><p>请大家核对结果，由正宫 ${view.currentPlayer + 1} 号翻页。</p>
+      return `<section><h1>对账结算</h1><p>请大家核对结果，由正宫 ${seatLabel(view.currentPlayer)}翻页。</p>
         ${page(view.ledger.at(-1))}
         ${actor === view.currentPlayer ? button('next', next) : '等待正宫翻页'}${guide}</section>`;
     }
     const title = view.phase === 'SETUP' ? '开局确认' :
       `第 ${view.round} / ${view.totalRounds} 回合 · ${view.phase === 'LEDGER_DRAFT' ? '暗盘派发' : '双盲表态'}`;
-    const scores = view.players.map(p => `<article>${p.seat + 1} 号 · ${roles[p.role]}
+    const scores = view.players.map(p => `<article>${seatLabel(p.seat)} · ${roles[p.role]}
       <br>${p.score} 分 · 余额 ${p.balance} · ${p.submitted === undefined ? '保密' : p.submitted ? '已提交' : '待提交'}</article>`);
     return `<section><h1>${title}</h1>${choices(actor)}${guide}</section><div class="seats">${scores.join('')}</div>`;
   }
@@ -144,7 +149,10 @@
       return render();
     }
     if (action.startsWith('remove-')) return send('kick_player', { playerIndex: Number(action.slice(7)) });
-    if (action === 'start') return send('start_game');
+    if (action === 'start') {
+      if (PartyUI.begin('正在开局')) send('start_game');
+      return;
+    }
     if (action === 'ready') return send('player_ready');
     if (action === 'restart') return send('return_to_room');
     if (view.shared) {
@@ -167,13 +175,22 @@
     board.replaceChildren();
     view = null;
     freeze.hidden = true;
+    PartyUI.end();
     status.textContent = message;
+    PartyUI.notice(message);
   }
 
-  leave.onclick = () => {
-    socket.onclose = null;
-    send('leave_room');
-    try { sessionStorage.removeItem('ledgeraffair-' + room); } catch {}
+  leave.onclick = event => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    event.preventDefault();
+    PartyUI.dialog('离开房间', PartyUI.leaveHint, () => {
+      if (socket.readyState !== WebSocket.OPEN) return PartyUI.notice('正在重连，请稍后再试');
+      socket.onclose = null;
+      send('leave_room');
+      try { sessionStorage.removeItem('ledgeraffair-' + room); } catch {}
+      socket.close();
+      location.replace('/');
+    });
   };
 
   function connect() {
@@ -181,13 +198,14 @@
     try { token = sessionStorage.getItem('ledgeraffair-' + room); } catch {}
     if (room !== null && (!/^\d{6}$/.test(room) || !token)) return clearBoard('请在大厅输入六位房号加入。');
     let joined = false;
-    status.textContent = '正在连接房间…';
+    PartyUI.begin('正在连接房间');
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
     socket.onopen = () => room === null
       ? send('create_room', { game: 'ledgeraffair', shared: true, lang: 'zh' })
       : send('join_room', { game: 'ledgeraffair', roomId: room, resumeToken: token });
     socket.onmessage = event => {
       const msg = JSON.parse(event.data);
+      if (['room_created', 'room_joined', 'game_started', 'game_state', 'error'].includes(msg.type)) PartyUI.end();
       if (['kicked', 'seat_replaced'].includes(msg.type) || (msg.type === 'error' && !joined)) {
         socket.onclose = null;
         socket.close();
@@ -201,7 +219,7 @@
         }
         freezeRevision = null;
         render();
-        status.textContent = msg.code === 'g_invalid_action' ? '操作无效，请按当前阶段重试。' : msg.message;
+        PartyUI.notice(msg.code === 'g_invalid_action' ? '操作无效，请按当前阶段重试。' : msg.message);
         return;
       }
       if (msg.type === 'room_created') {

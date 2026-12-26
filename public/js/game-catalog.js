@@ -416,12 +416,10 @@
       icon: '◉',
       subtitle: '转动十二格，解锁搭档互动',
       description: '加权转盘抽取分级任务，可能连锁加转、转移任务或免记跳过。',
-      players: '2-4人',
       duration: '约15分钟',
       category: '派对同乐',
       tags: ['转盘', '双人互动'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: '/assets/party/partywheel.webp'
     },
     redline: {
@@ -429,12 +427,10 @@
       icon: '供',
       subtitle: '匿名改写，指认伪装者',
       description: '绿帽/情侣派对 · 改写虚构供词，辨认谁悄悄改了约定。',
-      players: '2-4人',
       duration: '6 回合',
       category: '派对同乐',
       tags: ['情侣', '推理', '传机'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: ''
     },
     ledgeraffair: {
@@ -442,12 +438,10 @@
       icon: '账',
       subtitle: '暗盘派发，双盲表态',
       description: '绿帽/情侣派对 · 在虚构情境中选择明账或暗账，猜测同伴的选择，再一起对账。',
-      players: '2-4人',
       duration: '4 或 6 回合',
       category: '派对同乐',
       tags: ['情侣', '双盲', '传机'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: ''
     },
     permission: {
@@ -455,12 +449,10 @@
       icon: '印',
       subtitle: '轮流申请，自主授权',
       description: '从三档原创指令中抽卡，轮流申请、授权、执行和回报，随时可冻结暂停。',
-      players: '2-4人',
       duration: '10 回合',
       category: '派对同乐',
       tags: ['指令', '授权', '传机'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: ''
     },
     desireauction: {
@@ -468,12 +460,10 @@
       icon: '◆',
       subtitle: '公开竞价，私密揭卡',
       description: '使用欲望币竞拍情侣主题任务，完成任务赢取心动星。18+ 自愿参与。',
-      players: '2-4人',
       duration: '5 / 10 / 15 轮',
       category: '派对同乐',
       tags: ['情侣', '竞拍', '传机'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: '/assets/party/gavel.webp'
     },
     adventure: {
@@ -481,12 +471,10 @@
       icon: '♟',
       subtitle: '分轨竞速，先到终点',
       description: '每人一条 28 格路线，抽取真心、挑战与全员事件卡。18+ 自愿参与。',
-      players: '2-4人',
       duration: '约15分钟',
       category: '派对同乐',
       tags: ['情侣', '棋盘', '传机'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: ''
     },
     couplemono: {
@@ -494,12 +482,10 @@
       icon: '⚄',
       subtitle: '沿夜色收集心动',
       description: '24 格环形棋盘，集齐主题地产、抽取分级互动卡。仅限成年人自愿参与。',
-      players: '2-4人',
       duration: '约30–60分钟',
       category: '派对同乐',
       tags: ['棋盘', '情侣'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: ''
     },
     crown: {
@@ -507,12 +493,10 @@
       icon: '♛',
       subtitle: '暗抽王冠，盲点双号',
       description: '国王按号码发出分级邀请，仅限成年人自愿互动，随时可跳过。',
-      players: '2-4人',
       duration: '约10分钟',
       category: '派对同乐',
       tags: ['暗签', '角色扮演'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: '/assets/party/crown.webp'
     },
     heartcards: {
@@ -520,12 +504,10 @@
       icon: '♥',
       subtitle: '跟色接力，留一张时喊心动',
       description: '用转向打乱节拍，换色摸四开启双人互动。限成年人自愿参与。',
-      players: '2-4人',
       duration: '约10分钟',
       category: '派对同乐',
       tags: ['情侣', '手牌'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: '/assets/game-covers/hearts.webp'
     },
     couplequiz: {
@@ -533,12 +515,10 @@
       icon: '♥',
       subtitle: '各自选好，一起揭晓',
       description: '从生活偏好聊到未来打算，和搭档一起挑战连续同选。',
-      players: '2-4人',
       duration: '约10分钟',
       category: '派对同乐',
       tags: ['默契', '情侣'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: '/assets/game-covers/hearts.webp'
     },
     couplebomb: {
@@ -546,12 +526,10 @@
       icon: '?',
       subtitle: '越猜越窄，谁会引爆？',
       description: '轮流猜 1–100 的整数，引爆者与上一座抽取分级互动任务。仅限成年人自愿参与。',
-      players: '2-4人',
       duration: '约5分钟',
       category: '派对同乐',
       tags: ['猜数', '情侣'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: '/assets/game-covers/numberbomb.webp'
     },
     ghostcard: {
@@ -559,12 +537,10 @@
       icon: '♠',
       subtitle: '盲抽下家，谁会留下最后的鬼牌？',
       description: '部位与动作配成一对，解锁分级互动。仅限成年人自愿参与。',
-      players: '2-4人',
       duration: '约15分钟',
       category: '派对同乐',
       tags: ['盲抽', '配对'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: '/assets/party/ghostcard.svg'
     },
     lovedice: {
@@ -572,12 +548,10 @@
       icon: '⚄',
       subtitle: '五骰藏真心，听谁在说谎',
       description: '两人情侣对局，三到四人自愿扮演虚构成年角色。逐次加叫或开盅，输家抽任务。',
-      players: '2-4人',
       duration: '约10分钟',
       category: '派对同乐',
       tags: ['骰子', '推理'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: '/assets/game-covers/liarsdice.webp'
     },
     posedice: {
@@ -585,12 +559,10 @@
       icon: '⚄',
       subtitle: '四骰落定，和下一位搭档完成一次互动',
       description: '摇出动作、部位、姿势与时长。遇到自选面，一起商量再选。',
-      players: '2-4人',
       duration: '约10分钟',
       category: '派对同乐',
       tags: ['骰子', '双人互动'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: '/assets/party/posedice.webp'
     },
     peachslots: {
@@ -598,12 +570,10 @@
       icon: '✦',
       subtitle: '三列停下，揭晓你的双人默契挑战',
       description: '转出地点、动作和部位，自愿完成互动，率先积满 100 点欲望值。',
-      players: '2-4人',
       duration: '约15分钟',
       category: '派对同乐',
       tags: ['轮流', '互动'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: '/assets/party/peachslots.webp'
     },
     pairquiz: {
@@ -611,12 +581,10 @@
       icon: '◇',
       subtitle: '三轮私密问答，看看谁与你同频',
       description: '每人独立回答 36 道题，最后一起看四维默契证书。',
-      players: '3-4人',
       duration: '约20分钟',
       category: '派对同乐',
       tags: ['问答', '默契'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: '/assets/party/dice.webp'
     },
     partyludo: {
@@ -624,12 +592,10 @@
       icon: '✈',
       subtitle: '掷骰起飞，沿途抽取任务',
       description: '每人一架飞机，先飞到中心奖杯的人获胜。',
-      players: '2-4人',
       duration: '约20分钟',
       category: '派对同乐',
       tags: ['社交', '骰子'],
       supportsAI: false,
-      maxPlayers: 4,
       cover: '/assets/party/plane.webp'
     },
     truthdare: {
@@ -637,12 +603,10 @@
       icon: '?',
       subtitle: '抽卡问答，派对破冰',
       description: '多种主题卡组，聚会暖场必备。',
-      players: '2-10人',
       duration: '约15分钟',
       category: '派对同乐',
       tags: ['社交', '轻松'],
       supportsAI: false,
-      maxPlayers: 10,
       cover: '/assets/party/truthdare.webp'
     },
     werewolf: {
@@ -919,10 +883,8 @@
     if (!entry) return null;
     // Merge language pack over base catalog for localized fields
     var lp = getLangPack();
-    if (lp && lp[id]) {
-      return Object.assign({ id }, entry, lp[id]);
-    }
-    return Object.assign({ id }, entry);
+    const game = Object.assign({ id }, entry, lp?.[id]);
+    return typeof PartyCatalog === 'undefined' ? game : PartyCatalog.describe(game, window.partyLimits);
   }
 
   // Games that can be started and played solo (no AI / opponent needed). Read by the lobby player filter and room-client.js.

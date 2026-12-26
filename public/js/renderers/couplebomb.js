@@ -11,13 +11,13 @@
   function label(seat) {
     const nickname = local ? names[seat] : window.roomCommon?.seats.find(p => p.index === seat)?.nickname;
     const safe = (nickname || '玩家' + (seat + 1)).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-    return safe + ' · ' + view.roles[seat];
+    return PartyUI.avatar(seat, nickname) + safe + ' · ' + view.roles[seat];
   }
 
   function setup() {
     root.innerHTML = `<section class="gc gc-setup">
       <a href="/">返回大厅</a><h1>数字炸弹</h1>情侣绿帽版 · 同屏传机
-      ${consent}${rules}
+      ${consent}<details data-rules><summary>玩法与边界</summary>${rules}</details>
       <label>人数 <select id="cbCount"><option>2</option><option>3</option><option>4</option></select></label>
       <label>全员上限 <select id="cbCap"><option value="light">轻松 · 隔空</option>
         <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲吻</option></select></label>
@@ -93,20 +93,20 @@
   }
 
   function render() {
-    const pause = local ? '<button data-ui="freeze">Freeze 暂停</button>' : '';
+    const pause = local ? '<button data-ui="freeze">暂停一下</button>' : '';
     let content;
     if (frozen) {
-      content = '<h2>Freeze · 全桌已暂停</h2>' + (local ? '<button data-ui="resume">解除暂停</button>' : '');
+      content = '<h2>全桌已暂停</h2>' + (local ? '<button data-ui="resume">解除暂停</button>' : '');
     } else if (concealed) {
       content = `<h2>请把设备交给<br>${label(me)}</h2><button class="gc-gold" data-ui="show">本人确认，开始猜数</button>${pause}`;
     } else {
       const again = view.winner !== null ? '<button data-ui="again" class="gc-gold">再来一局</button>' : '';
       content = `<small>数字炸弹·情侣绿帽版 · ${levels[view.cap]}</small>
         <div aria-live="polite">${view.phase === 'guess' ? turn() : result()}</div>
-        ${again}${pause}${historyList()}<details><summary>玩法与边界</summary>${rules}${consent}</details>`;
+        ${again}${pause}${historyList()}<details data-rules><summary>玩法与边界</summary>${rules}${consent}</details>`;
     }
     root.innerHTML = `<section class="gc ${local && (concealed || frozen) ? 'gc-mask' : ''}">
-      <div>${content}<button data-ui="leave">返回大厅</button></div></section>`;
+      <div>${content}<button data-ui="leave">离开房间</button></div></section>`;
     const form = root.querySelector('form');
     if (form) form.onsubmit = event => {
       event.preventDefault();

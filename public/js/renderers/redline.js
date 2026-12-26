@@ -4,7 +4,7 @@
   const freeze = document.getElementById('freeze');
   const leave = document.getElementById('leave');
   const levels = ['L1 微醺试探', 'L2 边界暗涌', 'L3 心理博弈'];
-  const guide = `<details><summary>玩法与计分</summary>
+  const guide = `<details data-rules><summary>玩法与计分</summary>
     <p>每轮随机指定一名伪装者。守约者改写原句并保留原意，伪装者按提示悄悄改动约定。</p>
     <p>供词打乱后匿名公开。请选择你怀疑的一条供词。仅两人提交时，会混入一条系统供词。</p>
     <p>准确指认得 2 分。有人投票且无人识破时，伪装者得 2 分。跳过得 0 分。</p></details>`;
@@ -21,6 +21,10 @@
   let draftText = '';
   let freezeRevision = null;
 
+  function seatLabel(index) {
+    return PartyUI.seatLabel(index, options.shared ? [] : roster);
+  }
+
   function send(type, data = {}) {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, data }));
   }
@@ -35,19 +39,20 @@
   }
 
   function lobby(me) {
-    const count = options.shared ? select('count', '人数', [[2, 2], [3, 3], [4, 4]], options.count) : '';
+    if (!window.partyLimits?.redline) return '<section>人数信息加载失败，请刷新页面重试。</section>';
+    const count = options.shared ? select('count', '人数', PartyUI.countOptions('redline'), options.count) : '';
     const seats = options.shared ? '' : roster.map(p => {
       const role = p.isHost ? '房主' : p.ready ? '已准备' : '待准备';
       const remove = me.isHost && !p.connected ? button('remove-' + p.index, '移除离线座位', false, true) : '';
-      return `<p>${p.index + 1} 号 · ${role}${p === me ? '（我）' : ''}${p.connected ? '' : ' · 离线'} ${remove}</p>`;
+      return `<p>${seatLabel(p.index)} · ${role}${p === me ? '（我）' : ''}${p.connected ? '' : ' · 离线'} ${remove}</p>`;
     }).join('');
     const level = options.level ?? 1;
-    const ready = options.shared || (roster.length >= 2 && roster.every(p => p.connected && (p.isHost || p.ready)));
+    const ready = options.shared || (roster.length >= window.partyLimits.redline.minPlayers && roster.every(p => p.connected && (p.isHost || p.ready)));
     const controls = me.isHost
       ? count + select('level', '剧情等级', levels.map((name, i) => [i + 1, name]), level) + button('start', '开始游戏', !ready)
       : `<p>剧情等级 · ${levels[level - 1]}</p>` + button('ready', me.ready ? '取消准备' : '准备');
-    return `<section><h1>${options.shared ? '同屏轮玩' : '房间 ' + room}</h1>
-      <p>${options.shared ? '交接时请把设备传给指定玩家。' : '邀请朋友在大厅输入六位房号加入，共 2–4 人。'}</p>
+    return `<section><h1>${options.shared ? '同屏轮玩' : '房间 ' + room} · ${PartyUI.range('redline')}</h1>
+      <p>${options.shared ? '交接时请把设备传给指定玩家。' : '邀请朋友在大厅输入六位房号加入。'}</p>
       <p>共 6 回合，角色按人数自动分配。</p>
       <p>${options.shared ? '请选择人数和等级后开局。' : me.isHost ? '请房主选好等级，等全员准备后开局。' : '请确认等级后准备，等待房主开局。'}</p>
       ${seats}<div class="row">${controls}</div>${guide}</section>`;
@@ -55,7 +60,7 @@
 
   function choices(actor) {
     if (view.handoff || concealed) {
-      return `<h2>${view.shared ? '请把设备交给' : '请由'} ${actor + 1} 号，确认后查看</h2>
+      return `<h2>${view.shared ? '请把设备交给' : '请由'} ${seatLabel(actor)}，确认后查看</h2>
         ${button(view.handoff ? 'accept' : 'show', '我是 ' + (actor + 1) + ' 号，确认查看')}`;
     }
     const waiting = '<p>已完成操作，请等待其他玩家。</p>';
@@ -83,9 +88,9 @@
 
   function play(me) {
     if (view.phase === 'frozen' || freezeRevision !== null) {
-      const controls = view.phase !== 'frozen' ? '正在冻结…' : view.shared || view.frozenBy === seat
+      const controls = view.phase !== 'frozen' ? '正在暂停…' : view.shared || view.frozenBy === seat
         ? button('resume', '确认后继续') + button('end', '安全结束', false, true)
-        : '等待冻结发起者选择继续或结束';
+        : '等待暂停发起者选择继续或结束';
       return `<section><h1>已暂停 · 私密内容已遮蔽</h1><div class="row">${controls}</div></section>`;
     }
     const actor = view.shared ? view.currentPlayer : seat;
@@ -94,7 +99,7 @@
     const scores = view.players.map(p => {
       const points = view.phase === 'settle' ? ' · 本轮 +' + p.points : '';
       const winner = view.phase === 'ended' && view.winners.includes(p.seat) ? ' · 第一名' : '';
-      return `<article>${p.seat + 1} 号 · ${p.role}<br>${p.score} 分${points}${winner}</article>`;
+      return `<article>${seatLabel(p.seat)} · ${p.role}<br>${p.score} 分${points}${winner}</article>`;
     });
     let content;
     if (view.phase === 'ended') {
@@ -140,7 +145,10 @@
       return render();
     }
     if (action.startsWith('remove-')) return send('kick_player', { playerIndex: Number(action.slice(7)) });
-    if (action === 'start') return send('start_game');
+    if (action === 'start') {
+      if (PartyUI.begin('正在开局')) send('start_game');
+      return;
+    }
     if (action === 'ready') return send('player_ready');
     if (action === 'restart') return send('return_to_room');
     const move = { action, revision: view.revision };
@@ -171,13 +179,22 @@
     view = null;
     draftText = '';
     freeze.hidden = true;
+    PartyUI.end();
     status.textContent = message;
+    PartyUI.notice(message);
   }
 
-  leave.onclick = () => {
-    socket.onclose = null;
-    send('leave_room');
-    try { sessionStorage.removeItem('redline-' + room); } catch {}
+  leave.onclick = event => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    event.preventDefault();
+    PartyUI.dialog('离开房间', PartyUI.leaveHint, () => {
+      if (socket.readyState !== WebSocket.OPEN) return PartyUI.notice('正在重连，请稍后再试');
+      socket.onclose = null;
+      send('leave_room');
+      try { sessionStorage.removeItem('redline-' + room); } catch {}
+      socket.close();
+      location.replace('/');
+    });
   };
 
   function connect() {
@@ -185,13 +202,14 @@
     try { token = sessionStorage.getItem('redline-' + room); } catch {}
     if (room !== null && (!/^\d{6}$/.test(room) || !token)) return clearBoard('请在大厅输入六位房号加入。');
     let joined = false;
-    status.textContent = '正在连接房间…';
+    PartyUI.begin('正在连接房间');
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
     socket.onopen = () => room === null
       ? send('create_room', { game: 'redline', shared: true, lang: 'zh' })
       : send('join_room', { game: 'redline', roomId: room, resumeToken: token });
     socket.onmessage = event => {
       const msg = JSON.parse(event.data);
+      if (['room_created', 'room_joined', 'game_started', 'game_state', 'error'].includes(msg.type)) PartyUI.end();
       if (['kicked', 'seat_replaced'].includes(msg.type) || (msg.type === 'error' && !joined)) {
         socket.onclose = null;
         socket.close();
@@ -205,7 +223,7 @@
         }
         freezeRevision = null;
         render();
-        status.textContent = msg.code === 'g_invalid_action' ? '操作无效，请按当前阶段重试。' : msg.message;
+        PartyUI.notice(msg.code === 'g_invalid_action' ? '操作无效，请按当前阶段重试。' : msg.message);
         return;
       }
       if (msg.type === 'room_created') {

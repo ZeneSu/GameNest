@@ -78,12 +78,16 @@ const PartyWheel = (() => {
           (special || card.tags.includes(id)));
         const card = matches[Math.floor(random() * matches.length)];
         const neighbor = next(state, false);
-        const [actor, partner] = special === 'transfer' ? [neighbor, seat] : [seat, neighbor];
-        state.task = { id: card.id, tier: card.tier, text: card.text, special, actor, partner };
+        state.task = { id: card.id, tier: card.tier, text: card.text, special, actor: seat, partner: neighbor };
+        if (special === 'transfer') state.task.pendingTransfer = true;
         state.spins++;
       } else return 'g_invalid_action';
     } else if (move.action === 'skip' && canSkip(state, seat)) {
       finishTurn(state);
+    } else if (task.pendingTransfer) {
+      if (move.action !== 'confirm_transfer' || seat !== currentPlayer) return 'g_invalid_action';
+      [task.actor, task.partner] = [task.partner, task.actor];
+      delete task.pendingTransfer;
     } else if (move.action === 'complete' && seat === task.actor) {
       if (task.special === 'chain' && !state.bonus) {
         state.task = null;

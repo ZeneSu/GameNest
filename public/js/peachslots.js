@@ -24,7 +24,7 @@ const PeachSlots = (() => {
     state.left[seat] = true;
     if (state.currentPlayer === seat) state.currentPlayer = next(state, seat);
     if (state.left.filter(left => !left).length < 2) state.winner = -1;
-    if (state.winner !== null || state.task?.partner === seat || state.task?.actor === seat) state.task = null;
+    if (state.winner !== null || state.task?.swap?.partner === seat || state.task?.partner === seat || state.task?.actor === seat) state.task = null;
     state.revision++;
   }
 
@@ -54,14 +54,17 @@ const PeachSlots = (() => {
       const tier = pick(levels.slice(0, levels.indexOf(cap) + 1), random);
       const words = deck[tier].map(column => pick(column, random));
       const special = random() < 0.4 ? pick(Object.keys(specials), random) : null;
-      let actor = seat;
-      let partner = next(state, seat);
+      const partner = next(state, seat);
+      state.task = { words, tier, special, partner, actor: seat, used: false };
       if (special === 'swap') {
         const alternate = next(state, partner);
-        if (alternate === seat) [actor, partner] = [partner, seat];
-        else partner = alternate;
+        state.task.swap = alternate === seat ? { actor: partner, partner: seat } : { actor: seat, partner: alternate };
       }
-      state.task = { words, tier, special, partner, actor, used: false };
+    } else if (task.swap && move.action === 'confirm_swap') {
+      Object.assign(task, task.swap);
+      delete task.swap;
+    } else if (task.swap && move.action !== 'skip') {
+      return 'g_invalid_action';
     } else if (move.action === 'wild' || move.action === 'hold') {
       const col = move.column;
       if (task.used || move.action !== task.special || !Number.isInteger(col) || col < 0 || col > 2) return 'g_invalid_action';
