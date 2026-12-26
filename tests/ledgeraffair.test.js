@@ -207,7 +207,12 @@ test('six-digit rooms reject fifth seat, spectators, stale tokens and bypasses',
   await request(extra, 'join_room', { ...join, resumeToken: 'expired' }, 'error');
   const joined = await request(guest, 'join_room', join, 'room_joined');
   await request(guest, 'player_ready', {}, 'room_update');
+  const changed = await request(owner, 'set_option', { key: 'level', value: 3 }, 'room_update');
+  assert.equal(changed.players.find(p => p.index === 1).ready, false);
+  await request(owner, 'start_game', {}, 'error');
+  await request(guest, 'player_ready', {}, 'room_update');
   const { state } = await request(owner, 'start_game', {}, 'game_started');
+  assert.equal(state.level, 3);
   await request(extra, 'join_room', join, 'error');
   await request(owner, 'game_restart', {}, 'error');
   await request(owner, 'common:freeze', {}, 'error');
@@ -250,6 +255,7 @@ test('shared renderer removes the secret synchronously and waits for confirmatio
   for (const action of ['accept', 'agree', 'accept', 'agree', 'accept']) {
     move(action);
     receive('game_state');
+    if (state.phase === 'SETUP' && !state.handoff) assert.match(elements.board.innerHTML, /进阶/);
   }
   const first = state.privateBySeat[0].card.text;
   assert.ok(elements.board.innerHTML.includes(first));

@@ -2201,6 +2201,9 @@ wss.on('connection', (ws) => {
       }
       const { key, value } = data || {};
       if (typeof key !== 'string' || !key || key === '__proto__' || key === 'constructor' || key === 'prototype') return;
+      if (currentRoom.game === 'ledgeraffair' && key === 'level' && value !== (currentRoom.options.level ?? 1)) {
+        currentRoom.readyPlayers.clear();
+      }
       currentRoom.options[key] = value;
       if (key === 'isPrivate') currentRoom.isPrivate = !!value;
       broadcastRoom(currentRoom, {

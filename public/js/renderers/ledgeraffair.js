@@ -85,7 +85,7 @@
     }
     if (player.submitted) return `<p>${who} 已提交，请等待其他玩家。</p>`;
     if (view.phase === 'SETUP') {
-      return `<p>${who}，请确认本人年满 18 岁，自愿参与虚构剧情，了解可随时跳过或暂停。互动前须征得同意。</p>
+      return `<p>${who}，本局密语等级为「${levels[view.level - 1]}」。请确认本人年满 18 岁，自愿参与虚构剧情，了解可随时跳过或暂停。互动前须征得同意。</p>
         ${button('agree', '本人同意参与')}`;
     }
     const drafting = view.phase === 'LEDGER_DRAFT';
