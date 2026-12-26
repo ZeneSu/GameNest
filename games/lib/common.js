@@ -1,7 +1,7 @@
 const dice = require('../../public/js/lovedice');
 const crown = require('../../public/js/crown');
 const maid = require('../../public/js/ghostcard');
-const autoRoles = { lovedice: dice.roles, ghostcard: maid.roles, crown: crown.roles };
+const autoRoles = { lovedice: dice.roles, ghostcard: maid.roles, couplebomb: maid.roles, crown: crown.roles };
 const ROLE_PRESETS = require('../../public/js/party-roles');
 const tiers = ['light', 'medium', 'heavy'];
 const caps = { red: 'light', yellow: 'medium', green: 'heavy' };
@@ -76,7 +76,7 @@ function update(room, ws, type, data = {}, now = Date.now()) {
         break;
       }
       if (typeof data.count !== 'string' || !Object.hasOwn(countPresets, data.count)) return 'ERR_COUNT';
-      if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'crown', 'partywheel'].includes(room.game) && data.count === 'many') return 'ERR_COUNT';
+      if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'crown', 'partywheel'].includes(room.game) && data.count === 'many') return 'ERR_COUNT';
       if (autoRoles[room.game]) {
         if (Number(data.count) < room.players.size) return 'ERR_COUNT';
         c.target = room.maxPlayers = Number(data.count);

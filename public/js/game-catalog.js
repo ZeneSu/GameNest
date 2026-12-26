@@ -476,6 +476,19 @@
       maxPlayers: 4,
       cover: '/assets/party/crown.webp'
     },
+    couplebomb: {
+      name: '数字炸弹·情侣绿帽版',
+      icon: '?',
+      subtitle: '越猜越窄，谁会引爆？',
+      description: '轮流猜 1–100 的整数，引爆者与上一座抽取分级互动任务。仅限成年人自愿参与。',
+      players: '2-4人',
+      duration: '约5分钟',
+      category: '派对同乐',
+      tags: ['猜数', '情侣'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: '/assets/game-covers/numberbomb.webp'
+    },
     ghostcard: {
       name: '抽鬼牌 · 情侣 / 绿帽版',
       icon: '♠',
@@ -815,6 +828,7 @@
     'adventure',
     'desireauction',
     'ghostcard',
+    'couplebomb',
     'lovedice',
     'posedice',
     'partywheel',
