@@ -424,6 +424,19 @@
       maxPlayers: 4,
       cover: '/assets/party/partywheel.webp'
     },
+    redline: {
+      name: '红线供词',
+      icon: '供',
+      subtitle: '匿名改写，指认伪装者',
+      description: '绿帽/情侣派对 · 改写虚构供词，辨认谁悄悄改了约定。',
+      players: '2-4人',
+      duration: '6 回合',
+      category: '派对同乐',
+      tags: ['情侣', '推理', '传机'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: ''
+    },
     ledgeraffair: {
       name: '密室账本',
       icon: '账',
@@ -888,6 +901,7 @@
     'lovedice',
     'posedice',
     'partywheel',
+    'redline',
     'werewolf',
     'sanguo',
     'snakebattle',
