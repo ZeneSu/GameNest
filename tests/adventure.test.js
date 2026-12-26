@@ -132,3 +132,28 @@ test('Freeze 隐藏私密内容、阻止推进，由发起人恢复原卡', () =
   act(state, 1, 'resume');
   assert.deepEqual(game.playerView(state, 0).card, card);
 });
+
+const path = require('node:path');
+const mcpDir = path.resolve(__dirname, '../mcp');
+const hasSdk = require('node:fs').existsSync(path.join(mcpDir, 'node_modules/@modelcontextprotocol/client'));
+
+test('MCP get_rules returns adventure setup, consent and move formats', { skip: !hasSdk }, async t => {
+  const mcpRequire = require('node:module').createRequire(path.join(mcpDir, 'package.json'));
+  const { Client } = mcpRequire('@modelcontextprotocol/client');
+  const { StdioClientTransport } = mcpRequire('@modelcontextprotocol/client/stdio');
+  const client = new Client({ name: 'adventure-test', version: '1' });
+  t.after(() => client.close());
+  await client.connect(new StdioClientTransport({
+    command: process.execPath, args: [path.join(mcpDir, 'server.js')]
+  }));
+  const response = await client.callTool({ name: 'get_rules', arguments: { game: 'adventure' } });
+  assert.ok(!response.isError);
+  const { game, moveGuide } = JSON.parse(response.content[0].text);
+  assert.equal(game, 'adventure');
+  assert.match(moveGuide, /revision:state.revision/);
+  assert.match(moveGuide, /action:"level",level:1/);
+  assert.match(moveGuide, /action:"agree",adult:true,willing:true,canSkip:true/);
+  for (const action of ['roll', 'complete', 'skip', 'freeze', 'resume']) {
+    assert.ok(moveGuide.includes('action:"' + action + '"'));
+  }
+});
