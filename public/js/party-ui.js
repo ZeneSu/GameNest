@@ -80,6 +80,16 @@ const PartyUI = (() => {
     return limits ? limits.minPlayers + '–' + limits.maxPlayers + ' 人' : '';
   }
 
+  function countOptions(game) {
+    const { minPlayers, maxPlayers } = window.partyLimits[game];
+    return Array.from({ length: maxPlayers - minPlayers + 1 }, (_, i) => [minPlayers + i, minPlayers + i]);
+  }
+
+  function seatLabel(index, roster) {
+    const number = index + 1;
+    return avatar(index, String(number), roster) + ' ' + number + ' 号';
+  }
+
   function avatar(index, name, players = window._players) {
     const player = players?.find(p => p.index === index);
     return AvatarUI.html(player?.avatar, '', player || { index, name: name || String(index + 1) });
@@ -111,5 +121,5 @@ const PartyUI = (() => {
   }
 
   window.addEventListener('pageshow', event => { if (event.persisted) end(); });
-  return { begin, end, notice, dialog, avatar, range, leaveHint, bindBoard };
+  return { begin, end, notice, dialog, avatar, range, countOptions, seatLabel, leaveHint, bindBoard };
 })();

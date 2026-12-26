@@ -14,7 +14,10 @@ const PartyCatalog = (() => {
     couplequiz: ['问答', '默契测试'],
     pairquiz: ['问答', '配对问答'],
     couplebomb: ['问答', '猜数字'],
-    desireauction: ['拍卖', '竞拍']
+    desireauction: ['拍卖', '竞拍'],
+    permission: ['牌类', '授权指令 许可卡 指令卡'],
+    ledgeraffair: ['推理', '密室帐本 双盲对账 明账暗账'],
+    redline: ['推理', '红线口供 匿名供词 找伪装者']
   };
 
   function describe(game, limits) {

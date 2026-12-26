@@ -21,6 +21,9 @@ test('name, aliases and categories combine without exposing unrelated games', ()
   assert.ok(catalog.matches(game, 'LoveDice', ''));
   assert.ok(!catalog.matches(game, '大话骰', '棋盘'));
   assert.ok(!catalog.matches(game, '飞行棋', '骰子'));
+  assert.ok(catalog.matches(catalog.describe({ id: 'permission' }), '授权指令', '牌类'));
+  assert.ok(catalog.matches(catalog.describe({ id: 'ledgeraffair' }), '密室帐本', '推理'));
+  assert.ok(catalog.matches(catalog.describe({ id: 'redline' }), '找伪装者', '推理'));
 });
 
 test('same-device truth uses the selected deck and advances once per card', () => {

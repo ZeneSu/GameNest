@@ -422,6 +422,39 @@
       supportsAI: false,
       cover: '/assets/party/partywheel.webp'
     },
+    redline: {
+      name: '红线供词',
+      icon: '供',
+      subtitle: '匿名改写，指认伪装者',
+      description: '绿帽/情侣派对 · 改写虚构供词，辨认谁悄悄改了约定。',
+      duration: '6 回合',
+      category: '派对同乐',
+      tags: ['情侣', '推理', '传机'],
+      supportsAI: false,
+      cover: ''
+    },
+    ledgeraffair: {
+      name: '密室账本',
+      icon: '账',
+      subtitle: '暗盘派发，双盲表态',
+      description: '绿帽/情侣派对 · 在虚构情境中选择明账或暗账，猜测同伴的选择，再一起对账。',
+      duration: '4 或 6 回合',
+      category: '派对同乐',
+      tags: ['情侣', '双盲', '传机'],
+      supportsAI: false,
+      cover: ''
+    },
+    permission: {
+      name: '许可指令',
+      icon: '印',
+      subtitle: '轮流申请，自主授权',
+      description: '从三档原创指令中抽卡，轮流申请、授权、执行和回报，随时可冻结暂停。',
+      duration: '10 回合',
+      category: '派对同乐',
+      tags: ['指令', '授权', '传机'],
+      supportsAI: false,
+      cover: ''
+    },
     desireauction: {
       name: '欲望拍卖 · 绿帽/情侣版',
       icon: '◆',
@@ -822,6 +855,8 @@
     'crown',
     'couplemono',
     'adventure',
+    'permission',
+    'ledgeraffair',
     'desireauction',
     'ghostcard',
     'couplebomb',
@@ -830,6 +865,7 @@
     'lovedice',
     'posedice',
     'partywheel',
+    'redline',
     'werewolf',
     'sanguo',
     'snakebattle',
