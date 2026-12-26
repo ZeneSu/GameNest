@@ -151,7 +151,7 @@
     }
     if (view.shared && action !== 'accept') {
       concealed = !!view.mine;
-      draftText = '';
+      if (['submit', 'skip'].includes(action)) draftText = '';
       board.textContent = '内容已遮蔽，正在交接…';
     }
     send('game_move', move);
@@ -233,7 +233,9 @@
       if (msg.state) {
         if (document.activeElement?.id === 'draft' && view?.revision === msg.state.revision &&
             msg.state.mine && !msg.state.handoff && freezeRevision === null) return;
-        if (view?.revision !== msg.state.revision || !msg.state.mine) draftText = '';
+        const sameDraftRound = view?.round === msg.state.round &&
+          ['draft', 'frozen'].includes(view.phase) && ['draft', 'frozen'].includes(msg.state.phase);
+        if (!sameDraftRound || (msg.state.phase === 'draft' && !msg.state.handoff && !msg.state.mine)) draftText = '';
         view = msg.state;
         if (view.frozenBy !== null || view.phase === 'ended') freezeRevision = null;
         concealed = !!view.mine && (concealed || msg.type === 'room_joined' || document.hidden);

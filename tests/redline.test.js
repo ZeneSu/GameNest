@@ -136,7 +136,7 @@ test('one global Freeze pauses and restores each active phase', () => {
 
 test('server handoff and renderer hide private content until the next seat confirms', () => {
   const { state, move, reject } = table(2, true);
-  const elements = { board: {}, status: {}, freeze: {}, leave: {} };
+  const elements = { board: { querySelector: () => ({}) }, status: {}, freeze: {}, leave: {} };
   const sent = [];
   const socket = { readyState: 1, send: raw => sent.push(JSON.parse(raw)) };
   runInNewContext(readFileSync(require.resolve('../public/js/renderers/redline'), 'utf8'), {
@@ -161,19 +161,26 @@ test('server handoff and renderer hide private content until the next seat confi
   move('accept');
   receive();
   assert.ok(elements.board.innerHTML.includes(template));
+  const unsent = '未送出的供词';
+  elements.board.oninput({ target: { id: 'draft', value: unsent } });
   move('freeze');
   receive();
   assert.ok(!elements.board.innerHTML.includes(template));
+  assert.ok(!elements.board.innerHTML.includes(unsent));
   move('resume');
+  receive();
+  assert.ok(!elements.board.innerHTML.includes(unsent));
   reject('skip');
   move('accept');
   receive();
+  assert.ok(elements.board.innerHTML.includes(unsent));
   elements.board.onclick({ target: { dataset: { action: 'skip' } } });
   assert.match(elements.board.textContent, /遮蔽/);
   assert.equal(sent.at(-1).data.action, 'skip');
   move('skip');
   receive();
   assert.match(elements.board.innerHTML, /请把设备交给 2 号/);
+  assert.ok(!elements.board.innerHTML.includes(unsent));
   assert.equal(game.playerView(state, 0).mine, null);
   assert.equal(game.playerView(state, 1).mine, null);
   assert.ok(!elements.board.innerHTML.includes(template));
