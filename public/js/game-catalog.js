@@ -424,6 +424,19 @@
       maxPlayers: 4,
       cover: '/assets/party/partywheel.webp'
     },
+    permission: {
+      name: '许可指令',
+      icon: '印',
+      subtitle: '轮流申请，自主授权',
+      description: '从三档原创指令中抽卡，轮流申请、授权、执行和回报，随时可冻结暂停。',
+      players: '2-4人',
+      duration: '10 回合',
+      category: '派对同乐',
+      tags: ['指令', '授权', '传机'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: ''
+    },
     desireauction: {
       name: '欲望拍卖 · 绿帽/情侣版',
       icon: '◆',
@@ -852,6 +865,7 @@
     'crown',
     'couplemono',
     'adventure',
+    'permission',
     'desireauction',
     'ghostcard',
     'couplebomb',
