@@ -9,5 +9,6 @@ exports.LAUNCHED_GAMES = new Set([
   'crown',
   'couplemono',
   'ghostcard',
+  'couplebomb',
   'partywheel',
 ]);

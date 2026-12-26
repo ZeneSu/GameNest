@@ -3,6 +3,7 @@
 // Every move is sent as `data` of a game_move message. Seats are 0-based.
 module.exports = {
   crown: 'Include revision:state.revision. In command only mine.crowned may issue {action:"issue",id:"light0",a:1,b:2}. Anyone may skip. In execute a targeted seat may complete. After done/skipped/cancelled send action:"next".',
+  couplebomb: 'Include revision:state.revision. In guess phase currentPlayer sends {action:"guess",guess:integer} within [low,high]. In task phase loser can complete, replace or skip. The partner can skip.',
   ghostcard: 'Include revision:state.revision. When phase is "draw", currentPlayer sends {action:"draw",index} with a zero-based index among counts[source] shuffled backs. When phase is "keep", use "next". In phase "task", the actor can replace or confirm completion, and either participant can skip. Any seat can stop an ongoing round. After settlement only the winner and loser may replace or skip their respective prompt.',
   partywheel: 'Include revision:state.revision. The currentPlayer can spin and may pass_bonus when canChain. Only task.actor can confirm complete. Either task participant can skip.',
   lovedice: 'Send revision:state.revision. Only currentPlayer may bid (qty, face) or open the previous bid. After reveal only the loser may redraw, skip or start the next round (next).',

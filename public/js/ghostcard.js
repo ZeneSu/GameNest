@@ -44,6 +44,14 @@ const OldMaid = (() => {
     return { part: parts[key], action: pick(actions[tier]), level: levels[tier] };
   }
 
+  function drawInteraction(cap, previous) {
+    const task = phrase(random(parts.length), cap);
+    if (task.part === previous?.part && task.action === previous.action) {
+      task.action = pick(actions[levels.indexOf(task.level)], previous.action);
+    }
+    return task;
+  }
+
   function prize(pool, cap, except) {
     const tier = random(levels.indexOf(cap) + 1);
     return { text: pick(pool[tier], except), level: levels[tier] };
@@ -187,6 +195,6 @@ const OldMaid = (() => {
     state.revision++;
   }
 
-  return { roles, initGame, playerView, handleMove, limit, leave };
+  return { roles, drawInteraction, initGame, playerView, handleMove, limit, leave };
 })();
 if (typeof module === 'object') module.exports = OldMaid;
