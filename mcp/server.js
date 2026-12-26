@@ -264,12 +264,17 @@ function createServer() {
 
   tool('create_room', {
     title: 'Create Room',
-    description: 'Create a room for a game and become the host (seat 0). 创建房间。',
-    inputSchema: { game: z.string(), name: z.string().max(8).optional() },
-  }, async ({ game, name }) => {
+    description: 'Create a room and become host. For crown, specify count (2–4). 国王游戏建房须选人数。',
+    inputSchema: {
+      game: z.string(), name: z.string().max(8).optional(),
+      count: z.number().int().min(2).max(4).optional(),
+    },
+  }, async ({ game, name, count }) => {
+    if (game === 'crown' && count === undefined) throw new Error('crown requires count (2–4)');
     S.leaving = false;
     const r = await sendAndWait('create_room', { game, lang: 'en', agent: true }, () => !!S.roomId && S.game === game, 3000);
     if (!r.ok || r.unconfirmed) throw new Error(r.error || 'create_room failed (no response)');
+    if (game === 'crown') await connectAndSend('common:set_count', { count: String(count) });
     await connectAndSend('set_name', { name: name || 'Claude' });
     return snapshot(false);
   });
