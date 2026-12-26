@@ -204,6 +204,8 @@ module.exports = {
 // Keep generic restart, seat and common Freeze commands outside this game's reducer.
 module.exports.allows = function (room, ws, type, data) {
   if (!room.players.has(ws)) return false;
+  // The server releases the previous seat when switching rooms on one socket.
+  if (type === 'create_room' || type === 'join_room') return true;
   if (room.phase === 'playing') {
     return type === 'game_move' ||
       (type === 'return_to_room' && room.state.phase === 'finished' && ws === room.hostWS);
@@ -213,5 +215,5 @@ module.exports.allows = function (room, ws, type, data) {
       (room.options.shared && data?.key === 'count' && [2, 3, 4].includes(data.value));
   }
   if (type === 'start_game') return [...room.players.values()].every(p => !p.disconnectedAt);
-  return type === 'player_ready' || type === 'kick_player';
+  return type === 'player_ready' || type === 'kick_player' || type === 'set_name';
 };

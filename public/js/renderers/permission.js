@@ -101,7 +101,6 @@
     const active = !!phases[view?.phase];
     freeze.hidden = !active;
     freeze.disabled = freezeRevision !== null || (active && view.frozenBy !== null);
-    leave.hidden = active && freeze.disabled;
     board.innerHTML = view && view.phase !== 'lobby' ? play(me) : lobby(me);
     tick();
   }
@@ -141,7 +140,6 @@
     board.replaceChildren();
     view = null;
     freeze.hidden = true;
-    leave.hidden = false;
     status.textContent = message;
   }
 

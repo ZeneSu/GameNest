@@ -119,14 +119,41 @@ test('Freeze masks every view and stops time and moves during all four phases', 
   assert.equal(state.card, null);
 });
 
-test('permission rooms enforce seats, tokens, Freeze and shared handoffs', { timeout: 15000 }, async t => {
+test('the leave link stays available to both seats during Freeze', () => {
+  const fs = require('node:fs');
+  const renderer = fs.readFileSync(require.resolve('../public/js/renderers/permission'), 'utf8');
+  const { state, move } = table();
+  move('freeze', 0);
+  for (const seat of [0, 1]) {
+    const elements = { board: {}, status: {}, freeze: {}, leave: { hidden: false } };
+    const sent = [];
+    const socket = { readyState: 1, send: raw => sent.push(JSON.parse(raw)) };
+    require('node:vm').runInNewContext(renderer, {
+      document: { getElementById: id => elements[id], addEventListener() {} },
+      window: { addEventListener() {} }, location: { search: '?room=123456' },
+      sessionStorage: { getItem: () => 'token', removeItem() {} },
+      WebSocket: class { static OPEN = 1; constructor() { return socket; } },
+      URLSearchParams, performance, setInterval() {}
+    });
+    socket.onmessage({ data: JSON.stringify({
+      type: 'room_joined', playerIndex: seat, players: [{ index: 0 }, { index: 1 }],
+      state: game.playerView(state, seat)
+    }) });
+    assert.equal(elements.freeze.disabled, true);
+    assert.equal(elements.leave.hidden, false);
+    elements.leave.onclick();
+    assert.equal(sent.at(-1).type, 'leave_room');
+  }
+});
+
+async function startServer(t) {
   const probe = require('node:net').createServer();
   probe.listen(0, '127.0.0.1');
   await once(probe, 'listening');
   const { port } = probe.address();
   await new Promise(resolve => probe.close(resolve));
   const server = spawn(process.execPath, ['-e', "require('./server').server.once('listening', () => process.send('ready'))"], {
-    env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'ignore', 'inherit', 'ipc']
+    env: { ...process.env, PORT: String(port), GAMENEST_GRACE_SCALE: '0.02' }, stdio: ['ignore', 'ignore', 'inherit', 'ipc']
   });
   t.after(() => server.kill());
   await once(server, 'message');
@@ -149,6 +176,40 @@ test('permission rooms enforce seats, tokens, Freeze and shared handoffs', { tim
     }
   }
 
+  return { port, connect, request };
+}
+
+test('a frozen host keeps the room past the idle threshold and a guest can leave', { timeout: 10000 }, async t => {
+  const { connect, request } = await startServer(t);
+  const host = await connect();
+  const guest = await connect();
+  const { roomId } = await request(host, 'create_room', { game: 'permission' }, 'room_created');
+  await request(guest, 'join_room', { roomId }, 'room_joined');
+  await request(guest, 'player_ready', {}, 'room_update');
+  const { state } = await request(host, 'start_game', {}, 'game_started');
+  const { revision } = state;
+  const transfers = [];
+  host.on('message', raw => {
+    const msg = JSON.parse(raw);
+    if (msg.type === 'host_changed') transfers.push(msg.hostIndex);
+  });
+  await request(host, 'game_move', { action: 'freeze', revision }, 'game_state', revision + 1);
+  // 50 simulated seconds exceeds the two 20-second idle windows.
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  assert.deepEqual(transfers, []);
+  const events = on(host, 'message');
+  await request(guest, 'leave_room', {}, 'left_room');
+  for await (const [raw] of events) {
+    const msg = JSON.parse(raw);
+    if (msg.type !== 'game_state') continue;
+    assert.equal(msg.state.phase, 'finished');
+    assert.equal(msg.state.card, null);
+    break;
+  }
+});
+
+test('permission rooms enforce seats, tokens, Freeze and shared handoffs', { timeout: 15000 }, async t => {
+  const { connect, request } = await startServer(t);
   const host = await connect();
   const { roomId } = await request(host, 'create_room', { game: 'permission' }, 'room_created');
   assert.match(roomId, /^\d{6}$/);
@@ -222,4 +283,55 @@ test('permission rooms enforce seats, tokens, Freeze and shared handoffs', { tim
   ({ state } = await move(shared, 'resume'));
   assert.equal(state.card, null);
   assert.equal(state.handoff, true);
+});
+
+test('MCP switches rooms via create and join without bypassing the current phase', { timeout: 15000 }, async t => {
+  const path = require('node:path');
+  const mcp = path.resolve(__dirname, '../mcp');
+  if (!require('node:fs').existsSync(path.join(mcp, 'node_modules/@modelcontextprotocol/client'))) {
+    return t.skip('run npm ci in mcp/ first');
+  }
+  const mcpRequire = require('node:module').createRequire(path.join(mcp, 'package.json'));
+  const { Client } = mcpRequire('@modelcontextprotocol/client');
+  const { StdioClientTransport } = mcpRequire('@modelcontextprotocol/client/stdio');
+  const { port, connect, request } = await startServer(t);
+  const client = new Client({ name: 'permission-test', version: '1.0.0' });
+  t.after(() => client.close());
+  await client.connect(new StdioClientTransport({
+    command: process.execPath, args: [path.join(mcp, 'server.js')],
+    env: { ...process.env, GAMENEST_URL: 'ws://127.0.0.1:' + port }
+  }));
+  async function call(name, args = {}) {
+    const result = await client.callTool({ name, arguments: args });
+    assert.ok(!result.isError, result.content[0].text);
+    return JSON.parse(result.content[0].text);
+  }
+
+  const first = await call('create_room', { game: 'permission' });
+  const guest = await connect();
+  await request(guest, 'join_room', { roomId: first.roomId }, 'room_joined');
+  await request(guest, 'player_ready', {}, 'room_update');
+  const { state } = await call('start_game');
+  const illegal = await call('make_move', { move: { action: 'grant', revision: state.revision } });
+  assert.equal(illegal.code, 'g_invalid_action');
+
+  const events = on(guest, 'message');
+  const second = await call('create_room', { game: 'permission' });
+  assert.notEqual(second.roomId, first.roomId);
+  for await (const [raw] of events) {
+    const msg = JSON.parse(raw);
+    if (msg.type !== 'game_state') continue;
+    assert.equal(msg.state.phase, 'finished');
+    assert.equal(msg.players.length, 1);
+    break;
+  }
+  const host = await connect();
+  const { roomId } = await request(host, 'create_room', { game: 'truthdare' }, 'room_created');
+  const joined = await call('join_room', { roomId });
+  assert.equal(joined.roomId, roomId);
+  assert.equal(joined.mySeat, 1);
+  const probe = await connect();
+  const missing = await request(probe, 'join_room', { roomId: second.roomId }, 'error');
+  assert.equal(missing.code, 'ROOM_NOT_FOUND');
+  await call('leave_room');
 });
