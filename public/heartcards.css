@@ -1,0 +1,27 @@
+.hc .hc-face {
+  --ink: #523465;
+  display: inline-grid;
+  place-content: center;
+  gap: 5px;
+  margin: 0;
+  width: clamp(68px, 19vw, 90px);
+  min-height: 108px;
+  border: 1px solid #ffdeb3;
+  border-radius: 18px 5px;
+  background: radial-gradient(circle at 50% 55%, #ffffff21 32%, transparent 33%), var(--ink);
+  color: white;
+  box-shadow: inset 0 0 0 4px #170e2133, 0 4px 10px #0005;
+  padding: 4px;
+  font-size: 13px;
+  line-height: 1.2;
+}
+.hc .hc-face b { font-size: 26px; }
+.hc [data-tone="莓霞"] { --ink: #ad2053; }
+.hc [data-tone="松露青"] { --ink: #066758; }
+.hc [data-tone="星海蓝"] { --ink: #2554aa; }
+.hc [data-tone="杏光"] { --ink: #98450a; }
+.hc .hc-face:disabled { filter: grayscale(1); opacity: .72; }
+.hc .hc-table { display: flex; justify-content: center; gap: 16px; align-items: center; }
+.hc button[aria-pressed=true] { background: #ffe1a0; color: #431229; }
+.hc .hc-actions { margin-block: 10px; }
+.hc small { display: block; }
