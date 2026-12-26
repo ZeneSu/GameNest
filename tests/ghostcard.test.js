@@ -4,7 +4,7 @@ const game = require('../games/ghostcard');
 
 function move(state, action, seat = state.currentPlayer) {
   const revision = state.revision;
-  assert.equal(game.handleMove({ action, revision, index: 0 }, state, seat), undefined);
+  assert.equal(game.handleMove({ action, revision, source: state.source, index: 0 }, state, seat), undefined);
   assert.equal(state.revision, revision + 1);
 }
 
@@ -27,17 +27,19 @@ for (const expected of roles) {
     }
     assert.deepEqual(game.playerView(state, -1).mine, []);
     assert.doesNotMatch(JSON.stringify(state), /"kind"|"hands"|"mine"/);
-    while (state.task) move(state, 'complete');
-    assert.equal(dealt.flat().length + state.log.length * 2, 21);
+    assert.equal(state.task, null);
+    assert.equal(state.log.length, 0);
     while (state.winner === null) {
       assert.ok(state.revision < 2000);
       const before = hands();
       assert.equal(before.flat().filter(card => card.kind === 'ghost').length, 1);
       const { source, currentPlayer, revision } = state;
       assert.notEqual(source, currentPlayer);
-      assert.ok(game.handleMove({ action: 'draw', revision, index: -1 }, state, currentPlayer));
-      assert.ok(game.handleMove({ action: 'draw', revision, index: 0 }, state, source));
+      const draw = { action: 'draw', revision, source, index: 0 };
+      assert.ok(game.handleMove({ ...draw, index: -1 }, state, currentPlayer));
+      assert.ok(game.handleMove(draw, state, source));
       move(state, 'draw');
+      assert.ok(game.handleMove(draw, state, currentPlayer));
       const after = hands();
       assert.equal(before[source].length, after[source].length + 1);
       const drawn = before[source].find(card => !after[source].some(c => c.key === card.key));
@@ -47,16 +49,18 @@ for (const expected of roles) {
         assert.equal(after[currentPlayer].length, before[currentPlayer].length - 1);
         assert.equal(state.task[drawn.kind], drawn.text);
         assert.equal(state.task[paired.kind], paired.text);
+        assert.ok(game.handleMove({ ...draw, revision: state.revision }, state, currentPlayer));
         const original = state.task.action;
         move(state, 'replace');
         assert.notEqual(state.task.action, original);
         move(state, 'skip', state.task.partner);
       } else {
         assert.deepEqual(after[currentPlayer].at(-1), drawn);
-        move(state, 'next');
+        assert.equal(state.phase, 'draw');
       }
     }
-    assert.equal(state.log.length, 10);
+    assert.equal(state.log.length * 2 + 1, dealt.flat().length);
+    assert.ok(game.handleMove({ action: 'draw', revision: state.revision, source: state.source, index: 0 }, state, state.currentPlayer));
     assert.ok(state.log.every(t => t.part && t.action && t.level === 'light'));
     assert.equal(state.reward.level, 'light');
     assert.equal(state.penalty.level, 'light');
@@ -79,7 +83,7 @@ for (const expected of roles) {
   });
 }
 
-test('local handoff masks the hand immediately and freezes the whole table', () => {
+function renderer(local) {
   const vm = require('node:vm');
   const fs = require('node:fs');
   const listeners = {};
@@ -88,8 +92,12 @@ test('local handoff masks the hand immediately and freezes the whole table', () 
   const root = {
     set innerHTML(value) {
       this.html = value;
-      buttons = Array.from(value.matchAll(/<button[^>]*data-ui="([^"]+)"[^>]*>/g),
-        ([, ui]) => ({ dataset: { ui }, isConnected: true }));
+      for (const button of buttons) button.isConnected = false;
+      buttons = Array.from(value.matchAll(/<button[^>]*>/g), ([tag]) => ({
+        dataset: Object.fromEntries(Array.from(tag.matchAll(/data-(\w+)="([^"]+)"/g),
+          ([, key, entry]) => [key, entry])),
+        isConnected: true, disabled: tag.includes('disabled')
+      }));
     },
     get innerHTML() { return this.html; },
     querySelector: key => controls[key],
@@ -97,13 +105,25 @@ test('local handoff masks the hand immediately and freezes the whole table', () 
   };
   const context = {
     window: { addEventListener(event, fn) { listeners[event] = fn; } },
-    document: { getElementById: () => root, addEventListener() {} }
+    document: { getElementById: () => local ? root : null, addEventListener() {} }
   };
+  // Two pairs followed by an unpaired ghost when choosing the first back.
+  vm.runInNewContext('Math.random = () => 0.2', context);
   for (const file of ['ghostcard', 'renderers/ghostcard']) {
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + file), 'utf8'), context);
   }
-  const click = ui => buttons.find(button => button.dataset.ui === ui).onclick();
-  controls.button.onclick();
+  const click = action => {
+    const button = buttons.find(({ dataset }) => (dataset.ui || dataset.action) === action);
+    assert.ok(button && !button.disabled, action);
+    button.onclick();
+    return button;
+  };
+  if (local) controls.button.onclick();
+  return { root, click, listeners, window: context.window, rules: vm.runInNewContext('OldMaid', context) };
+}
+
+test('local handoff masks the hand immediately and freezes the whole table', () => {
+  const { root, click, listeners } = renderer(true);
   assert.match(root.innerHTML, /请把设备交给/);
   assert.doesNotMatch(root.innerHTML, /gc-card|data-action/);
   click('show');
@@ -117,3 +137,68 @@ test('local handoff masks the hand immediately and freezes the whole table', () 
   assert.match(root.innerHTML, /请把设备交给/);
   assert.doesNotMatch(root.innerHTML, /gc-card|data-action/);
 });
+
+for (const local of [true, false]) {
+  test(`ghostcard ${local ? 'local' : 'online'} backs, completion, skip and immediate unpaired turn`, () => {
+    const { root, click, window, rules } = renderer(local);
+    const online = window.gameRenderers?.get('ghostcard');
+    const state = {};
+    const sent = [];
+    window.makeGameMove = move => sent.push(move);
+    function show(seat) {
+      if (local) {
+        assert.ok(root.innerHTML.includes('请把设备交给<br>' + ['阿月', '阿星'][seat]));
+        assert.doesNotMatch(root.innerHTML, /gc-card/);
+        click('show');
+      } else {
+        assert.equal(state.currentPlayer, seat);
+        online.render(rules.playerView(state, seat), root, seat);
+      }
+    }
+    function play(action) {
+      const button = click(action);
+      if (action === 'draw') button.onclick();
+      if (local) return;
+      assert.equal(sent.length, 1);
+      const move = sent.shift();
+      const seat = state.currentPlayer;
+      if (action === 'draw') {
+        assert.deepEqual({ ...move }, { action, source: 1 - seat, index: 0, revision: state.revision });
+        assert.doesNotMatch(root.innerHTML, /data-action="draw"/);
+      }
+      assert.equal(rules.handleMove(move, state, seat), undefined);
+      online.render(rules.playerView(state, seat), root, seat);
+    }
+    if (online) {
+      rules.initGame(state, 2);
+      online.render(rules.playerView(state, 1), root, 1);
+      assert.doesNotMatch(root.innerHTML, /data-action="draw"/);
+    }
+    show(0);
+    if (online) {
+      online.onSafety({ frozen: true });
+      assert.doesNotMatch(root.innerHTML, /data-action="draw"/);
+      online.onSafety({ frozen: false });
+    }
+    assert.match(root.innerHTML, /请抽一张牌/);
+    assert.match(root.innerHTML, /抽第 8 张牌背/);
+    assert.match(root.innerHTML, /我的手牌 · 7 张/);
+    play('draw');
+    assert.match(root.innerHTML, /我的手牌 · 6 张/);
+    assert.doesNotMatch(root.innerHTML, /data-action="draw"/);
+    play('replace');
+    play('complete');
+    show(1);
+    assert.match(root.innerHTML, /已完成/);
+    assert.match(root.innerHTML, /抽第 6 张牌背/);
+    play('draw');
+    play('skip');
+    show(0);
+    assert.match(root.innerHTML, /已跳过/);
+    assert.match(root.innerHTML, /配对日志 · 2/);
+    play('draw');
+    show(1);
+    assert.match(root.innerHTML, /抽第 6 张牌背/);
+    assert.match(root.innerHTML, /我的手牌 · 5 张/);
+  });
+}

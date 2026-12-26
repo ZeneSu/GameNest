@@ -664,8 +664,23 @@ test('ghostcard sends only private hands, resumes seats and enforces global Free
     late.send({ type: 'join_room', data: { roomId } });
     assert.equal((await waitForMessage(late, 'error')).message, errors.game_started);
 
-    const actor = [host, resumed][views[0].currentPlayer];
-    const data = { action: views[0].task ? 'complete' : 'draw', index: 0, revision: views[0].revision };
+    let turn = views[0];
+    while (turn.phase === 'over') {
+      host.msgs.length = 0;
+      host.send({ type: 'game_restart' });
+      turn = (await waitForMessage(host, 'game_state')).state;
+    }
+    const actor = [host, resumed][turn.currentPlayer];
+    const data = { action: 'draw', source: turn.source, index: 0, revision: turn.revision };
+    async function reject(peer, move) {
+      peer.msgs.length = 0;
+      peer.send({ type: 'game_move', data: move });
+      assert.equal((await waitForMessage(peer, 'error')).code, 'g_invalid_action');
+    }
+    await reject([host, resumed][turn.source], data);
+    await reject(actor, { ...data, source: turn.currentPlayer });
+    await reject(actor, { ...data, index: turn.counts[turn.source] });
+    await reject(actor, { ...data, index: 0.5 });
     async function freeze(frozen) {
       host.msgs.length = 0;
       resumed.send({ type: frozen ? 'common:freeze' : 'common:unfreeze' });
@@ -681,9 +696,13 @@ test('ghostcard sends only private hands, resumes seats and enforces global Free
     host.send({ type: 'common:unfreeze' });
     assert.equal((await waitForMessage(host, 'common:error')).code, 'ERR_FREEZE_OWNER');
     await freeze(false);
+    resumed.msgs.length = 0;
     actor.send({ type: 'game_move', data });
     const next = (await waitForMessage(host, 'game_state')).state;
     assert.equal(next.revision, data.revision + 1);
+    assert.equal(next.counts[turn.source], turn.counts[turn.source] - 1);
+    assert.deepEqual((await waitForMessage(resumed, 'game_state')).state.counts, next.counts);
+    await reject(actor, data);
     for (const peer of [host, resumed, late]) peer.ws.close();
   });
 });

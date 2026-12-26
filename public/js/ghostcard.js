@@ -64,9 +64,10 @@ const OldMaid = (() => {
     const deck = parts.flatMap((_, key) => [{ key, kind: 'part' }, { key, kind: 'action' }]);
     deck.push({ kind: 'ghost' });
     shuffle(deck).forEach((card, i) => hands[(first + i) % count].push(card));
-    tables.set(state, { hands, words, pending: [], next: first });
+    tables.set(state, { hands, words });
+    // Opening pairs are discarded together, before the first draw.
     for (let offset = 0; offset < count; offset++) discard(state, (first + offset) % count);
-    advance(state);
+    advance(state, first);
   }
 
   function rank(state, seat) {
@@ -74,7 +75,7 @@ const OldMaid = (() => {
   }
 
   function discard(state, seat) {
-    const { hands, pending } = tables.get(state);
+    const { hands, words } = tables.get(state);
     const hand = hands[seat];
     for (const card of hand.slice()) {
       if (card.kind !== 'part') continue;
@@ -82,7 +83,11 @@ const OldMaid = (() => {
       if (match < 0) continue;
       hand.splice(match, 1);
       hand.splice(hand.indexOf(card), 1);
-      pending.push({ seat, key: card.key });
+      // A previously unpaired hand can make at most one pair per draw.
+      if (state.phase === 'draw') {
+        state.task = { ...words[card.key], seat, partner: (seat + 1) % hands.length };
+        state.phase = 'task';
+      }
     }
     rank(state, seat);
   }
@@ -95,15 +100,8 @@ const OldMaid = (() => {
     return -1;
   }
 
-  function advance(state) {
-    const { hands, words, pending, next } = tables.get(state);
-    const pair = pending.shift();
-    if (pair) {
-      state.currentPlayer = pair.seat;
-      state.phase = 'task';
-      state.task = { ...words[pair.key], seat: pair.seat, partner: (pair.seat + 1) % hands.length };
-      return;
-    }
+  function advance(state, next = state.currentPlayer + 1) {
+    const { hands } = tables.get(state);
     const seat = nextSeat(hands, next);
     const source = nextSeat(hands, seat + 1);
     if (source === seat) {
@@ -159,7 +157,7 @@ const OldMaid = (() => {
     const invalid = 'g_invalid_action';
     if (!move || move.revision !== state.revision || !state.roles[seat]) return invalid;
     const { action, index } = move;
-    const { hands, pending } = tables.get(state);
+    const { hands } = tables.get(state);
     if (state.phase === 'over') {
       const field = seat === state.winner ? 'reward' : seat === state.loser ? 'penalty' : null;
       if (!field || state[field].skipped) return invalid;
@@ -170,17 +168,15 @@ const OldMaid = (() => {
     else if (action === 'stop') return leave(state);
     else if (seat !== state.currentPlayer && !(action === 'skip' && seat === state.task?.partner)) return invalid;
     else if (state.phase === 'draw' && action === 'draw') {
+      if (move.source !== state.source) return invalid;
       const source = hands[state.source];
       if (!Number.isInteger(index) || index < 0 || index >= source.length) return invalid;
       // The displayed backs never correspond to the owner's display order.
       hands[seat].push(shuffle(source).splice(index, 1)[0]);
       rank(state, state.source);
       discard(state, seat);
-      tables.get(state).next = (seat + 1) % hands.length;
-      if (pending.length) advance(state);
-      else state.phase = 'keep';
-    } else if (state.phase === 'keep' && action === 'next') advance(state);
-    else if (state.task && action === 'replace') {
+      if (!state.task) advance(state);
+    } else if (state.task && action === 'replace') {
       const task = state.task;
       task.action = pick(actions[levels.indexOf(task.level)], task.action);
     } else if (state.task && ['complete', 'skip'].includes(action)) {
