@@ -1809,7 +1809,7 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'error', code: 'ROOM_NOT_FOUND', message: serverT(currentRoom, 'room_not_found') }));
         return;
       }
-      if (data.game === 'couplemono' && room.game !== data.game) {
+      if (['couplemono', 'desireauction'].includes(data.game) && room.game !== data.game) {
         return ws.send(JSON.stringify({ type: 'error', message: '原房间已失效。' }));
       }
       if (currentRoom && currentRoom !== room) leaveCurrentRoom();
@@ -1821,6 +1821,13 @@ wss.on('connection', (ws) => {
       }
       const seated = hasToken && Array.from(room.players.entries())
         .find(([, info]) => info.resumeToken === resumeToken);
+      // A stale reconnect in these games must never fall through to new-seat allocation.
+      if (['adventure', 'desireauction'].includes(room.game) && hasToken) {
+        const gone = seated && seated[1].disconnectedAt;
+        if (!seated || (gone && Date.now() - gone >= disconnectGraceMs(room))) {
+          return ws.send(JSON.stringify({ type: 'error', message: '座位已失效，请回大厅重新加入。' }));
+        }
+      }
       const reclaimed = hasToken && !seated ? reclaimSeat(room, ws, resumeToken) : null;
       // Lobby invites must not displace a live tab. Room reconnects still
       // reclaim their seat even if the previous socket hasn't closed yet.

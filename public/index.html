@@ -159,15 +159,16 @@ const __allGames = [
   window.gameCatalog.byId('partywheel'),
   window.gameCatalog.byId('crown'),
   window.gameCatalog.byId('couplemono'),
+  window.gameCatalog.byId('adventure'),
   window.gameCatalog.byId('pairquiz'),
-  { id: 'gavel', name: '心跳拍卖行', comingSoon: true }
+  window.gameCatalog.byId('desireauction')
 ];
 const __allFeatured = [];
 // Offline: show games with bots or a solo mode; werewolf bots can't really talk, so it's hidden.
 const __SOLO_GAMES = new Set(window.SOLO_GAMES || []);
 const __OFFLINE_HIDDEN = new Set(['werewolf']);
 function playable(g) {
-  if (!__isMobileData || ['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'crown', 'partywheel', 'couplemono'].includes(g.id)) return true;
+  if (!__isMobileData || ['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction'].includes(g.id)) return true;
   if (__OFFLINE_HIDDEN.has(g.id)) return false;
   return g.supportsAI !== false || __SOLO_GAMES.has(g.id);
 }
@@ -350,9 +351,10 @@ function renderHero() {
 function buildBrowseCard(game) {
   const art = '<img src="/assets/party/' + game.id + '.webp" alt="">';
   const title = '<strong>' + escapeHtml(game.name) + '</strong>';
-  if (['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'crown', 'partywheel', 'couplemono'].includes(game.id)) {
+  if (['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction'].includes(game.id)) {
     const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
-    const cover = game.id === 'couplemono' ? '<span class="mono-dice" aria-hidden="true">⚄</span>' :
+    const cover = ['couplemono', 'adventure'].includes(game.id)
+      ? '<span class="mono-dice" aria-hidden="true">' + escapeHtml(game.icon) + '</span>' :
       '<img src="' + game.cover + '" alt="">';
     return '<div class="party-card party-plane">' + cover +
       title + '<small>' + game.players + '</small>' +
@@ -718,13 +720,13 @@ function goToRoom(replace) {
 // The couple board keeps a seat only for this tab, outside the persistent profile.
 function openCoupleBoard(ws, msg) {
   try {
-    sessionStorage.setItem('couplemono-' + msg.roomId, msg.resumeToken);
+    sessionStorage.setItem(msg.game + '-' + msg.roomId, msg.resumeToken);
   } catch {
     ws.close();
     return toast('请允许当前标签页使用会话存储后再进入房间。');
   }
   ws.close();
-  location.replace('/couplemono.html?room=' + msg.roomId);
+  location.replace('/' + msg.game + '.html?room=' + msg.roomId);
 }
 
 function createRoom(gameId = selectedGame) {
@@ -737,7 +739,7 @@ function createRoom(gameId = selectedGame) {
   ws.onmessage = function(e) {
     const msg = JSON.parse(e.data);
     if (msg.type === 'room_created') {
-      if (msg.game === 'couplemono') return openCoupleBoard(ws, msg);
+      if (['couplemono', 'adventure', 'desireauction'].includes(msg.game)) return openCoupleBoard(ws, msg);
       GNSession.set({ roomId: msg.roomId, playerIndex: msg.playerIndex, game: msg.game, resumeToken: msg.resumeToken });
       rememberLastGame(msg.game);
       GNSession.sendProfile(ws); // new seat: apply the remembered name / avatar
@@ -765,7 +767,17 @@ function joinRoom(code, replace = true) {
   // Only the server knows whether another tab still holds this seat.
   var saved = GNSession.get();
   let boardToken;
-  try { boardToken = sessionStorage.getItem('couplemono-' + code); } catch {}
+  let boardKey;
+  try {
+    for (const id of ['desireauction', 'adventure', 'couplemono']) {
+      const key = id + '-' + code;
+      boardToken = sessionStorage.getItem(key);
+      if (boardToken) {
+        boardKey = key;
+        break;
+      }
+    }
+  } catch {}
   const resumeToken = boardToken || (saved?.roomId === code ? saved.resumeToken : undefined);
   const ws = new WebSocket(getSocketURL());
   ws.onopen = function() {
@@ -774,7 +786,7 @@ function joinRoom(code, replace = true) {
   ws.onmessage = function(e) {
     const msg = JSON.parse(e.data);
     if (msg.type === 'room_joined') {
-      if (msg.game === 'couplemono') return openCoupleBoard(ws, msg);
+      if (['couplemono', 'adventure', 'desireauction'].includes(msg.game)) return openCoupleBoard(ws, msg);
       if (msg.tabGuest && !GNSession.startTabGuest(msg.name)) {
         ws.close();
         ws.onerror();
@@ -789,14 +801,14 @@ function joinRoom(code, replace = true) {
     } else if (msg.type === 'kicked') {
       ws.close();
       if (boardToken) {
-        sessionStorage.removeItem('couplemono-' + code);
+        sessionStorage.removeItem(boardKey);
         return toast('你已被移出房间');
       }
       location.replace('/?kicked=1');
     } else if (msg.type === 'error') {
       toast((typeof _t === 'function' ? _t('error_prefix') : '\u9519\u8bef\uff1a') + msg.message);
       ws.close();
-      if (boardToken) sessionStorage.removeItem('couplemono-' + code);
+      if (boardToken) sessionStorage.removeItem(boardKey);
       var jb = document.getElementById('joinBtn');
       if (jb) jb.textContent = typeof _t === 'function' ? _t('join') : '加入';
     }

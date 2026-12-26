@@ -424,6 +424,32 @@
       maxPlayers: 4,
       cover: '/assets/party/partywheel.webp'
     },
+    desireauction: {
+      name: '欲望拍卖 · 绿帽/情侣版',
+      icon: '◆',
+      subtitle: '公开竞价，私密揭卡',
+      description: '使用欲望币竞拍情侣主题任务，完成任务赢取心动星。18+ 自愿参与。',
+      players: '2-4人',
+      duration: '5 / 10 / 15 轮',
+      category: '派对同乐',
+      tags: ['情侣', '竞拍', '传机'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: '/assets/party/gavel.webp'
+    },
+    adventure: {
+      name: '冒险棋 · 绿帽/情侣版',
+      icon: '♟',
+      subtitle: '分轨竞速，先到终点',
+      description: '每人一条 28 格路线，抽取真心、挑战与全员事件卡。18+ 自愿参与。',
+      players: '2-4人',
+      duration: '约15分钟',
+      category: '派对同乐',
+      tags: ['情侣', '棋盘', '传机'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: ''
+    },
     couplemono: {
       name: '绿帽大富翁 · 情侣版',
       icon: '⚄',
@@ -755,7 +781,10 @@
   var catalog = zhCatalog;
 
   Object.keys(catalog).forEach(function(id) {
-    if (!catalog[id].cover) {
+    // Glyph-only board cards use a shared fallback in image-based lists.
+    if (catalog[id].cover === '') {
+      catalog[id].cover = '/assets/party/dice.webp';
+    } else if (!catalog[id].cover) {
       catalog[id].cover = '/assets/game-covers/' + id + '.webp';
     }
   });
@@ -796,6 +825,8 @@
     'peachslots',
     'crown',
     'couplemono',
+    'adventure',
+    'desireauction',
     'ghostcard',
     'couplebomb',
     'lovedice',
