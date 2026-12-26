@@ -17,4 +17,5 @@ exports.LAUNCHED_GAMES = new Set([
   'couplequiz',
   'heartcards',
   'partywheel',
+  'redline',
 ]);
