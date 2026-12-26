@@ -23,7 +23,12 @@
     if (local) return `<section><h1>同屏传机</h1><p>18+ · 每人一条轨道，先到第 28 格获胜。</p>
       ${counts}${button('setup', '分配角色')}</section>`;
     const me = roster.find(p => p.index === seat);
-    const list = roster.map(p => `<p>${p.index + 1} 号 · ${p.isHost ? '房主' : p.ready ? '已准备' : '待准备'}${p === me ? ' · 我' : ''}${p.connected ? '' : ' · 离线'}</p>`).join('');
+    const list = roster.map(p => {
+      const label = p.isHost ? '房主' : p.ready ? '已准备' : '待准备';
+      const remove = me?.isHost && !p.connected && p !== me
+        ? `<button class="secondary" data-action="remove" data-seat="${p.index}">移除离线座位</button>` : '';
+      return `<p>${p.index + 1} 号 · ${label}${p === me ? ' · 我' : ''}${p.connected ? '' : ' · 离线'} ${remove}</p>`;
+    }).join('');
     const controls = me?.isHost
       ? counts + button('start', '分配角色', roster.length !== targetCount || roster.some(p => !p.connected || (!p.ready && !p.isHost)))
       : `<p>本局 ${targetCount} 人</p>` + button('ready', me?.ready ? '取消准备' : '准备', !me);
@@ -170,6 +175,7 @@
       Adventure.initGame(local, targetCount);
       return updateLocal();
     }
+    if (action === 'remove') return send('kick_player', { playerIndex: Number(event.target.dataset.seat) });
     if (action === 'ready') return send('player_ready');
     if (action === 'start') return send('start_game');
     if (action === 'level') return move(action, { level: Number(document.getElementById('level').value) });
