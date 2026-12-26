@@ -766,10 +766,15 @@ function joinRoom(code, replace = true) {
   // Only the server knows whether another tab still holds this seat.
   var saved = GNSession.get();
   let boardToken;
+  let boardKey;
   try {
     for (const id of ['desireauction', 'adventure', 'couplemono']) {
-      boardToken = sessionStorage.getItem(id + '-' + code);
-      if (boardToken) break;
+      const key = id + '-' + code;
+      boardToken = sessionStorage.getItem(key);
+      if (boardToken) {
+        boardKey = key;
+        break;
+      }
     }
   } catch {}
   const resumeToken = boardToken || (saved?.roomId === code ? saved.resumeToken : undefined);
