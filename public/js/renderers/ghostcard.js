@@ -2,11 +2,11 @@
   const local = document.getElementById('gcLocal');
   const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
   const consent = '<p>18+ · 仅限虚构成年角色自愿互动。每次先问双方意愿，随时可跳过或停止。</p>';
-  const rules = `<details><summary>牌桌规则</summary>
+  const rules = `<details data-rules><summary>牌桌规则</summary>
     <p>双人扮演恋人，三四人扮演虚构的吃醋舞会。十组同号部位与动作，加一张鬼牌。从先手顺时针发牌，依次自动打出开局对子。</p>
     <p>顺时针盲抽下一位有牌者一张，两人时互抽。每次牌背随机排列。成对自动打出，未配对留手。搭档固定为下一座（含已空手的旁观者），换一条会更换同档动作。传机时先遮住自己的牌。</p>
     <p>鬼牌只可被抽走，不能配对。空手即旁观，同轮按清空先后排名，被抽空者先计。首位加一分并抽奖励，最后持鬼者抽谢幕任务。中止不计分，连局轮换先手。</p>
-    <p>轻松为隔空互动，进阶可轻触，挑战可亲吻。Freeze 暂停全桌，联机由发起人解除，30 秒后房主也可解除。</p></details>`;
+    <p>轻松为隔空互动，进阶可轻触，挑战可亲吻。暂停一下全桌，联机由发起人解除，30 秒后房主也可解除。</p></details>`;
   let root = local;
   let table, view, me, names;
   let frozen = false;
@@ -20,7 +20,7 @@
 
   function name(i) {
     const nickname = local ? names[i] : window.roomCommon?.seats.find(s => s.index === i)?.nickname;
-    return escape(nickname || '玩家' + (i + 1)) + ' · ' + view.roles[i];
+    return PartyUI.avatar(i, nickname) + escape(nickname || '玩家' + (i + 1)) + ' · ' + view.roles[i];
   }
 
   function setup() {
@@ -93,7 +93,7 @@
     if (task) return `<div class="gc-focus">配对任务<p>${taskText(task)}</p>
       ${active ? '<button class="gc-gold" data-action="complete">双方已完成</button>' + options(me)
         : me === task.partner ? '<button data-action="skip">跳过</button>' : '等待确认'}</div>`;
-    if (frozen) return '<p>Freeze · 全桌已暂停</p>';
+    if (frozen) return '<p>全桌已暂停</p>';
     if (phase !== 'draw' || !active) return `<p>等待 ${name(currentPlayer)} 抽牌</p>`;
     if (pendingDraw === view.revision) return '<p>等待抽牌结果</p>';
     return `<p>请抽一张牌 · 顺时针盲抽 → ${name(source)} · ${counts[source]} 张</p>
@@ -104,12 +104,12 @@
 
   function render() {
     const done = view.winner !== null;
-    const pause = local ? '<button data-ui="freeze">Freeze 暂停</button>' : '';
-    const leave = '<button data-ui="leave">返回大厅</button>';
+    const pause = local ? '<button data-ui="freeze">暂停一下</button>' : '';
+    const leave = '<button data-ui="leave">离开房间</button>';
     const stop = '<button data-action="stop">停止游戏</button>';
     if (local && (frozen || concealed)) {
       root.innerHTML = `<section class="gc gc-mask"><div>${frozen
-        ? '<h2>Freeze · 全桌已暂停</h2><button data-ui="thaw">解除暂停</button>'
+        ? '<h2>全桌已暂停</h2><button data-ui="thaw">解除暂停</button>'
         : `<h2>请把设备交给<br>${name(me)}</h2><button class="gc-gold" data-ui="show">本人确认，查看手牌</button>${pause}`}
         ${leave}</div></section>`;
     } else {

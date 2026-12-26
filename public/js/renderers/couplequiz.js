@@ -10,7 +10,7 @@
   function label(seat) {
     const name = local ? names[seat] : window.roomCommon?.seats.find(p => p.index === seat)?.nickname;
     const safe = (name || '玩家' + (seat + 1)).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-    return safe + ' · ' + view.roles[seat];
+    return PartyUI.avatar(seat, name) + safe + ' · ' + view.roles[seat];
   }
 
   function setup() {
@@ -22,7 +22,7 @@
       <label>全员强度上限<select id="cqCap">
         ${Object.entries(levels).map(([key, text]) => `<option value="${key}">${text}</option>`).join('')}
       </select></label>
-      <div id="cqNames"></div><p>${rules}</p><button class="gc-gold">全员同意，开始答题</button>
+      <div id="cqNames"></div><details data-rules><summary>计分规则</summary>${rules}</details><button class="gc-gold">全员同意，开始答题</button>
     </section>`;
     const count = root.querySelector('#cqCount');
     count.onchange = () => {
@@ -95,20 +95,20 @@
     return `<small>情侣默契问答 · 第 ${round} / ${view.total} 题</small>
       <progress aria-label="答题进度" value="${round}" max="${view.total}"></progress>
       ${answering ? question(host) : `<div class="cq-reveal" aria-live="polite">${review(view.history[n - 1], n - 1)}${next}</div>`}
-      ${scores()}<details><summary>计分规则</summary>${rules}</details>`;
+      ${scores()}<details data-rules><summary>计分规则</summary>${rules}</details>`;
   }
 
   function render() {
     let content;
     if (frozen) {
-      content = '<h2>Freeze · 全桌暂停</h2>' + (local ? '<button data-ui="resume">解除暂停</button>' : '');
+      content = '<h2>全桌暂停</h2>' + (local ? '<button data-ui="resume">解除暂停</button>' : '');
     } else if (masked) {
       content = `<h2>请把设备交给<br>${label(me)}</h2><button class="gc-gold" data-ui="show">本人确认，查看题目</button>`;
     } else content = board();
     root.innerHTML = `<section class="gc cq ${local && (masked || frozen) ? 'gc-mask' : ''}"><div>
       ${content}
-      ${local && !frozen ? '<button data-ui="freeze">Freeze 暂停</button>' : ''}
-      <button data-ui="leave">返回大厅</button></div></section>`;
+      ${local && !frozen ? '<button data-ui="freeze">暂停一下</button>' : ''}
+      <button data-ui="leave">离开房间</button></div></section>`;
     root.querySelectorAll('button').forEach(button => {
       button.onclick = () => {
         if (!button.isConnected) return;

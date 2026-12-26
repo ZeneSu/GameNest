@@ -687,7 +687,10 @@ test('crown six-digit rooms keep draws private across moves, Freeze and reconnec
     assert.doesNotMatch(JSON.stringify(publicPart(results[0])), /king|crowned|number|currentPlayer/i);
     king.msgs.length = 0;
     send(other, { action: 'skip', revision: results[0].state.revision });
-    assert.equal((await waitForMessage(king, 'game_state')).state.phase, 'skipped');
+    const next = (await waitForMessage(king, 'game_state')).state;
+    assert.equal(next.phase, 'command');
+    assert.equal(next.round, 2);
+    assert.deepEqual(next.skippedRounds, [1]);
     assert.equal((await waitForMessage(king, 'common:snapshot')).common.seats[peers.indexOf(other)].skipCount, 1);
     for (const peer of [...peers, late]) peer.ws.close();
   });

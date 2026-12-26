@@ -1,0 +1,52 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { LAUNCHED_GAMES } = require('../games/lib/launch');
+const catalog = require('../public/js/party-catalog');
+const truth = require('../games/truthdare');
+const crown = require('../games/crown');
+
+test('every launched game uses its registered room limits and category', () => {
+  for (const id of LAUNCHED_GAMES) {
+    const { minPlayers, maxPlayers } = require('../games/' + id);
+    const entry = catalog.describe({ id }, { [id]: { minPlayers, maxPlayers } });
+    assert.ok(entry.category);
+    assert.equal(entry.players, minPlayers + '–' + maxPlayers + ' 人');
+  }
+});
+
+test('name, aliases and categories combine without exposing unrelated games', () => {
+  const game = catalog.describe({ id: 'lovedice', name: '吹牛骰' });
+  assert.ok(catalog.matches(game, '吹牛', '骰子'));
+  assert.ok(catalog.matches(game, '大 话 骰', '骰子'));
+  assert.ok(catalog.matches(game, 'LoveDice', ''));
+  assert.ok(!catalog.matches(game, '大话骰', '棋盘'));
+  assert.ok(!catalog.matches(game, '飞行棋', '骰子'));
+});
+
+test('same-device truth uses the selected deck and advances once per card', () => {
+  const state = truth.createState();
+  state._options = { intensity: 'medium' };
+  truth.initGame(state, 2);
+  for (const kind of ['truth', 'dare']) {
+    const seat = state.currentPlayer;
+    assert.equal(truth.handleMove({ action: 'draw', kind }, state, seat), null);
+    assert.equal(state.currentCard.deck, 'party');
+    truth.advance(state);
+    truth.advance(state);
+    assert.equal(state.currentCard, null);
+    assert.equal(state.currentPlayer, 1 - seat);
+  }
+});
+
+test('skipping a crown order redeals once without disclosing private identities', () => {
+  const state = crown.createState();
+  crown.initGame(state, 3);
+  const move = { action: 'skip', revision: state.revision };
+  assert.equal(crown.handleMove(move, state, 1), null);
+  assert.ok(crown.handleMove(move, state, 1));
+  const view = crown.playerView(state, -1);
+  assert.equal(view.phase, 'command');
+  assert.equal(view.round, 2);
+  assert.equal(view.mine, null);
+  assert.deepEqual(view.skippedRounds, [1]);
+});

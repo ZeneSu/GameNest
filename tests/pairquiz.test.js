@@ -104,6 +104,7 @@ test('same-screen handoffs are once per seat per stage and never expose another 
       createElement: () => ({ setAttribute() {} }),
     };
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/renderers/pairquiz'), 'utf8'), {
+    PartyUI: { avatar: () => '' },
       window: { PairQuiz: rules }, document, ROLE_PRESETS, fetch: async () => ({ json: async () => deck }),
       clearTimeout() {}, setTimeout(fn, ms) { assert.equal(ms, 800); unlock = fn; },
     });
@@ -146,6 +147,7 @@ test('a Freeze cancels a certificate in flight and thaw requires a fresh 800 ms 
     createElement: () => ({ getContext: () => context, toDataURL: () => 'data:image/png' }),
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/renderers/pairquiz'), 'utf8'), {
+    PartyUI: { avatar: () => '' },
     window, document, clearTimeout() {}, setTimeout(fn, ms) { assert.equal(ms, 800); unlock = fn; },
   });
   const ui = window.gameRenderers.get('pairquiz');

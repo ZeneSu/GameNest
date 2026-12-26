@@ -19,9 +19,9 @@
   }
 
   function name(index) {
-    if (local) return roles[index];
+    if (local) return PartyUI.avatar(index, roles[index]) + roles[index];
     const seat = window.roomCommon?.seats.find(s => s.index === index);
-    return seat ? escape(seat.nickname) + ' · ' + escape(seat.label) : escape(window.getPlayerName(index));
+    return PartyUI.avatar(index, seat?.nickname) + (seat ? escape(seat.nickname) + ' · ' + escape(seat.label) : escape(window.getPlayerName(index)));
   }
 
   function wheel(sector = 0, previous = sector, spinning = false) {
@@ -91,6 +91,9 @@
     const skip = local
       ? [task.actor, task.partner].map(seat => `<button data-action="skip" data-skip-seat="${seat}">${name(seat)} ${skipLabel}</button>`).join('')
       : `<button data-action="skip">${skipLabel}</button>`;
+    if (task.pendingTransfer && (local || me === currentPlayer)) {
+      return skip + '<button data-action="confirm_transfer">确认互换</button>';
+    }
     if (local || me === task.actor) return skip + '<button class="ps-primary" data-action="complete">双方已完成</button>';
     return '等待执行者确认' + (PartyWheel.canSkip(state, me) ? skip : '');
   }
@@ -100,7 +103,9 @@
     const done = winner !== null;
     const title = done ? '本局结束' : '轮到 ' + name(currentPlayer);
     const selected = sector !== null && deck.sectors[sector];
-    const effect = task?.special === 'chain' && state.bonus ? '本轮的加转机会已用完。' : effects[task?.special];
+    const effect = task?.pendingTransfer
+      ? `待确认：将上方任务交给 ${name(task.partner)} 执行，${name(task.actor)} 改为搭档。`
+      : task?.special === 'chain' && state.bonus ? '本轮的加转机会已用完。' : effects[task?.special];
     const taskText = task ? `<small>${selected.label} · ${tierNames[task.tier]}</small>
       <p>${escape(task.text)}</p>
       <small>执行者 ${name(task.actor)} · 搭档 ${name(task.partner)}</small>
@@ -116,8 +121,15 @@
       ${local ? `<small>跳过次数 · ${roles.map((role, i) => role + ' ' + localSkips[i]).join(' / ')}</small>` : ''}
       ${notice}${credit}</section>`;
     root.querySelectorAll('[data-action]').forEach(button => {
-      button.onclick = () => move(button.dataset.action, button.dataset.skipSeat === undefined
-        ? seatToAct() : Number(button.dataset.skipSeat));
+      button.onclick = () => {
+        if (button.dataset.action === 'confirm_transfer') {
+          PartyUI.dialog('确认互换任务角色', root.querySelector('.pw-effect').textContent, () => {
+            if (button.isConnected) move('confirm_transfer');
+          });
+          return;
+        }
+        move(button.dataset.action, button.dataset.skipSeat === undefined ? seatToAct() : Number(button.dataset.skipSeat));
+      };
     });
     const again = root.querySelector('[data-again]');
     if (again) again.onclick = setup;
@@ -132,12 +144,14 @@
   async function load() {
     if (loading) return;
     loading = true;
+    if (root) root.textContent = '正在加载词库…';
     try {
       const response = await fetch('/partywheel.json');
       deck = await response.json();
     } catch {
       if (root) {
-        root.innerHTML = '<button>词库加载失败，点此重试</button>';
+        PartyUI.notice('词库加载失败');
+      root.innerHTML = '<button>词库加载失败，点此重试</button>';
         root.querySelector('button').onclick = load;
       }
       return;

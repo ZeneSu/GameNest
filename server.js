@@ -113,6 +113,15 @@ if (!process.env.ANDROID_SKIP_REGISTRY_LOAD) {
 
 logStep('[android-node] server.js init express app');
 const app = express();
+app.get('/party-limits.js', (req, res) => {
+  const limits = {};
+  for (const id of LAUNCHED_GAMES) {
+    const game = gameRegistry[id];
+    if (game) limits[id] = { minPlayers: game.minPlayers, maxPlayers: game.maxPlayers };
+  }
+  res.type('js').set('Cache-Control', 'no-cache').send('window.partyLimits = ' + JSON.stringify(limits) + ';');
+});
+app.get('/truthdare.json', (req, res) => res.sendFile(path.join(__dirname, 'games', 'truthdare.json')));
 app.get('/healthz', (req, res) => res.sendStatus(200));
 // gzip text-based assets (HTML/CSS/JSON/JS). PNG/JPG/WebP are already compressed
 // so the filter skips them to save CPU on every request.
@@ -908,6 +917,7 @@ function applyRuntimeState(room, totalPlayers) {
   s._realPlayerCount = room.players.size;
   s._hasBots = room.bots && room.bots.size > 0;
   s._options = { ...room.options };
+  if (room.game === 'truthdare') s._options.intensity = common.effectiveCap(room);
   s._lang = room._lang || 'zh';
   // Mahjong multi-round: ensure tracking fields exist (first game / fresh state)
   if (room.game === 'mahjong-sichuan' || room.game === 'mahjong-cantonese') {
@@ -1529,6 +1539,7 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
     const wasRunning = isGameRunning(room) && !info.spectator;
     if (!removeSeat(room, roomId, ws, info)) return;
     if (room.game === 'couplemono') return gameRegistry[room.game].syncRoom(room, broadcastGameView);
+    if (LAUNCHED_GAMES.has(room.game)) broadcastCommon(room);
     if (seatStandIn(room, info, gaveUp ? null : info.resumeToken)) {
       broadcastRoom(room, { type: 'seat_taken_over', index: info.index, name: info.name, players: roomPlayersList(room), phase: room.phase });
       broadcastGameView(room);
@@ -1584,6 +1595,13 @@ wss.on('connection', (ws) => {
     try { msg = JSON.parse(raw.toString()); } catch (e) { return; }
     if (!msg || typeof msg !== 'object') return;
     const { type, data } = msg;
+
+    // Explicit exits release the seat even on boards with a custom protocol.
+    if (type === 'leave_room' && data?.release === true) {
+      leaveCurrentRoom();
+      ws.send(JSON.stringify({ type: 'left_room' }));
+      return;
+    }
 
     // This table manages consent, host controls and Freeze in one revisioned reducer.
     // Generic lobby commands (including seat swaps and restarts) must not bypass it.

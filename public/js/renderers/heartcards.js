@@ -3,7 +3,7 @@
   const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
   const symbols = { skip: 'Ⅱ', reverse: '⇄', pair: '+2', wild: '✧', four: '+4' };
   const labels = { skip: '休拍', reverse: '回旋', pair: '摸二', wild: '换色', four: '换色摸四' };
-  const rules = `<details><summary>牌桌规则</summary>
+  const rules = `<details data-rules><summary>牌桌规则</summary>
     <p>每人七张，从数字牌开始。同色、同数字或同功能可接，换色牌任选新色。无牌可接才摸一张，能接可立即出或保留。</p>
     <p>休拍跳过下家，回旋改变方向（双人跳过下家）。摸二、换色摸四让下家摸牌并停一轮，不可叠加。仅摸四触发互动，完成或跳过后继续。</p>
     <p>倒数第二张出手前点亮「心动！」随牌喊出。漏喊时，下一位实际出牌者可在出牌或摸牌前抓包，罚漏喊者摸二。连续轮到自己时免抓。</p>
@@ -20,7 +20,7 @@
   function name(i) {
     const nickname = local ? names[i] : window.roomCommon?.seats.find(p => p.index === i)?.nickname;
     const safe = (nickname || '玩家' + (i + 1)).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-    return safe + ' · ' + view.roles[i];
+    return PartyUI.avatar(i, nickname) + safe + ' · ' + view.roles[i];
   }
 
   function setup() {
@@ -115,8 +115,8 @@
   }
 
   function render() {
-    const pause = local ? '<button data-action="freeze">Freeze 暂停</button>' : '';
-    const leave = '<button data-action="leave">返回大厅</button>';
+    const pause = local ? '<button data-action="freeze">暂停一下</button>' : '';
+    const leave = '<button data-action="leave">离开房间</button>';
     if (frozen || (local && hidden)) {
       root.innerHTML = `<section class="gc ${local ? 'gc-mask' : ''}"><div>${frozen
         ? '<h2>全桌暂停</h2>' + (local ? '<button data-action="thaw">解除暂停</button>' : '')

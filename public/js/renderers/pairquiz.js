@@ -26,7 +26,7 @@
     const role = local ? roles[me] : window.roomCommon?.seats.find(p => p.index === me)?.label;
     const done = view.phase === 'over';
     card(`<header>色心成双 · ${done ? '本局结束' : '第 ' + view.stage + ' 阶段'}</header>
-      <h2>${done ? '请大家一起查看' : '请 ' + letter(me) + ' 席 · ' + (role || '玩家') + ' 接手'}</h2>
+      <h2>${done ? '请大家一起查看' : '请 ' + PartyUI.avatar(me, role) + letter(me) + ' 席 · ' + (role || '玩家') + ' 接手'}</h2>
       <p>${done ? '确认全员同意后查看汇总。' : '请其他人移开视线。接手后连续作答，想略过的问题可以跳过。'}</p>
       <button class="pq-primary" disabled>交接保护中…</button>`);
     const button = root.querySelector('button');
@@ -172,6 +172,7 @@
 
   async function setup() {
     root = local;
+    root.textContent = '正在加载问卷…';
     const response = await fetch('/pairquiz.json');
     const deck = await response.json();
     card(`<header>同屏轮玩 · 18+</header><h2>色心成双</h2>
@@ -179,7 +180,7 @@
       <label>座位预设<select>${Object.entries(ROLE_PRESETS).map(([id, preset]) =>
         `<option value="${id}">${Object.values(preset).join(' / ')}</option>`).join('')}</select></label>
       <label><input type="checkbox"> 第三阶段使用轻松备用题</label>
-      <details><summary>如何计分</summary>相同选项 1 分，相邻 0.7 分，相隔两档 0.2 分。跳过的题不计分。</details>
+      <details data-rules><summary>如何计分</summary>相同选项 1 分，相邻 0.7 分，相隔两档 0.2 分。跳过的题不计分。</details>
       <button class="pq-primary">开始交接</button>`);
     const pause = document.getElementById('pqFreeze');
     root.querySelector('button').onclick = () => {
@@ -190,14 +191,14 @@
       pause.hidden = false;
       pause.onclick = () => {
         onSafety({ frozen: !frozen });
-        pause.textContent = frozen ? '同意继续 · 解冻' : 'Freeze 暂停';
+        pause.textContent = frozen ? '同意继续 · 解除暂停' : '暂停一下';
       };
       render(rules.playerView(state, 0), root, 0);
     };
   }
 
   reset();
-  if (local) setup().catch(() => { local.textContent = '问卷加载失败，请刷新重试。'; });
+  if (local) setup().catch(() => { local.textContent = '问卷加载失败，请刷新重试。'; PartyUI.notice(local.textContent); });
   else {
     window.gameRenderers = window.gameRenderers || new Map();
     window.gameRenderers.set('pairquiz', { render, reset, onSafety });

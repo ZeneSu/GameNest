@@ -4,7 +4,7 @@ const PoseDice = (() => {
   const rounds = 3;
 
   function createState() {
-    return { turns: [], left: [], currentPlayer: 0, task: null, revision: 0, winner: null };
+    return { round: 1, turns: [], left: [], currentPlayer: 0, task: null, revision: 0, winner: null };
   }
 
   function initGame(state, count) {
@@ -22,7 +22,11 @@ const PoseDice = (() => {
   function advance(state) {
     const nextSeat = next(state, state.currentPlayer, true);
     if (nextSeat < 0 || state.left.filter(left => !left).length < 2) state.winner = -1;
-    else state.currentPlayer = nextSeat;
+    else {
+      state.currentPlayer = nextSeat;
+      const activeTurns = state.turns.filter((_, index) => !state.left[index]);
+      state.round = 1 + Math.min(...activeTurns);
+    }
     state.task = null;
   }
 

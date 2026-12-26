@@ -54,6 +54,7 @@ test('2–4 seats get three turns each, partner skip advances once and other sea
   for (const count of [2, 3, 4]) {
     const state = start(count);
     for (let i = 0; i < count * 3; i++) {
+      assert.equal(state.round, 1 + Math.floor(i / count));
       assert.equal(state.currentPlayer, i % count);
       assert.equal(move(state, 'roll'), null);
       assert.equal(state.task.partner, (i + 1) % count);
@@ -88,6 +89,7 @@ test('same-device setup assigns roles, renders 24 sides and blocks a roll during
   };
   const elements = { pdLocal: root, pdFreeze: {}, pdPaused: { showModal() {} } };
   const context = {
+    PartyUI: { avatar: () => '' },
     document: { getElementById: id => elements[id] },
     fetch: async () => ({ json: () => deck }),
   };
@@ -103,7 +105,7 @@ test('same-device setup assigns roles, renders 24 sides and blocks a roll during
   }
   controls.button.onclick();
   assert.match(root.innerHTML, /轮到 夫妻A夫/);
-  assert.equal(root.innerHTML.match(/class="pd-side"/g).length, 24);
+  assert.doesNotMatch(root.innerHTML, /class="pd-side"/);
   elements.pdFreeze.onclick();
   button.onclick();
   assert.match(root.innerHTML, /摇四骰/);
@@ -111,6 +113,7 @@ test('same-device setup assigns roles, renders 24 sides and blocks a roll during
   button.onclick();
   assert.match(root.innerHTML, /搭档 夫妻A妻/);
   assert.match(root.innerHTML, /pd-roll/);
+  assert.equal(root.innerHTML.match(/class="pd-side"/g).length, 24);
 });
 
 test('pending actors include the partner only during the offer, with skip permission only', () => {

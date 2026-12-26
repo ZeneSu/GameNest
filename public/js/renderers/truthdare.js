@@ -83,6 +83,7 @@
         textEl.textContent = pickCardText(card);
         var playerName = window.getPlayerName ? window.getPlayerName(card.player) : t('player') + (card.player + 1);
         deckEl.textContent = playerName + ' ' + t('td_drawn_by') + ' · ' + pickDeckName(card);
+        deckEl.insertAdjacentHTML('afterbegin', PartyUI.avatar(card.player, playerName));
       }
 
       if (hintEl) {
@@ -98,7 +99,7 @@
           historyEl.innerHTML = history.map(function(card) {
             var label = card.kind === 'truth' ? t('td_truth') : t('td_dare');
             var playerName = window.getPlayerName ? window.getPlayerName(card.player) : t('player') + (card.player + 1);
-            return '<div class="td-history-row">' +
+            return '<div class="td-history-row">' + PartyUI.avatar(card.player, playerName) +
               '<span class="td-history-badge ' + card.kind + '">' + label + '</span>' +
               '<div><div>' + escapeHtml(pickCardText(card)) + '</div>' +
               '<div class="td-history-meta">' + escapeHtml(pickDeckName(card)) + ' · ' +
