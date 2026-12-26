@@ -384,6 +384,12 @@
         { h: '特殊格', p: '连锁完成后可额外转一次，转移由下一位接手，免罚格跳过时免记次数。' }
       ]
     },
+    crown: {
+      sections: [
+        { h: '抽签', p: '仅限自愿成年人。两人扮演恋人，三人加入单男，四人为两对夫妻。王冠和号码独立抽取。' },
+        { h: '下令', p: '国王也有隐藏号码。选两个不同号码和一条命令，揭晓后被点到的人自愿应答。任何人随时可跳过或暂停。' }
+      ]
+    },
     ghostcard: {
       sections: [
         { h: '自愿入戏', p: '仅限成年玩家扮演虚构成年人。每次先征得同意，可换、跳过、暂停或停止。' },
@@ -716,6 +722,11 @@
         { h: 'Winning', p: 'There is no turn timer, and eliminated players are skipped. The game ends when at most one player still has lives and that player wins. Solo play also has 3 lives, and the game ends when they run out.' },
         { h: 'Controls', p: 'Use the on-screen keypad (0-9, backspace and the Guess button) or type with the keyboard and press Enter, up to 3 digits. A log shows the last 10 events. 1 to 10 players.' },
         { h: 'Tips', p: 'Aim to leave the next player a range where every choice is bad, such as two numbers left, and avoid being that player yourself.' },
+      ]
+    },
+    crown: {
+      sections: [
+        { h: 'Blind orders', p: 'Consenting adults only. The crown and numbers are drawn independently. Choose two numbers and a prompt. Even the king can be called. Anyone may skip or pause.' }
       ]
     },
     ghostcard: {

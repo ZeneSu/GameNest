@@ -134,7 +134,7 @@ test('same-device role preview, twelve labels and Freeze share the actual render
     fetch: async () => ({ json: () => deck }),
     Math: Object.create(Math, { random: { value: () => random.shift() } }),
   };
-  for (const script of ['party-roles', 'partywheel', 'renderers/partywheel']) {
+  for (const script of ['party-roles', 'party-freeze', 'partywheel', 'renderers/partywheel']) {
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + script), 'utf8'), context);
   }
   await new Promise(resolve => setImmediate(resolve));

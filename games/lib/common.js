@@ -1,6 +1,7 @@
 const dice = require('../../public/js/lovedice');
+const crown = require('../../public/js/crown');
 const maid = require('../../public/js/ghostcard');
-const autoRoles = { lovedice: dice.roles, ghostcard: maid.roles };
+const autoRoles = { lovedice: dice.roles, ghostcard: maid.roles, crown: crown.roles };
 const ROLE_PRESETS = require('../../public/js/party-roles');
 const tiers = ['light', 'medium', 'heavy'];
 const caps = { red: 'light', yellow: 'medium', green: 'heavy' };
@@ -69,13 +70,13 @@ function update(room, ws, type, data = {}, now = Date.now()) {
     case 'common:set_count':
       if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (c.started) return 'ERR_PRESET_LOCKED';
-      if (autoRoles[room.game] && data.count === 'auto') {
+      if (autoRoles[room.game] && room.game !== 'crown' && data.count === 'auto') {
         delete c.target;
         room.maxPlayers = 4;
         break;
       }
       if (typeof data.count !== 'string' || !Object.hasOwn(countPresets, data.count)) return 'ERR_COUNT';
-      if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'partywheel'].includes(room.game) && data.count === 'many') return 'ERR_COUNT';
+      if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'crown', 'partywheel'].includes(room.game) && data.count === 'many') return 'ERR_COUNT';
       if (autoRoles[room.game]) {
         if (Number(data.count) < room.players.size) return 'ERR_COUNT';
         c.target = room.maxPlayers = Number(data.count);

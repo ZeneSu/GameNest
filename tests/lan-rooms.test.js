@@ -631,6 +631,68 @@ test('lovedice only sends own cup until reveal, resumes and enforces room Freeze
   });
 });
 
+test('crown six-digit rooms keep draws private across moves, Freeze and reconnect', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const guest = await client();
+    const { roomId } = await requestRoom(host, 'crown');
+    assert.match(roomId, /^\d{6}$/);
+    host.send({ type: 'start_game' });
+    assert.equal((await waitForMessage(host, 'error')).message, errors.lovedice_count);
+    host.send({ type: 'common:set_count', data: { count: '2' } });
+    await waitForMessage(host, 'common:snapshot');
+    guest.send({ type: 'join_room', data: { roomId } });
+    const { resumeToken } = await waitForMessage(guest, 'room_joined');
+    guest.msgs.length = 0;
+    guest.send({ type: 'player_ready' });
+    await waitForMessage(guest, 'room_update');
+    host.send({ type: 'start_game' });
+    const messages = await Promise.all([host, guest].map(peer => waitForMessage(peer, 'game_started')));
+    const publicPart = ({ state: { mine, ...shared }, ...rest }) => ({ ...rest, state: shared });
+    assert.deepEqual(publicPart(messages[0]), publicPart(messages[1]));
+    assert.doesNotMatch(JSON.stringify(publicPart(messages[0])), /king|crowned|number|currentPlayer/i);
+    assert.equal(messages.filter(m => m.state.mine.crowned).length, 1);
+    assert.ok(messages.every(m => !m.yourTurn));
+    guest.ws.close();
+    await once(guest.ws, 'close');
+    const resumed = await client();
+    resumed.send({ type: 'join_room', data: { roomId, resumeToken, playerIndex: 0 } });
+    assert.deepEqual((await waitForMessage(resumed, 'room_joined')).state, messages[1].state);
+    const late = await client();
+    late.send({ type: 'join_room', data: { roomId, resumeToken: 'wrong' } });
+    assert.equal((await waitForMessage(late, 'error')).message, errors.game_started);
+    const peers = [host, resumed];
+    const king = peers[messages.findIndex(m => m.state.mine.crowned)];
+    const other = peers.find(p => p !== king);
+    const data = { action: 'issue', id: 'light0', a: 1, b: 2, revision: messages[0].state.revision };
+    const send = (peer, move) => peer.send({ type: 'game_move', data: move });
+    other.msgs.length = 0;
+    send(other, { ...data, crowned: true });
+    assert.equal((await waitForMessage(other, 'error')).code, 'g_invalid_action');
+    async function freeze(value) {
+      king.msgs.length = 0;
+      other.send({ type: value ? 'common:freeze' : 'common:unfreeze' });
+      const signal = AbortSignal.timeout(3000);
+      while (!king.msgs.some(m => m.common?.frozen === value)) await once(king.ws, 'message', { signal });
+    }
+    await freeze(true);
+    send(king, data);
+    assert.equal((await waitForMessage(king, 'common:error')).code, 'ERR_ROOM_FROZEN');
+    await freeze(false);
+    send(king, data);
+    const results = await Promise.all(peers.map(peer => waitForMessage(peer, 'game_state')));
+    assert.deepEqual(publicPart(results[0]), publicPart(results[1]));
+    assert.deepEqual(results.map(m => m.state.mine.number).sort(), [1, 2]);
+    assert.equal(results[0].state.phase, 'execute');
+    assert.doesNotMatch(JSON.stringify(publicPart(results[0])), /king|crowned|number|currentPlayer/i);
+    king.msgs.length = 0;
+    send(other, { action: 'skip', revision: results[0].state.revision });
+    assert.equal((await waitForMessage(king, 'game_state')).state.phase, 'skipped');
+    assert.equal((await waitForMessage(king, 'common:snapshot')).common.seats[peers.indexOf(other)].skipCount, 1);
+    for (const peer of [...peers, late]) peer.ws.close();
+  });
+});
+
 test('ghostcard sends only private hands, resumes seats and enforces global Freeze', async () => {
   await withServer('server.js', async () => {
     const host = await client();

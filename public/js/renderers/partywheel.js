@@ -150,12 +150,7 @@
 
   if (local) {
     const pause = document.getElementById('pwPaused');
-    document.getElementById('pwFreeze').onclick = () => {
-      setFrozen(true);
-      pause.showModal();
-    };
-    pause.oncancel = event => event.preventDefault();
-    pause.onclose = () => setFrozen(false);
+    bindPartyFreeze(document.getElementById('pwFreeze'), pause, setFrozen);
     load();
   } else {
     window.gameRenderers = window.gameRenderers || new Map();

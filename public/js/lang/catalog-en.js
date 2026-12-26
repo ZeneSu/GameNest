@@ -2,6 +2,13 @@
   if (!window.__LANG) window.__LANG = {};
   if (!window.__LANG.en) window.__LANG.en = {};
   window.__LANG.en.catalog = {
+    crown: {
+      name: "King’s Game",
+      subtitle: 'Draw a secret number and give a blind order',
+      description: 'Optional prompts for consenting adults.',
+      players: '2–4 Players', duration: '~10 min', category: 'Party Games',
+      tags: ['Secret draw', 'Roleplay']
+    },
     ghostcard: {
       name: 'Old Maid · Midnight Ball',
       subtitle: 'Draw clockwise. Who will be left with the ghost?',

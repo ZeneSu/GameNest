@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>国王游戏 · 烛光小聚</title>
+  <link rel="stylesheet" href="/crown.css">
+</head>
+<body class="royal-local">
+  <nav><a href="/">‹ 返回大厅</a><button id="royalFreeze" hidden>Freeze 暂停</button></nav>
+  <main id="royalLocal"></main>
+  <dialog id="royalPause">
+    <h2>全桌已暂停</h2>
+    <p>确认所有人都愿意后再继续。</p>
+    <form method="dialog"><button>解除暂停</button></form>
+  </dialog>
+  <script src="/js/party-roles.js"></script>
+  <script src="/js/party-freeze.js"></script>
+  <script src="/js/crown.js"></script>
+  <script src="/js/renderers/crown.js"></script>
+</body>
+</html>
