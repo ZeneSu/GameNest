@@ -8,11 +8,19 @@ module.exports = {
   createState: rules.createState,
   initGame: rules.initGame,
   playerView: rules.playerView,
-  handleMove(move, state, seat, isHost) {
-    return rules.handleMove(move, state, seat, randomInt, isHost);
+  handleMove(move, state, seat) {
+    return rules.handleMove(move, state, seat, randomInt);
   },
   getCurrentActor(state) {
-    return state.frozenBy === null ? state.currentPlayer ?? -1 : -1;
+    if (state.frozenBy !== null) return state.frozenBy;
+    return state.currentPlayer ?? -1;
+  },
+  getPendingActors(state) {
+    if (state.frozenBy !== null) return [state.frozenBy];
+    if (state.phase === 'consent') {
+      return state.players.flatMap((player, index) => player.agreed ? [] : [index]);
+    }
+    return [state.currentPlayer];
   },
   onPlayerLeft(state) {
     if (state.phase === 'finished') return;

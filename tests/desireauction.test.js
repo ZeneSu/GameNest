@@ -30,6 +30,7 @@ test('all adults personally confirm before the first lot; the most restrictive c
   assert.equal(agree(1, { level: 1 }), null);
   assert.equal(move(0, 'bid', { amount: 10 }), invalid);
   assert.equal(state.phase, 'consent');
+  assert.deepEqual(game.getPendingActors(state), [2]);
   assert.equal(agree(2, { disabled: ['吃醋'] }), null);
   assert.equal(state.phase, 'bidding');
   assert.equal(state.round, 1);
@@ -125,6 +126,8 @@ test('Freeze masks all cards and only the trigger or verified host can resolve i
   move(2, 'pass');
   move(0, 'reveal');
   assert.equal(move(1, 'freeze'), null);
+  assert.deepEqual(game.getPendingActors(state), [1]);
+  assert.equal(game.getCurrentActor(state), 1);
   assert.equal(game.playerView(state, 0).lot, null);
   assert.equal(game.playerView(state, 0).card, null);
   assert.equal(move(0, 'complete'), invalid);
@@ -261,4 +264,16 @@ test('MCP get_rules returns confirmation and move formats for desireauction', { 
   assert.match(moveGuide, /action:"agree",adult:true,willing:true,level:1,disabled:\[\]/);
   assert.match(moveGuide, /action:"bid",amount:10/);
   assert.match(moveGuide, /revision:state\.revision/);
+});
+
+test('MCP actor hints include every unconfirmed seat and only the Freeze initiator', () => {
+  const { state, move, agree } = table(3);
+  assert.deepEqual(game.getPendingActors(state), [0, 1, 2]);
+  agree(1);
+  assert.deepEqual(game.getPendingActors(state), [0, 2]);
+  move(2, 'freeze');
+  assert.deepEqual(game.getPendingActors(state), [2]);
+  assert.equal(game.getCurrentActor(state), 2);
+  move(2, 'resume');
+  assert.deepEqual(game.getPendingActors(state), [0, 2]);
 });
