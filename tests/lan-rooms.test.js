@@ -768,3 +768,34 @@ test('ghostcard sends only private hands, resumes seats and enforces global Free
     for (const peer of [host, resumed, late]) peer.ws.close();
   });
 });
+
+test('heartcards broadcasts and resume use only the requesting seat hand', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const guest = await client();
+    const { roomId } = await requestRoom(host, 'heartcards');
+    guest.send({ type: 'join_room', data: { roomId } });
+    const { resumeToken } = await waitForMessage(guest, 'room_joined');
+    guest.msgs.length = 0;
+    guest.send({ type: 'player_ready' });
+    await waitForMessage(guest, 'room_update');
+    host.send({ type: 'start_game' });
+    const a = (await waitForMessage(host, 'game_started')).state;
+    const b = (await waitForMessage(guest, 'game_started')).state;
+    const shared = ({ mine, legal, ...rest }) => rest;
+    assert.deepEqual(shared(a), shared(b));
+    for (const snapshot of [a, b]) {
+      assert.equal(snapshot.mine.length, 7);
+      assert.equal(JSON.stringify(snapshot).match(/"face":/g).length, 8); // seven plus the public top
+      assert.doesNotMatch(JSON.stringify(snapshot), /"hands"|"pile"|"discards"/);
+    }
+    guest.ws.close();
+    const resumed = await client();
+    resumed.send({ type: 'join_room', data: { roomId, resumeToken } });
+    const joined = await waitForMessage(resumed, 'room_joined');
+    assert.deepEqual(joined.state, b);
+    assert.equal(JSON.stringify(joined).match(/"face":/g).length, 8);
+    host.ws.close();
+    resumed.ws.close();
+  });
+});

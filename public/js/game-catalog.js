@@ -476,6 +476,19 @@
       maxPlayers: 4,
       cover: '/assets/party/crown.webp'
     },
+    heartcards: {
+      name: '心动牌局·情侣绿帽版',
+      icon: '♥',
+      subtitle: '跟色接力，留一张时喊心动',
+      description: '用转向打乱节拍，换色摸四开启双人互动。限成年人自愿参与。',
+      players: '2-4人',
+      duration: '约10分钟',
+      category: '派对同乐',
+      tags: ['情侣', '手牌'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: '/assets/game-covers/hearts.webp'
+    },
     couplequiz: {
       name: '情侣默契问答',
       icon: '♥',
@@ -843,6 +856,7 @@
     'ghostcard',
     'couplebomb',
     'couplequiz',
+    'heartcards',
     'lovedice',
     'posedice',
     'partywheel',
