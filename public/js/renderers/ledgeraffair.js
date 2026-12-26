@@ -116,7 +116,7 @@
     const title = view.phase === 'SETUP' ? '开局确认' :
       `第 ${view.round} / ${view.totalRounds} 回合 · ${view.phase === 'LEDGER_DRAFT' ? '暗盘派发' : '双盲表态'}`;
     const scores = view.players.map(p => `<article>${p.seat + 1} 号 · ${roles[p.role]}
-      <br>${p.score} 分 · 余额 ${p.balance} · ${p.submitted ? '已提交' : '待提交'}</article>`);
+      <br>${p.score} 分 · 余额 ${p.balance} · ${p.submitted === undefined ? '保密' : p.submitted ? '已提交' : '待提交'}</article>`);
     return `<section><h1>${title}</h1>${choices(actor)}${guide}</section><div class="seats">${scores.join('')}</div>`;
   }
 

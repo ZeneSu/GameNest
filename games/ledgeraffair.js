@@ -140,8 +140,16 @@ function playerView(state, seat) {
   const actor = shared ? currentPlayer : seat;
   const visible = Number.isInteger(seat) && (!shared || seat === 0) && !handoff &&
     frozenBy === null && players[actor] && !players[actor].submitted;
-  return { phase, revision, round, totalRounds, players, ledger, shared, level, handoff,
-    currentPlayer, frozenBy, winners, winner, notice, mine: visible ? state.privateBySeat[actor] ?? null : null };
+  // A skipped draft is already submitted at the start of the call. Hide both
+  // submission status and turn order so neither can identify that seat.
+  const blind = !shared && phase === 'BLIND_CALL';
+  const roster = blind ? players.map(player => {
+    const { seat: index, role, balance, score } = player;
+    return index === seat ? player : { seat: index, role, balance, score };
+  }) : players;
+  return { phase, revision, round, totalRounds, players: roster, ledger, shared, level, handoff,
+    currentPlayer: blind ? -1 : currentPlayer, frozenBy, winners, winner, notice,
+    mine: visible ? state.privateBySeat[actor] ?? null : null };
 }
 
 function allows(room, ws, type, data) {

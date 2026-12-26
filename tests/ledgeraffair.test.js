@@ -99,6 +99,10 @@ test('invalid actions are atomic and private submissions never enter public hist
   move('open');
   move('skip');
   assert.equal(state.phase, 'BLIND_CALL');
+  const blind = game.playerView(state, 1);
+  assert.equal(blind.currentPlayer, -1);
+  assert.deepEqual(blind.players.map(p => p.submitted), [undefined, false, undefined]);
+  assert.equal(game.playerView(state, 2).players[2].submitted, true);
   reject('admit', 2);
   move('expose');
   reject('hedge');
