@@ -674,7 +674,8 @@ function checkWaiting(room) {
   if (room._waitState !== room.state) { room._waitState = room.state; room._waitSince = new Map(); room._patient = new Set(); }
   const gameMod = gameRegistry[room.game];
   // A frozen player cannot move. Reset idle clocks while retaining disconnect handoff above.
-  const waited = room.common.frozenBy ? [] : waitedSeats(room, gameMod);
+  const frozen = room.common.frozenBy || (room.game === 'permission' && room.state?.frozenBy != null);
+  const waited = frozen ? [] : waitedSeats(room, gameMod);
   const since = room._waitSince;
   for (const i of since.keys()) if (!waited.some((w) => w.info.index === i)) since.delete(i);
   for (const w of waited) if (!since.has(w.info.index)) since.set(w.info.index, now);
@@ -1585,6 +1586,16 @@ wss.on('connection', (ws) => {
     if (!msg || typeof msg !== 'object') return;
     const { type, data } = msg;
 
+    if (currentRoom?.game === 'permission') {
+      if (type === 'leave_room') {
+        leaveCurrentRoom();
+        return ws.send(JSON.stringify({ type: 'left_room' }));
+      }
+      if (!gameRegistry.permission.allows(currentRoom, ws, type, data)) {
+        return ws.send(JSON.stringify({ type: 'error', message: '当前无法执行该操作。' }));
+      }
+    }
+
     // This table manages consent, host controls and Freeze in one revisioned reducer.
     // Generic lobby commands (including seat swaps and restarts) must not bypass it.
     if (currentRoom?.game === 'couplemono') {
@@ -1624,6 +1635,10 @@ wss.on('connection', (ws) => {
       }
       currentRoomId = result.roomId;
       currentRoom = rooms.get(result.roomId);
+      if (game === 'permission' && data.shared === true) {
+        currentRoom.isPrivate = true;
+        currentRoom.options = { shared: true, count: 2 };
+      }
       if (game === 'couplemono') gameRegistry.couplemono.syncRoom(currentRoom);
       ws.send(JSON.stringify({
         type: 'room_created',
@@ -1809,7 +1824,7 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'error', code: 'ROOM_NOT_FOUND', message: serverT(currentRoom, 'room_not_found') }));
         return;
       }
-      if (['couplemono', 'desireauction'].includes(data.game) && room.game !== data.game) {
+      if (['couplemono', 'desireauction', 'permission'].includes(data.game) && room.game !== data.game) {
         return ws.send(JSON.stringify({ type: 'error', message: '原房间已失效。' }));
       }
       if (currentRoom && currentRoom !== room) leaveCurrentRoom();
@@ -1822,7 +1837,7 @@ wss.on('connection', (ws) => {
       const seated = hasToken && Array.from(room.players.entries())
         .find(([, info]) => info.resumeToken === resumeToken);
       // A stale reconnect in these games must never fall through to new-seat allocation.
-      if (['adventure', 'desireauction'].includes(room.game) && hasToken) {
+      if (['adventure', 'desireauction', 'permission'].includes(room.game) && hasToken) {
         const gone = seated && seated[1].disconnectedAt;
         if (!seated || (gone && Date.now() - gone >= disconnectGraceMs(room))) {
           return ws.send(JSON.stringify({ type: 'error', message: '座位已失效，请回大厅重新加入。' }));
@@ -1843,7 +1858,7 @@ wss.on('connection', (ws) => {
       }
       if (resumable) {
         const oldWs = resumable[0];
-        if (room.game === 'couplemono' && oldWs !== ws && oldWs.readyState === 1) {
+        if (['couplemono', 'permission'].includes(room.game) && oldWs !== ws && oldWs.readyState === 1) {
           oldWs.send(JSON.stringify({ type: 'seat_replaced' }));
           oldWs.close();
         }
@@ -1914,6 +1929,9 @@ wss.on('connection', (ws) => {
       }
       if (['lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown'].includes(room.game) && room.phase === 'playing') {
         return ws.send(JSON.stringify({ type: 'error', message: serverT(room, 'game_started') }));
+      }
+      if (room.game === 'permission' && (room.options.shared || room.phase === 'playing')) {
+        return ws.send(JSON.stringify({ type: 'error', message: '该房间当前无法加入。' }));
       }
       // Clean up stale connections (WS closed but close event hasn't fired yet)
       for (const [w, info] of room.players) {
@@ -2055,7 +2073,9 @@ wss.on('connection', (ws) => {
         return;
       }
       const gameMod = gameRegistry[currentRoom.game];
-      const totalPlayers = currentRoom.players.size + (currentRoom.bots ? currentRoom.bots.size : 0);
+      const totalPlayers = currentRoom.game === 'permission' && currentRoom.options.shared
+        ? currentRoom.options.count
+        : currentRoom.players.size + (currentRoom.bots ? currentRoom.bots.size : 0);
       const minPlayers = (gameMod && gameMod.minPlayers) || 2;
       if (totalPlayers > (currentRoom.maxPlayers || totalPlayers)) return;
       if (totalPlayers < minPlayers) {
