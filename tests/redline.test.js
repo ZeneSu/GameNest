@@ -131,6 +131,8 @@ test('one global Freeze pauses and restores each active phase', () => {
   const declined = table(2);
   declined.move('skip', 1);
   assert.equal(declined.state.phase, 'ended');
+  assert.equal(game.playerView(declined.state, 0).winner, -1);
+  assert.deepEqual(game.playerView(declined.state, 0).winners, []);
   assert.ok(declined.state.players.every(p => p.score === 0));
 });
 

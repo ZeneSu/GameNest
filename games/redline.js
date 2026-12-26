@@ -72,10 +72,10 @@ function settle(state) {
   Object.assign(state, { phase: 'settle', currentPlayer: 0, handoff: false, privateBySeat: [], statements: [], card: null });
 }
 
-function finish(state, notice) {
+function finish(state, notice, completed = false) {
   const best = Math.max(...state.players.map(p => p.score));
-  const winners = state.players.filter(p => p.score === best).map(p => p.seat);
-  Object.assign(state, { phase: 'ended', notice, winners, winner: winners[0], frozenBy: null,
+  const winners = completed ? state.players.filter(p => p.score === best).map(p => p.seat) : [];
+  Object.assign(state, { phase: 'ended', notice, winners, winner: winners[0] ?? -1, frozenBy: null,
     privateBySeat: [], statements: [], card: null, deck: [], currentPlayer: -1, handoff: false });
 }
 
@@ -135,7 +135,7 @@ function handleMove(move, state, seat) {
     state.handoff = false;
   } else if (phase === 'settle') {
     if (action !== 'next' || actor !== state.currentPlayer) return invalid;
-    if (state.round === state.totalRounds) finish(state, '六回合结束');
+    if (state.round === state.totalRounds) finish(state, '六回合结束', true);
     else deal(state);
   } else if (!submit(state, actor, move)) return invalid;
   // Online players can submit simultaneously against the same phase revision.
