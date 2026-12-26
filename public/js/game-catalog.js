@@ -424,6 +424,19 @@
       maxPlayers: 4,
       cover: '/assets/party/partywheel.webp'
     },
+    ledgeraffair: {
+      name: '密室账本',
+      icon: '账',
+      subtitle: '绿帽 / 情侣 · 暗盘派发，双盲表态',
+      description: '轮流持账，为每席派发密语。赴约、改口或留白，对账只看摘要。',
+      players: '2-4人',
+      duration: '4 或 6 回合',
+      category: '派对同乐',
+      tags: ['情侣', '密语', '传机'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: ''
+    },
     permission: {
       name: '许可指令',
       icon: '印',
@@ -866,6 +879,7 @@
     'couplemono',
     'adventure',
     'permission',
+    'ledgeraffair',
     'desireauction',
     'ghostcard',
     'couplebomb',

@@ -810,6 +810,7 @@ function syncAbsentSeats(room) {
   if (!s || !gameMod || !gameMod.usesAbsentSeats) return false;
   const here = new Set(room.bots.keys());
   for (const info of room.players.values()) if (!info.spectator && !info.disconnectedAt) here.add(info.index);
+  if (room.game === 'ledgeraffair') return gameMod.syncPresence(s, here);
   s._absentSeats = [];
   for (let i = 0; i < (s._playerCount || 0); i++) if (!here.has(i)) s._absentSeats.push(i);
   return true;
@@ -1541,6 +1542,7 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
     const dropped = wasRunning && typeof gameMod.onPlayerLeft === 'function';
     if (dropped) {
       if (room.game === 'pairquiz') room.state.light = common.effectiveCap(room) === 'light';
+      if (room.game === 'ledgeraffair' && room.common.frozenBy === info) room.common.frozenBy = null;
       gameMod.onPlayerLeft(room.state, info.index);
     }
     const skipped = room.phase === 'playing' && skipDisconnectedTurn(room);
@@ -1586,12 +1588,12 @@ wss.on('connection', (ws) => {
     if (!msg || typeof msg !== 'object') return;
     const { type, data } = msg;
 
-    if (currentRoom?.game === 'permission') {
+    if (['permission', 'ledgeraffair'].includes(currentRoom?.game)) {
       if (type === 'leave_room') {
         leaveCurrentRoom();
         return ws.send(JSON.stringify({ type: 'left_room' }));
       }
-      if (!gameRegistry.permission.allows(currentRoom, ws, type, data)) {
+      if (!gameRegistry[currentRoom.game].allows(currentRoom, ws, type, data)) {
         return ws.send(JSON.stringify({ type: 'error', message: '当前无法执行该操作。' }));
       }
     }
@@ -1635,7 +1637,7 @@ wss.on('connection', (ws) => {
       }
       currentRoomId = result.roomId;
       currentRoom = rooms.get(result.roomId);
-      if (game === 'permission' && data.shared === true) {
+      if (['permission', 'ledgeraffair'].includes(game) && data.shared === true) {
         currentRoom.isPrivate = true;
         currentRoom.options = { shared: true, count: 2 };
       }
@@ -1651,6 +1653,7 @@ wss.on('connection', (ws) => {
         phase: currentRoom.phase,
         options: currentRoom.options,
         isPrivate: !!currentRoom.isPrivate,
+        ...(game === 'ledgeraffair' && { seatToken: currentRoom.players.get(ws).resumeToken }),
         resumeToken: currentRoom.players.get(ws).resumeToken,
       }));
       return;
@@ -1817,14 +1820,15 @@ wss.on('connection', (ws) => {
 
     // --- join_room ---
     if (type === 'join_room') {
-      const { roomId, resumeToken, lang } = data || {};
+      const { roomId, lang } = data || {};
       ws._agent = !!(data && data.agent);
       const room = typeof roomId === 'string' ? rooms.get(roomId) : null;
       if (!room) {
         ws.send(JSON.stringify({ type: 'error', code: 'ROOM_NOT_FOUND', message: serverT(currentRoom, 'room_not_found') }));
         return;
       }
-      if (['couplemono', 'desireauction', 'permission'].includes(data.game) && room.game !== data.game) {
+      const resumeToken = data.resumeToken ?? (room.game === 'ledgeraffair' ? data.seatToken : undefined);
+      if (['couplemono', 'desireauction', 'permission', 'ledgeraffair'].includes(data.game) && room.game !== data.game) {
         return ws.send(JSON.stringify({ type: 'error', message: '原房间已失效。' }));
       }
       if (currentRoom && currentRoom !== room) leaveCurrentRoom();
@@ -1837,7 +1841,7 @@ wss.on('connection', (ws) => {
       const seated = hasToken && Array.from(room.players.entries())
         .find(([, info]) => info.resumeToken === resumeToken);
       // A stale reconnect in these games must never fall through to new-seat allocation.
-      if (['adventure', 'desireauction', 'permission'].includes(room.game) && hasToken) {
+      if (['adventure', 'desireauction', 'permission', 'ledgeraffair'].includes(room.game) && hasToken) {
         const gone = seated && seated[1].disconnectedAt;
         if (!seated || (gone && Date.now() - gone >= disconnectGraceMs(room))) {
           return ws.send(JSON.stringify({ type: 'error', message: '座位已失效，请回大厅重新加入。' }));
@@ -1858,7 +1862,7 @@ wss.on('connection', (ws) => {
       }
       if (resumable) {
         const oldWs = resumable[0];
-        if (['couplemono', 'permission'].includes(room.game) && oldWs !== ws && oldWs.readyState === 1) {
+        if (['couplemono', 'permission', 'ledgeraffair'].includes(room.game) && oldWs !== ws && oldWs.readyState === 1) {
           oldWs.send(JSON.stringify({ type: 'seat_replaced' }));
           oldWs.close();
         }
@@ -1877,10 +1881,12 @@ wss.on('connection', (ws) => {
         currentRoomId = roomId;
         currentRoom = room;
         if (room.game === 'couplemono') gameRegistry.couplemono.syncRoom(room);
+        if (room.game === 'ledgeraffair') gameRegistry.ledgeraffair.onResume(room.state);
         ws.send(JSON.stringify({ type: 'room_joined', roomId, game: room.game, maxPlayers: room.maxPlayers, minPlayers: minPlayersOf(room), botNightmare: hasNightmareBot(room),
           common: common.publicSnapshot(room, info),
           playerIndex: gameSeat(info), players: roomPlayersList(room), state: viewFor(room, gameSeat(info)), match: room.match || null, phase: room.phase,
           spectator: !!info.spectator, spectators: roomSpectatorsList(room),
+          ...(room.game === 'ledgeraffair' && { seatToken: info.resumeToken }),
           options: room.options, isPrivate: !!room.isPrivate, resumeToken: info.resumeToken }));
         sendToRoom(room, {
           type: 'room_update',
@@ -1930,7 +1936,7 @@ wss.on('connection', (ws) => {
       if (['lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown'].includes(room.game) && room.phase === 'playing') {
         return ws.send(JSON.stringify({ type: 'error', message: serverT(room, 'game_started') }));
       }
-      if (room.game === 'permission' && (room.options.shared || room.phase === 'playing')) {
+      if (['permission', 'ledgeraffair'].includes(room.game) && (room.options.shared || room.phase === 'playing')) {
         return ws.send(JSON.stringify({ type: 'error', message: '该房间当前无法加入。' }));
       }
       // Clean up stale connections (WS closed but close event hasn't fired yet)
@@ -1993,6 +1999,7 @@ wss.on('connection', (ws) => {
         phase: room.phase,
         options: room.options,
         isPrivate: !!room.isPrivate,
+        ...(room.game === 'ledgeraffair' && { seatToken: room.players.get(ws).resumeToken }),
         resumeToken: room.players.get(ws).resumeToken,
         ...(tabGuest && { tabGuest: true, name }),
       }));
@@ -2073,7 +2080,7 @@ wss.on('connection', (ws) => {
         return;
       }
       const gameMod = gameRegistry[currentRoom.game];
-      const totalPlayers = currentRoom.game === 'permission' && currentRoom.options.shared
+      const totalPlayers = ['permission', 'ledgeraffair'].includes(currentRoom.game) && currentRoom.options.shared
         ? currentRoom.options.count
         : currentRoom.players.size + (currentRoom.bots ? currentRoom.bots.size : 0);
       const minPlayers = (gameMod && gameMod.minPlayers) || 2;
@@ -2303,7 +2310,8 @@ wss.on('connection', (ws) => {
     // --- game_move ---
     if (type === 'game_move') {
       if (!currentRoom) return;
-      if (currentRoom.common.frozenBy) {
+      const ledger = currentRoom.game === 'ledgeraffair';
+      if (currentRoom.common.frozenBy && !(ledger && data?.action === 'resume')) {
         ws.send(JSON.stringify({ type: 'common:error', code: 'ERR_ROOM_FROZEN' }));
         return;
       }
@@ -2350,6 +2358,11 @@ wss.on('connection', (ws) => {
         // A non-fatal wrong sudoku entry costs a life: let everyone see it now, not on the next tick.
         if (currentRoom.game === 'sudoku' && err === 'su_wrong') broadcastGameView(currentRoom, 'game_state');
         return;
+      }
+      // Only apply the shared Freeze command after the game's phase and sequence checks.
+      if (ledger && (data.action === 'freeze' || data.action === 'resume')) {
+        common.update(currentRoom, ws, data.action === 'freeze' ? 'common:freeze' : 'common:unfreeze');
+        broadcastCommon(currentRoom);
       }
       if ((currentRoom.game === 'partyludo' && data.action === 'reject') ||
           (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown', 'partywheel'].includes(currentRoom.game) && data.action === 'skip' && !waiveSkip) ||
@@ -2549,6 +2562,7 @@ wss.on('connection', (ws) => {
       }
       currentRoom.phase = 'lobby';
       currentRoom.common.started = false;
+      if (currentRoom.game === 'ledgeraffair') currentRoom.common.frozenBy = null;
       currentRoom.readyPlayers = new Set();
       currentRoom.state = null;
       clearAllRoomTimers(currentRoom);

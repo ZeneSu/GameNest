@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>密室账本 | 烛光小聚</title>
+  <link rel="stylesheet" href="/css/desireauction.css">
+  <style>
+    [hidden] { display: none; }
+    .handoff { position: fixed; inset: 0; z-index: 2; display: grid; place-content: center; text-align: center; background: #190d14; }
+    label { flex-wrap: wrap; margin-bottom: 12px; }
+    select { max-width: 100%; white-space: normal; }
+  </style>
+</head>
+<body>
+  <nav>
+    <a id="leave" href="/">离开房间</a>
+    <strong>密室账本</strong>
+    <button id="freeze" hidden>Freeze 冻结暂停</button>
+  </nav>
+  <p id="status" role="status"></p>
+  <main id="board"></main>
+  <script src="/js/renderers/ledgeraffair.js"></script>
+</body>
+</html>
