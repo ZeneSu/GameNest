@@ -1,0 +1,243 @@
+(() => {
+  const board = document.getElementById('board');
+  const status = document.getElementById('status');
+  const freeze = document.getElementById('freeze');
+  const leave = document.getElementById('leave');
+  const levels = ['轻松', '进阶', '挑战'];
+  const roles = {
+    ANCHOR: '正宫', CONFIDANT: '暗线', AUDITOR: '账房', WILDCARD: '变量席'
+  };
+  const labels = { open: '明账', secret: '暗账', admit: '认账', hedge: '对冲', expose: '揭账', skip: '跳过' };
+  const guide = `<details><summary>角色和计分规则</summary>
+    <p>按人数取前 2–4 个角色，每回合顺移一席，所有人都要独立记账、表态。</p>
+    <p>正宫 · 守护情侣约定，负责翻到下一页。<br>暗线 · 扮演秘密邀约的来客。<br>
+    账房 · 从旁观察，猜哪笔账有人附和。<br>变量席 · 可以反着大家的心思下注。</p>
+    <p>想象自己收到密语，想坦白就记明账，想保留就记暗账。只公开选择，密语始终保密。</p>
+    <p>认账稳得 1 分。对冲猜有人同账，揭账猜自己独一份，猜中得 2 分，猜错得 0 分。两种猜法都需要其他人参与。</p>
+    <p>余额按得分增加，猜错减 1。跳过整轮不计入猜测，分数和余额不变。最终按总分排名，同分并列。</p></details>`;
+  let room = new URLSearchParams(location.search).get('room');
+  let socket;
+  let seat;
+  let roster = [];
+  let options = {};
+  let view;
+  let concealed = false;
+  let freezeRevision = null;
+
+  function send(type, data = {}) {
+    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, data }));
+  }
+
+  function button(action, label, disabled = false, secondary = false) {
+    return `<button data-action="${action}" class="${secondary ? 'secondary' : ''}" ${disabled ? 'disabled' : ''}>${label}</button>`;
+  }
+
+  function select(key, title, values, selected) {
+    return `<label>${title}<select id="${key}">${values.map(([value, label]) =>
+      `<option value="${value}" ${value === selected ? 'selected' : ''}>${label}</option>`).join('')}</select></label>`;
+  }
+
+  function lobby(me) {
+    const count = options.shared ? select('count', '人数', [[2, 2], [3, 3], [4, 4]], options.count) : '';
+    const seats = options.shared ? '' : roster.map(p => {
+      const role = p.isHost ? '房主' : p.ready ? '已准备' : '待准备';
+      const remove = me.isHost && !p.connected ? button('remove-' + p.index, '移除离线座位', false, true) : '';
+      return `<p>${p.index + 1} 号 · ${role}${p === me ? '（我）' : ''}${p.connected ? '' : ' · 离线'} ${remove}</p>`;
+    }).join('');
+    const level = options.level ?? 1;
+    const ready = options.shared || (roster.length >= 2 && roster.every(p => p.connected && (p.isHost || p.ready)));
+    const controls = me.isHost
+      ? count + select('level', '密语等级', levels.map((name, i) => [i + 1, name]), level) + button('start', '开始游戏', !ready)
+      : `<p>密语等级 · ${levels[level - 1]}</p>` + button('ready', me.ready ? '取消准备' : '准备');
+    return `<section><h1>${options.shared ? '同屏轮玩' : '房间 ' + room}</h1>
+      <p>${options.shared ? '交接时请把设备传给指定玩家。' : '邀请朋友在大厅输入六位房号加入，共 2–4 人。'}</p>
+      <p>2 人玩 4 回合，3–4 人玩 6 回合。角色自动轮换，先私下记账，再猜同伴的选择。</p>
+      <p>${options.shared ? '请选择人数和等级后开局。' : me.isHost ? '请房主选好等级，等全员准备后开局。' : '请确认等级后准备，等待房主开局。'}</p>
+      ${seats}<div class="row">${controls}</div>${guide}</section>`;
+  }
+
+  function page({ round, entries }) {
+    const rows = entries.map(entry => {
+      const choice = entry.draft ? labels[entry.draft] + ' · ' + labels[entry.call] : '已跳过';
+      return `<p>${entry.seat + 1} 号 ${roles[entry.role]} · ${choice} · +${entry.points} 分
+        · 余额 ${entry.delta >= 0 ? '+' : ''}${entry.delta} → ${entry.balance}</p>`;
+    });
+    return `<article><h2>第 ${round} 回合</h2>${rows.join('')}</article>`;
+  }
+
+  function results(me) {
+    const ranking = [...view.players].sort((a, b) => b.score - a.score);
+    const scores = ranking.map(player => {
+      const rank = ranking.findIndex(p => p.score === player.score) + 1;
+      return `<p>第 ${rank} 名 · ${player.seat + 1} 号 · ${player.score} 分 · 余额 ${player.balance}</p>`;
+    }).join('');
+    return `<section><h1>终局排名 · ${view.notice}</h1>${scores}
+      ${me.isHost ? button('restart', '再来一局 · 返回房间') : '等待房主返回房间'}
+      <h2>账本总览</h2>${view.ledger.map(page).join('')}</section>`;
+  }
+
+  function choices(actor) {
+    const player = view.players[actor];
+    const who = `${actor + 1} 号 · ${roles[player.role]}`;
+    if (view.handoff || concealed) {
+      return `<h2>${view.shared ? '请把设备交给' : '请由'} ${actor + 1} 号，确认后查看</h2>
+        ${button(view.handoff ? 'accept' : 'show', '我是 ' + (actor + 1) + ' 号，确认查看')}`;
+    }
+    if (player.submitted) return `<p>${who} 已提交，请等待其他玩家。</p>`;
+    if (view.phase === 'SETUP') {
+      return `<p>${who}，本局密语等级为「${levels[view.level - 1]}」。请确认本人年满 18 岁，自愿参与虚构剧情，了解可随时跳过或暂停。互动前须征得同意。</p>
+        ${button('agree', '本人同意参与')}`;
+    }
+    const drafting = view.phase === 'LEDGER_DRAFT';
+    const options = drafting
+      ? button('open', '记明账 · 坦白') + button('secret', '记暗账 · 保留')
+      : button('admit', '认账 · 稳得 1 分') + button('hedge', '对冲 · 有人同账') + button('expose', '揭账 · 只有我选');
+    return `<p>${who}，${drafting ? '请私下选一种记账方式。' : '你记了' + labels[view.mine.draft] + '，请独立表态。'}</p>
+      <blockquote>${levels[view.level - 1]} · ${view.mine.card.text}</blockquote>
+      ${drafting ? '' : '<p>对冲或揭账猜中得 2 分，猜错余额减 1。至少需另一人参与才能猜中。</p>'}
+      <div class="row">${options}${button('skip', '跳过本回合', false, true)}</div>`;
+  }
+
+  function play(me) {
+    if (view.phase === 'MATCH_END') return results(me);
+    if (view.frozenBy !== null || freezeRevision !== null) {
+      const controls = view.frozenBy === null ? '正在暂停…' : view.shared || view.frozenBy === seat
+        ? button('resume', '确认安全，继续') + button('end', '安全结束', false, true)
+        : '等待 ' + (view.frozenBy + 1) + ' 号选择继续或结束';
+      return `<section><h1>暂停 · 密语已遮蔽</h1><div class="row">${controls}</div></section>`;
+    }
+    const actor = view.shared ? view.currentPlayer : seat;
+    if (view.phase === 'REVEAL_SETTLE') {
+      const next = view.round === view.totalRounds ? '查看终局排名' : '进入下一回合';
+      return `<section><h1>对账结算</h1><p>请大家核对结果，由正宫 ${view.currentPlayer + 1} 号翻页。</p>
+        ${page(view.ledger.at(-1))}
+        ${actor === view.currentPlayer ? button('next', next) : '等待正宫翻页'}${guide}</section>`;
+    }
+    const title = view.phase === 'SETUP' ? '开局确认' :
+      `第 ${view.round} / ${view.totalRounds} 回合 · ${view.phase === 'LEDGER_DRAFT' ? '暗盘派发' : '双盲表态'}`;
+    const scores = view.players.map(p => `<article>${p.seat + 1} 号 · ${roles[p.role]}
+      <br>${p.score} 分 · 余额 ${p.balance} · ${p.submitted === undefined ? '保密' : p.submitted ? '已提交' : '待提交'}</article>`);
+    return `<section><h1>${title}</h1>${choices(actor)}${guide}</section><div class="seats">${scores.join('')}</div>`;
+  }
+
+  function render() {
+    const me = roster.find(p => p.index === seat);
+    if (!me) return;
+    const active = view && !['LOBBY_READY', 'MATCH_END'].includes(view.phase);
+    freeze.hidden = !active;
+    freeze.disabled = freezeRevision !== null || (active && view.frozenBy !== null);
+    board.innerHTML = view && view.phase !== 'LOBBY_READY' ? play(me) : lobby(me);
+  }
+
+  function requestFreeze() {
+    freezeRevision = view.revision;
+    render();
+    send('game_move', { action: 'freeze', revision: freezeRevision });
+  }
+  freeze.onclick = requestFreeze;
+  board.onchange = ({ target }) => send('set_option', { key: target.id, value: Number(target.value) });
+  board.onclick = ({ target }) => {
+    const action = target.dataset.action;
+    if (!action) return;
+    if (action === 'show') {
+      concealed = false;
+      return render();
+    }
+    if (action.startsWith('remove-')) return send('kick_player', { playerIndex: Number(action.slice(7)) });
+    if (action === 'start') return send('start_game');
+    if (action === 'ready') return send('player_ready');
+    if (action === 'restart') return send('return_to_room');
+    if (view.shared) {
+      concealed = !!view.mine;
+      board.textContent = '内容已遮蔽，正在交接…';
+    }
+    send('game_move', { action, revision: view.revision });
+  };
+
+  function hideCard() {
+    if (!view?.mine || concealed) return;
+    concealed = true;
+    render();
+  }
+  window.addEventListener('blur', hideCard);
+  window.addEventListener('pagehide', hideCard);
+  document.addEventListener('visibilitychange', hideCard);
+
+  function clearBoard(message) {
+    board.replaceChildren();
+    view = null;
+    freeze.hidden = true;
+    status.textContent = message;
+  }
+
+  leave.onclick = () => {
+    socket.onclose = null;
+    send('leave_room');
+    try { sessionStorage.removeItem('ledgeraffair-' + room); } catch {}
+  };
+
+  function connect() {
+    let token;
+    try { token = sessionStorage.getItem('ledgeraffair-' + room); } catch {}
+    if (room !== null && (!/^\d{6}$/.test(room) || !token)) return clearBoard('请在大厅输入六位房号加入。');
+    let joined = false;
+    status.textContent = '正在连接房间…';
+    socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+    socket.onopen = () => room === null
+      ? send('create_room', { game: 'ledgeraffair', shared: true, lang: 'zh' })
+      : send('join_room', { game: 'ledgeraffair', roomId: room, resumeToken: token });
+    socket.onmessage = event => {
+      const msg = JSON.parse(event.data);
+      if (['kicked', 'seat_replaced'].includes(msg.type) || (msg.type === 'error' && !joined)) {
+        socket.onclose = null;
+        socket.close();
+        try { sessionStorage.removeItem('ledgeraffair-' + room); } catch {}
+        return clearBoard('房间或座位已失效，请回大厅重新加入。');
+      }
+      if (msg.type === 'error') {
+        // A concurrent move may have advanced the revision before Freeze arrived.
+        if (freezeRevision !== null && view.revision !== freezeRevision && msg.code === 'g_invalid_action') {
+          return requestFreeze();
+        }
+        freezeRevision = null;
+        render();
+        status.textContent = msg.code === 'g_invalid_action' ? '操作无效，请按当前阶段重试。' : msg.message;
+        return;
+      }
+      if (msg.type === 'room_created') {
+        room = msg.roomId;
+        try {
+          sessionStorage.setItem('ledgeraffair-' + room, msg.resumeToken);
+          history.replaceState(null, '', '?room=' + room);
+        } catch {
+          socket.onclose = null;
+          socket.close();
+          return clearBoard('请允许会话存储后重新进入。');
+        }
+      }
+      if (['room_created', 'room_joined'].includes(msg.type)) {
+        joined = true;
+        seat = msg.playerIndex;
+        freezeRevision = null;
+        status.textContent = '';
+      }
+      if (msg.type === 'player_index_updated') seat = msg.playerIndex;
+      if (msg.players) roster = msg.players;
+      if (msg.options) options = msg.options;
+      if (msg.type === 'host_changed') roster = roster.map(p => ({ ...p, isHost: p.index === msg.hostIndex }));
+      if (msg.type === 'room_update' && msg.phase === 'lobby') view = null;
+      if (msg.state) {
+        view = msg.state;
+        if (view.frozenBy !== null || view.phase === 'MATCH_END') freezeRevision = null;
+        concealed = !!view.mine && (concealed || msg.type === 'room_joined' || document.hidden);
+        status.textContent = '';
+      }
+      if (joined && (msg.players || msg.state || msg.options || ['host_changed', 'player_index_updated'].includes(msg.type))) render();
+    };
+    socket.onclose = () => {
+      clearBoard('连接中断，正在重连…');
+      setTimeout(connect, 1200);
+    };
+  }
+  connect();
+})();
