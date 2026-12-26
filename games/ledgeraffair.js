@@ -175,11 +175,11 @@ module.exports = {
     return state.shared ? 0 : state.frozenBy ?? state.currentPlayer;
   },
   getPendingActors(state) {
-    if (state.currentPlayer < 0) return [];
+    if (state.phase === 'LOBBY_READY' || state.phase === 'MATCH_END') return [];
     if (state.shared) return [0];
     if (state.frozenBy !== null) return [state.frozenBy];
     if (state.phase === 'REVEAL_SETTLE') return [state.currentPlayer];
-    return state.players.filter(p => !p.submitted).map(p => p.seat);
+    return state.players.filter(p => p.submitted === false).map(p => p.seat);
   },
   onPlayerLeft(state) {
     if (state.phase === 'MATCH_END' || state.phase === 'LOBBY_READY') return;
