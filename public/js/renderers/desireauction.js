@@ -262,6 +262,10 @@
         roster = roster.map(p => ({ ...p, isHost: p.index === msg.hostIndex }));
       }
       if (['room_joined', 'game_started', 'game_state'].includes(msg.type)) {
+        if (msg.state?.phase === 'consent' && view.phase !== 'consent') {
+          consentDraft.clear();
+          consentLevel = 1;
+        }
         view = msg.state || DesireAuction.createState();
         status.textContent = '';
       }
