@@ -57,7 +57,7 @@ const AWAY_ASK_MS = 8000 * GRACE_SCALE;
 const IDLE_ASK_MS = 20000 * GRACE_SCALE;
 const IDLE_ASK_SLOW_MS = 60000 * GRACE_SCALE;
 const SLOW_GAMES = new Set(['chess', 'chinesechess', 'go9', 'gomoku', 'checkers', 'reversi', 'connect4', 'battleship',
-  'rummikub', 'davinci', 'pool', 'minigolf', 'sheeptile', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'crown', 'partywheel']); // a long think is normal here
+  'rummikub', 'davinci', 'pool', 'minigolf', 'sheeptile', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown', 'partywheel']); // a long think is normal here
 const BETWEEN_HANDS = /^(round_?end|matchEnd|settle|showdown|reveal|ended|continue_vote)$/i;
 let activePort = PORT;
 
@@ -1596,7 +1596,7 @@ wss.on('connection', (ws) => {
       if (!currentRoom) return;
       const code = common.update(currentRoom, ws, type, data || {});
       if (code) return ws.send(JSON.stringify({ type: 'common:error', code }));
-      if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'crown', 'partywheel'].includes(currentRoom.game) && currentRoom.phase === 'playing' &&
+      if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown', 'partywheel'].includes(currentRoom.game) && currentRoom.phase === 'playing' &&
           gameRegistry[currentRoom.game].limit(currentRoom.state, common.effectiveCap(currentRoom))) {
         broadcastGameView(currentRoom, 'game_state');
       }
@@ -1912,7 +1912,7 @@ wss.on('connection', (ws) => {
         }));
         return;
       }
-      if (['lovedice', 'ghostcard', 'couplebomb', 'crown'].includes(room.game) && room.phase === 'playing') {
+      if (['lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown'].includes(room.game) && room.phase === 'playing') {
         return ws.send(JSON.stringify({ type: 'error', message: serverT(room, 'game_started') }));
       }
       // Clean up stale connections (WS closed but close event hasn't fired yet)
@@ -2033,7 +2033,7 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    if (['lovedice', 'ghostcard', 'couplebomb', 'crown'].includes(currentRoom?.game) && ['start_game', 'game_restart'].includes(type)) {
+    if (['lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown'].includes(currentRoom?.game) && ['start_game', 'game_restart'].includes(type)) {
       if (currentRoom.common.frozenBy) {
         return ws.send(JSON.stringify({ type: 'common:error', code: 'ERR_ROOM_FROZEN' }));
       }
@@ -2075,7 +2075,7 @@ wss.on('connection', (ws) => {
       seatSpectators(currentRoom);
       compactSeats(currentRoom); // seats must be 0..n-1 for initGame
       common.start(currentRoom, totalPlayers);
-      broadcastCommon(currentRoom);
+      if (currentRoom.game !== 'couplequiz') broadcastCommon(currentRoom);
       // return_to_room clears the state; a start from the waiting room needs a fresh one
       if (!currentRoom.state) currentRoom.state = gameMod.createState();
       currentRoom.phase = 'playing';
@@ -2086,7 +2086,10 @@ wss.on('connection', (ws) => {
         currentRoom.state.dealerIndex = Math.floor(Math.random() * totalPlayers);
       }
       if (gameMod && gameMod.initGame) {
-        if (['ghostcard', 'couplebomb', 'crown'].includes(currentRoom.game)) gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom));
+        if (currentRoom.game === 'couplequiz') {
+          gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom), currentRoom.common.quizTotal);
+          broadcastCommon(currentRoom);
+        } else if (['ghostcard', 'couplebomb', 'crown'].includes(currentRoom.game)) gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom));
         else gameMod.initGame(currentRoom.state, totalPlayers);
       }
 
@@ -2304,7 +2307,9 @@ wss.on('connection', (ws) => {
       try {
         if (currentRoom.game === 'truthdare') gameMod.limitDecks(currentRoom.state, common.effectiveCap(currentRoom));
         if (currentRoom.game === 'pairquiz') currentRoom.state.light = common.effectiveCap(currentRoom) === 'light';
-        if (['peachslots', 'posedice', 'lovedice', 'partywheel'].includes(currentRoom.game)) {
+        if (currentRoom.game === 'couplequiz') {
+          err = gameMod.handleMove(data, currentRoom.state, playerInfo.index, ws === currentRoom.hostWS);
+        } else if (['peachslots', 'posedice', 'lovedice', 'partywheel'].includes(currentRoom.game)) {
           err = gameMod.handleMove(data, currentRoom.state, playerInfo.index, common.effectiveCap(currentRoom));
         } else err = gameMod.handleMove(data, currentRoom.state, playerInfo.index);
       } catch (e) {
@@ -2318,7 +2323,7 @@ wss.on('connection', (ws) => {
         return;
       }
       if ((currentRoom.game === 'partyludo' && data.action === 'reject') ||
-          (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'crown', 'partywheel'].includes(currentRoom.game) && data.action === 'skip' && !waiveSkip) ||
+          (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown', 'partywheel'].includes(currentRoom.game) && data.action === 'skip' && !waiveSkip) ||
           (currentRoom.game === 'pairquiz' && data.action === 'answer' && data.choice === null)) {
         common.update(currentRoom, ws, 'common:skip');
         broadcastCommon(currentRoom);
@@ -2417,7 +2422,7 @@ wss.on('connection', (ws) => {
         swapMatchSeats(currentRoom);
       }
       compactSeats(currentRoom);
-      broadcastCommon(currentRoom);
+      if (currentRoom.game !== 'couplequiz') broadcastCommon(currentRoom);
       rearmOfflineSeats(currentRoom);
       // Keep the previous opener, scores and revision for the next deal.
       if (currentRoom.game !== 'ghostcard') currentRoom.state = gameMod.createState();
@@ -2450,7 +2455,10 @@ wss.on('connection', (ws) => {
       }
 
       if (gameMod && gameMod.initGame) {
-        if (['ghostcard', 'couplebomb', 'crown'].includes(currentRoom.game)) gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom));
+        if (currentRoom.game === 'couplequiz') {
+          gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom), currentRoom.common.quizTotal);
+          broadcastCommon(currentRoom);
+        } else if (['ghostcard', 'couplebomb', 'crown'].includes(currentRoom.game)) gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom));
         else gameMod.initGame(currentRoom.state, totalPlayers);
       }
 

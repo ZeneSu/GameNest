@@ -1,0 +1,15 @@
+.cq { max-height: 78dvh; overflow-y: auto; }
+.gc-local .cq { max-height: none; }
+.cq .cq-options { display: grid; gap: 6px; }
+.cq .cq-options button { min-height: 50px; }
+.cq .cq-pair { padding: 8px; border-bottom: 1px solid #785532; }
+.cq progress { width: 100%; accent-color: #ffda98; }
+.cq .cq-review { border-top: 1px solid #785532; padding: 12px 0; }
+.cq .cq-review p { margin: 4px 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .cq .cq-reveal { animation: cq-show .35s ease-out; }
+}
+@keyframes cq-show {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}

@@ -12,5 +12,6 @@ exports.LAUNCHED_GAMES = new Set([
   'desireauction',
   'ghostcard',
   'couplebomb',
+  'couplequiz',
   'partywheel',
 ]);

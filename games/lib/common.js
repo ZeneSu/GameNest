@@ -1,7 +1,7 @@
 const dice = require('../../public/js/lovedice');
 const crown = require('../../public/js/crown');
 const maid = require('../../public/js/ghostcard');
-const autoRoles = { lovedice: dice.roles, ghostcard: maid.roles, couplebomb: maid.roles, crown: crown.roles };
+const autoRoles = { lovedice: dice.roles, ghostcard: maid.roles, couplebomb: maid.roles, couplequiz: maid.roles, crown: crown.roles };
 const ROLE_PRESETS = require('../../public/js/party-roles');
 const tiers = ['light', 'medium', 'heavy'];
 const caps = { red: 'light', yellow: 'medium', green: 'heavy' };
@@ -45,6 +45,7 @@ function publicSnapshot(room, player) {
   const boundary = players.some(p => caps[p.calibration] === limit);
   return {
     preset, intensity, started, effectiveCap: limit,
+    ...(room.game === 'couplequiz' && { quizTotal: room.common.quizTotal || 10 }),
     count: assignRoles ? String(roles.length) : preset === 'many' ? 'many' : preset[0],
     ...(assignRoles && { autoCount: !room.common.target }),
     // Report the limiting category without attaching a calibration to any seat.
@@ -67,6 +68,12 @@ function update(room, ws, type, data = {}, now = Date.now()) {
   const p = room.players.get(ws);
   if (!p || (p.spectator && !(ws === room.hostWS && type === 'common:unfreeze'))) return 'ERR_PLAYER_ONLY';
   switch (type) {
+    case 'common:quiz_total':
+      if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
+      if (c.started) return 'ERR_PRESET_LOCKED';
+      if (room.game !== 'couplequiz' || ![5, 10, 15].includes(data.total)) return 'ERR_COUNT';
+      c.quizTotal = data.total;
+      break;
     case 'common:set_count':
       if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (c.started) return 'ERR_PRESET_LOCKED';
@@ -76,7 +83,7 @@ function update(room, ws, type, data = {}, now = Date.now()) {
         break;
       }
       if (typeof data.count !== 'string' || !Object.hasOwn(countPresets, data.count)) return 'ERR_COUNT';
-      if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'crown', 'partywheel'].includes(room.game) && data.count === 'many') return 'ERR_COUNT';
+      if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown', 'partywheel'].includes(room.game) && data.count === 'many') return 'ERR_COUNT';
       if (autoRoles[room.game]) {
         if (Number(data.count) < room.players.size) return 'ERR_COUNT';
         c.target = room.maxPlayers = Number(data.count);

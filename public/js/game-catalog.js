@@ -476,6 +476,19 @@
       maxPlayers: 4,
       cover: '/assets/party/crown.webp'
     },
+    couplequiz: {
+      name: '情侣默契问答',
+      icon: '♥',
+      subtitle: '各自选好，一起揭晓',
+      description: '从生活偏好聊到未来打算，和搭档一起挑战连续同选。',
+      players: '2-4人',
+      duration: '约10分钟',
+      category: '派对同乐',
+      tags: ['默契', '情侣'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: '/assets/game-covers/hearts.webp'
+    },
     couplebomb: {
       name: '数字炸弹·情侣绿帽版',
       icon: '?',
@@ -829,6 +842,7 @@
     'desireauction',
     'ghostcard',
     'couplebomb',
+    'couplequiz',
     'lovedice',
     'posedice',
     'partywheel',
