@@ -69,10 +69,11 @@ body > nav { padding-top: max(8px, env(safe-area-inset-top)); }
 .party-entry::before { flex: none; }
 .party-message[role=alert] { color: #fff4df; background: #39241f; }
 
-#leaveConfirmSheet .ui-sheet, dialog.party-leave {
+#readySheet .ui-sheet, #leaveConfirmSheet .ui-sheet, dialog.party-leave {
   background: #30231e;
   color: #fff4df;
 }
+#readySheet :is(.ready-missing-names, .ui-sheet-title),
 #leaveConfirmSheet :is(.ready-missing-names, .ui-sheet-title),
 dialog.party-leave :is(h2, .party-body) { color: #fff4df; }
 #leaveConfirmSheet .ready-missing-actions, dialog.party-leave form { flex-wrap: wrap; }

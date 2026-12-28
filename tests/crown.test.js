@@ -44,6 +44,33 @@ for (const roles of [
   });
 }
 
+test('crown ready progress and restart actions follow the target and current host', () => {
+  const source = fs.readFileSync('public/js/room-client.js', 'utf8');
+  const counts = source.slice(source.indexOf('function countsAsReady('), source.indexOf('function updateWaitingRoom('));
+  const progress = source.slice(source.indexOf('function syncReadyProgress('), source.indexOf('var startPending'));
+  const label = source.slice(source.indexOf('function restartLabel('), source.indexOf('function syncGameActions('));
+  const box = { classList: { toggle() {} }, style: {}, querySelector() { return this; } };
+  const context = {
+    game: 'crown', players: [{ isHost: true }, { ready: true }, { ready: false }],
+    document: { getElementById: () => box }, _t: key => key === 'ready_progress' ? '%a/%b' : key,
+    isHost: false, pendingRestart: false
+  };
+  const { syncReadyProgress, restartLabel } = vm.runInNewContext(
+    counts + progress + label + '({ syncReadyProgress, restartLabel })', context);
+  syncReadyProgress(4);
+  assert.equal(box.textContent, '2/4');
+  syncReadyProgress(3);
+  assert.equal(box.textContent, '2/3');
+  context.players[2].ready = true;
+  syncReadyProgress(3);
+  assert.equal(box.textContent, '3/3');
+  assert.equal(restartLabel(), '请求房主重新开始');
+  context.pendingRestart = true;
+  assert.equal(restartLabel(), '等待房主重新开始');
+  context.isHost = true;
+  assert.equal(restartLabel(), 'restart');
+});
+
 test('crown themes use original numbered invitations at each allowed level', () => {
   for (const count of [1, 5]) assert.throws(() => game.roles(count));
   const levels = ['light', 'medium', 'heavy'];
