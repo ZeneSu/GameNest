@@ -295,7 +295,8 @@
       posedice: '轻松档隔空互动，进阶档轻触，挑战档可含亲吻。下调上限后超档任务自动取消。',
       peachslots: '转轮按生效上限选词，下调后超出边界的任务会取消。',
     };
-    const hideFreeze = ['posedice', 'partywheel'].includes(game) && isGameFinished();
+    const hideFreeze = shouldHideFreeze();
+    const selectedColor = c.calibration || 'green';
     panel.hidden = false;
     panel.innerHTML = `
       <button class="freeze" ${spectating ? 'disabled' : ''}${hideFreeze ? ' hidden' : ''}>暂停一下</button>
@@ -313,10 +314,10 @@
         ${game === 'couplequiz' ? `<label>题数 <select id="quizTotal" ${!c.host || c.started ? 'disabled' : ''}>
           <option>5</option><option>10</option><option>15</option></select></label>` : ''}
         <label>强度上限 <select id="partyCap" ${!c.host || spectating ? 'disabled' : ''}>
-          ${Object.keys(levels).map(key => `<option value="${key}">${levels[key]}</option>`).join('')}
+          ${Object.keys(levels).map(key => `<option value="${key}"${key === c.intensity ? ' selected' : ''}>${levels[key]}</option>`).join('')}
         </select></label>
         <div>我的边界（仅自己可见） ${Object.entries(colors).map(([color, label]) =>
-          `<button data-color="${color}" aria-pressed="${c.calibration === color}" ${spectating ? 'disabled' : ''}>${label}</button>`).join('')}</div>
+          `<button data-color="${color}" aria-pressed="${selectedColor === color}"${!c.calibration && selectedColor === color ? ' data-default="true"' : ''} ${spectating ? 'disabled' : ''}>${label}</button>`).join('')}</div>
         ${c.started ? c.seats.map(p => `<small>${PartyUI.avatar(p.index, p.nickname)} ${escapeHtml(p.nickname)} · ${p.label} · 跳过 ${p.skipCount}</small>`).join('') : ''}
       </details>`;
     const count = panel.querySelector('#partyCount');
@@ -681,6 +682,7 @@
         }
         // Renderers may handle the error in their own UI (return true); otherwise toast it so an
         // illegal move never fails silently
+        window.gameRenderers?.get(game)?.onError?.(msg);
         var handled = typeof window._gameErrorHandler === 'function' && window._gameErrorHandler(msg.message) === true;
         if (!handled && msg.message) showToast(msg.message);
       }
@@ -831,6 +833,7 @@
         if (game === 'pairquiz' || ['partyludo', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(game)) window.gameRenderers.get(game)?.onSafety(msg.common);
       }
       if (msg.type === 'common:error') {
+        window.gameRenderers?.get(game)?.onError?.(msg);
         notify(msg.code === 'ERR_ROOM_FROZEN' ? '全房已暂停'
           : msg.code === 'ERR_NICKNAME' ? '名字不能为空，请输入有效昵称'
           : '当前无法修改房间设置');
@@ -1328,6 +1331,13 @@
     return !!state && ((state.winner !== null && state.winner !== undefined) || state.phase === 'over');
   }
 
+  function shouldHideFreeze() {
+    const finished = isGameFinished();
+    if (['posedice', 'partywheel', 'pairquiz'].includes(game) && finished) return true;
+    if (game === 'crown' && (finished || ['done', 'cancelled', 'skipped', 'stopped'].includes(state?.phase))) return true;
+    return false;
+  }
+
   function peachReturnLocation() {
     if (el.overlay.style.display === 'flex') return 'result';
     return isGameFinished() || players.length <= 1 ? 'stage' : 'menu';
@@ -1355,7 +1365,7 @@
     const canReturn = isHost || (game === 'pairquiz' && finished);
     if (toRoom) toRoom.style.display = canReturn && stageReturn ? '' : 'none';
     const freezeBtn = document.querySelector?.('#roomSafety .freeze');
-    if (freezeBtn) freezeBtn.hidden = ['posedice', 'partywheel'].includes(game) && finished;
+    if (freezeBtn) freezeBtn.hidden = shouldHideFreeze();
   }
 
   function showGame() {
@@ -2523,7 +2533,7 @@
     if (startBtn) {
       startBtn.style.display = isHost ? '' : 'none';
       if (isHost) {
-        const canStart = enoughSeats && (game !== 'truthdare' || waiting.length === 0);
+        const canStart = enoughSeats && waiting.length === 0;
         startBtn.disabled = !canStart;
         startBtn.classList.toggle('disabled', !canStart);
         const hint = chooseCount ? '请先选择人数' :

@@ -33,9 +33,11 @@
   box-shadow: inset 0 0 0 3px #241309, inset 0 0 0 4px #b58750, inset 0 6px 10px #ffedc527;
   color: #ffdf9f;
   font: bold clamp(14px, 3.5vw, 18px)/1.35 var(--heading);
+  -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
   transform: rotateY(var(--b)) rotateX(var(--a)) translateZ(calc(var(--edge) / 2));
 }
+.pd-side[aria-hidden="false"] { z-index: 1; }
 .pd-die:nth-child(even) .pd-side { background: linear-gradient(135deg, #a13742, #6b1422 58%, #370a12); }
 .pd-tray .pd-die .pd-side:last-child { color: #3d100d; background: linear-gradient(140deg, #ffedbb, #bc8544); }
 .pd-roll .pd-cube { animation: pd-tumble 780ms cubic-bezier(.18,.62,.35,1) var(--delay) backwards; }

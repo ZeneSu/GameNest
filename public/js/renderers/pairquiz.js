@@ -13,7 +13,7 @@
   };
   const presetTable = isCouple ? couplePresets : (typeof ROLE_PRESETS !== 'undefined' ? ROLE_PRESETS : couplePresets);
   const saveKey = isCouple ? 'pairquiz.local.couple.v1' : 'pairquiz.local.v1';
-  let root, view, me, state, roles, light, frozen, locked, timer, pendingTicket, deck, preset;
+  let root, view, me, state, roles, light, frozen, locked, timer, submitTimer, submitting, pendingTicket, deck, preset;
 
   function save() {
     try {
@@ -74,19 +74,56 @@
     return s;
   }
 
+  function syncPause() {
+    if (!local) return;
+    const pause = document.getElementById('pqFreeze');
+    if (!pause) return;
+    pause.hidden = !view || view.phase === 'over';
+    pause.textContent = frozen ? '同意继续 · 解除暂停' : '暂停一下';
+  }
+
   function bindPause() {
     const pause = document.getElementById('pqFreeze');
     if (!pause) return;
-    pause.hidden = false;
-    pause.textContent = '暂停一下';
     pause.onclick = () => {
       onSafety({ frozen: !frozen });
-      pause.textContent = frozen ? '同意继续 · 解除暂停' : '暂停一下';
+      syncPause();
     };
+    syncPause();
+  }
+
+  function clearSubmitting(restoreControls = false) {
+    clearTimeout(submitTimer);
+    submitTimer = null;
+    submitting = false;
+    if (!restoreControls || !root) return;
+    const actions = root.querySelectorAll?.('.pq-actions button') || [];
+    const [skip, confirm] = actions;
+    if (skip) {
+      skip.disabled = false;
+      skip.textContent = '跳过';
+      skip.removeAttribute?.('aria-busy');
+    }
+    const choices = root.querySelector?.('.pq-choices');
+    let hasChoice = false;
+    if (choices?.children) {
+      for (const btn of choices.children) {
+        btn.disabled = false;
+        if (btn.getAttribute?.('aria-pressed') === 'true') hasChoice = true;
+      }
+    }
+    if (confirm) {
+      confirm.disabled = !hasChoice;
+      confirm.textContent = '确认答案';
+      confirm.removeAttribute?.('aria-busy');
+    }
+    const statusEl = root.querySelector?.('.pq-submit-status');
+    if (statusEl) statusEl.textContent = '';
   }
 
   function reset() {
     clearTimeout(timer);
+    clearSubmitting(false);
     if (view && root) root.replaceChildren();
     view = null;
     pendingTicket = null;
@@ -125,18 +162,43 @@
     if (frozen === common.frozen) return;
     frozen = common.frozen;
     clearTimeout(timer);
-    locked = true;
+    clearSubmitting(false);
     pendingTicket = null;
     if (!view) return;
+    syncPause();
     if (frozen) {
       card('<h2>已暂停</h2><p>先确认每个人都愿意继续。</p>');
     } else show();
   }
 
-  function submit(choice) {
-    if (locked || frozen) return;
+  function submit(choice, controls = {}) {
+    if (locked || frozen || submitting) return;
     const move = { action: 'answer', id: view.question.id, choice };
-    if (!local) return window.makeGameMove(move);
+    if (!local) {
+      submitting = true;
+      const { skip, confirm, choices, statusEl } = controls;
+      if (skip) {
+        skip.disabled = true;
+        if (choice === null) {
+          skip.textContent = '跳过中…';
+          skip.setAttribute?.('aria-busy', 'true');
+        }
+      }
+      if (confirm) {
+        confirm.disabled = true;
+        if (choice !== null) {
+          confirm.textContent = '提交中…';
+          confirm.setAttribute?.('aria-busy', 'true');
+        }
+      }
+      if (choices?.children) {
+        for (const btn of choices.children) btn.disabled = true;
+      }
+      if (statusEl) statusEl.textContent = choice === null ? '正在跳过，请稍候…' : '正在提交，请稍候…';
+      clearTimeout(submitTimer);
+      submitTimer = setTimeout(() => clearSubmitting(true), 5000);
+      return window.makeGameMove(move);
+    }
     rules.handleMove(move, state, me, light);
     save();
     const next = rules.pending(state)[0];
@@ -150,24 +212,29 @@
     const stageTotal = view.stageTotal || 12;
     const stageStart = view.stageStart ?? (view.stage - 1) * 12;
     const stageIndex = view.index - stageStart + 1;
+    const answered = view.index;
     card(`<header>${stages[view.stage - 1]} · ${q.dimension}<span>${letter(me)} 席 · ${stageIndex} / ${stageTotal}</span></header>
-      <div class="pq-progress-meta"><span>第 ${view.stage} / 3 阶段</span><span>总进度 ${view.index + 1} / ${total}</span></div>
-      <progress value="${view.index + 1}" max="${total}" aria-label="总进度 ${view.index + 1} / ${total}"></progress><h2></h2>
+      <div class="pq-progress-meta"><span>第 ${view.stage} / 3 阶段</span><span>总进度 ${answered} / ${total}</span></div>
+      <progress value="${answered}" max="${total}" aria-label="总进度 ${answered} / ${total}"></progress><h2></h2>
       <div class="pq-choices"></div>
       ${q.allow_free_text ? '<input maxlength="100" aria-label="私人补充" autocomplete="off" placeholder="可选补充，仅本题可见，离开即清空">' : ''}
       <div class="pq-actions"><button>跳过</button><button disabled class="pq-primary">确认答案</button></div>
+      <div class="pq-submit-status" role="status" aria-live="polite"></div>
       <small>18+ · 尊重彼此边界，随时可喊停。</small>`);
     root.querySelector('h2').textContent = q.text;
     const [skip, confirm] = root.querySelectorAll('.pq-actions button');
-    skip.onclick = () => submit(null);
     const choices = root.querySelector('.pq-choices');
+    const statusEl = root.querySelector('.pq-submit-status');
+    const controls = { skip, confirm, choices, statusEl };
+    skip.onclick = () => submit(null, controls);
     q.options.forEach((option, index) => {
       const button = document.createElement('button');
       button.textContent = option;
       button.onclick = () => {
+        if (submitting) return;
         for (const other of choices.children) other.setAttribute('aria-pressed', String(button === other));
         confirm.disabled = false;
-        confirm.onclick = () => submit(index);
+        confirm.onclick = () => submit(index, controls);
       };
       choices.append(button);
     });
@@ -242,6 +309,7 @@
   }
 
   function show() {
+    syncPause();
     if (frozen) return card('<h2>已暂停</h2><p>先确认每个人都愿意继续。</p>');
     if (me < 0) return card('<h2>私密问卷进行中</h2><p>请等待下一局入座。</p>');
     if (locked) return handoff();
@@ -258,7 +326,10 @@
     me = seat;
     view = next;
     if (changed || (!samePage && view.phase === 'over')) locked = true;
-    if (!samePage) show();
+    if (!samePage) {
+      clearSubmitting(false);
+      show();
+    }
     if (pendingTicket != null && next.ticket === pendingTicket) {
       pendingTicket = null;
       certificate(next.results);
@@ -326,6 +397,6 @@
   if (local) setup().catch(() => { local.textContent = '问卷加载失败，请刷新重试。'; PartyUI.notice(local.textContent); });
   else {
     window.gameRenderers = window.gameRenderers || new Map();
-    window.gameRenderers.set('pairquiz', { render, reset, onSafety });
+    window.gameRenderers.set('pairquiz', { render, reset, onSafety, onError: () => clearSubmitting(true) });
   }
 })();

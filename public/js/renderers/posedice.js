@@ -11,6 +11,8 @@
   let deck, state, me, roles, cap;
   let loading = false;
   let frozen = false;
+  let pendingRoll = false;
+  let pendingRevision = null;
   function currentMode() {
     const online = !local && window.roomCommon?.mode;
     if (online === 'couple' || online === 'swap') return online;
@@ -76,17 +78,20 @@
     return PartyUI.avatarLabel(index, seat?.nickname, label);
   }
 
-  function dice(tier, faces, rolling) {
+  function dice(tier, faces, rolling, resolvedWords = null) {
     return `<div class="pd-tray ${rolling ? 'pd-roll' : ''}">${labels.map((label, die) => {
       const face = faces[die];
       const [x, y] = angles[face - 1];
+      const activeWord = Array.isArray(resolvedWords) && typeof resolvedWords[die] === 'string'
+        ? resolvedWords[die] : deck[tier][die][face - 1];
       const sides = deck[tier][die].map((word, i) => {
         const [a, b] = angles[i];
+        const text = i + 1 === face ? activeWord : word;
         return `<span class="pd-side" aria-hidden="${face !== i + 1}"
-          style="--a:${a}deg;--b:${b}deg">${escape(word)}</span>`;
+          style="--a:${a}deg;--b:${b}deg">${escape(text)}</span>`;
       }).join('');
       return `<div class="pd-die"><small>${label}</small>
-        <div class="pd-cube" style="--x:${-x}deg;--y:${-y}deg;--delay:${die * 75}ms">${sides}</div></div>`;
+        <div class="pd-cube" data-die="${die}" data-face="${face}" data-word="${escape(activeWord)}" style="--x:${-x}deg;--y:${-y}deg;--delay:${die * 75}ms">${sides}</div></div>`;
     }).join('')}</div>`;
   }
 
@@ -127,8 +132,12 @@
   function move(action, extra = {}) {
     if (frozen) return;
     const request = { action, revision: state.revision, ...extra };
-    if (!local) return window.makeGameMove(request);
-    if (!PoseDice.handleMove(request, state, state.currentPlayer, cap)) draw(action === 'roll');
+    if (!local) {
+      if (pendingRevision === state.revision) return;
+      pendingRevision = state.revision;
+      return window.makeGameMove(request);
+    }
+    if (!PoseDice.handleMove(request, state, state.currentPlayer, cap, Math.random, deck)) draw(action === 'roll');
   }
 
   function controls() {
@@ -154,18 +163,24 @@
     const title = done ? (shortTable ? '人数不足，本局结束' : '本局结束') : '轮到 ' + name(currentPlayer);
     let detail = '每人三轮 · 与下一位搭档';
     if (task) {
-      const words = deck[task.tier].map((column, i) => column[task.faces[i] - 1]);
+      const words = Array.isArray(task.words) && task.words.length === 4
+        ? task.words
+        : deck[task.tier].map((column, i) => column[task.faces[i] - 1]);
       detail = `${tierNames[task.tier]} · 搭档 ${name(task.partner)}`;
       if (!task.faces.includes(6)) {
-        const [action, part, pose, time] = words.map(escape);
-        const interaction = task.tier === 'light' ? `对着搭档的${part}${action}` : `${action}搭档的${part}`;
-        detail += `<p>${pose} · ${interaction} · ${time}</p>`;
+        if (typeof task.text === 'string' && task.text) {
+          detail += `<p>${escape(task.text)}</p>`;
+        } else {
+          const [action, part, pose, time] = words.map(escape);
+          const interaction = task.tier === 'light' ? `对着搭档的${part}${action}` : `${action}搭档的${part}`;
+          detail += `<p>${pose} · ${interaction} · ${time}</p>`;
+        }
       }
     }
     root.innerHTML = `<section class="ps-panel pd-panel">
       <small>姿势骰 · ${done ? '谢谢参与' : '第 ' + round + ' / ' + PoseDice.rounds + ' 轮'}</small>
       <h2>${title}</h2>
-      ${task ? dice(task.tier, task.faces, rolling) : ''}
+      ${task ? dice(task.tier, task.faces, rolling, task.words) : ''}
       <div class="pd-detail" aria-live="polite">${done ? '' : detail}</div>
       <div class="pd-actions">${controls()}</div>${notice}${credit}</section>`;
     root.querySelectorAll('[data-action]').forEach(button => {
@@ -202,7 +217,10 @@
       loading = false;
     }
     if (local) restore();
-    else if (root) draw();
+    else if (root) {
+      draw(pendingRoll);
+      pendingRoll = false;
+    }
   }
 
   if (local) {
@@ -218,16 +236,30 @@
     window.gameRenderers = window.gameRenderers || new Map();
     window.gameRenderers.set('posedice', {
       render(next, container, index) {
-        const rolling = !!state && !state.task && !!next.task;
+        const sameSnapshot = root === container && state && next &&
+          state.revision === next.revision && state.currentPlayer === next.currentPlayer &&
+          state.winner === next.winner && me === index &&
+          JSON.stringify(state.task) === JSON.stringify(next.task);
+        if (sameSnapshot && deck && root.querySelector?.('.pd-panel')) {
+          state = next;
+          frozen = !!window.roomCommon?.frozen;
+          setFrozen(frozen);
+          return;
+        }
+        const rolling = !!state && !state.task && !!next.task && next.revision !== state.revision;
+        pendingRevision = null;
         state = next;
         root = container;
         me = index;
         frozen = !!window.roomCommon?.frozen;
         if (deck) draw(rolling);
-        else load();
+        else {
+          pendingRoll ||= rolling;
+          load();
+        }
       },
       onSafety(common) { setFrozen(common.frozen); },
-      onReturnToLobby() { root = state = null; },
+      onReturnToLobby() { root = state = null; pendingRoll = false; pendingRevision = null; },
     });
   }
 })();

@@ -250,3 +250,70 @@ test('posedice hides pause on settlement, preserves 2p count on replay, and avoi
   assert.equal(freezeBtn.hidden, false);
   assert.match(source, /\['posedice', 'partywheel'\]\.includes\(game\)\s*\?\s*'本局结束'/);
 });
+
+test('posedice online opponent view matches host faces and task without re-randomizing', async () => {
+  const serverGame = require('../games/posedice');
+  const state = serverGame.createState();
+  serverGame.initGame(state, 2);
+  assert.equal(serverGame.handleMove({ action: 'roll', revision: 0 }, state, 0, 'medium'), null);
+  assert.equal(state.task.words.length, 4);
+  if (state.task.faces.includes(6)) {
+    while (state.task.faces.includes(6)) {
+      const die = state.task.faces.indexOf(6);
+      assert.equal(serverGame.handleMove({ action: 'choose', die, face: 2, revision: state.revision }, state, 0, 'medium'), null);
+    }
+  }
+  assert.equal(typeof state.task.text, 'string');
+
+  async function mountOnline(seat) {
+    let randomCalls = 0;
+    const win = {
+      roomCommon: {
+        mode: 'couple',
+        frozen: false,
+        seats: [
+          { index: 0, nickname: '房主甲', label: '玩家A' },
+          { index: 1, nickname: '伴侣乙', label: '玩家B' },
+        ],
+      },
+      getPlayerName: i => ['房主甲', '伴侣乙'][i],
+      makeGameMove() {},
+    };
+    const root = {
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    };
+    const context = {
+      window: win,
+      PartyUI: { avatarLabel: (i, n, label) => label },
+      document: { getElementById: () => null },
+      fetch: async () => ({ json: async () => deck }),
+      Math: Object.assign(Object.create(Math), { random: () => { randomCalls++; return 0.99; } }),
+    };
+    for (const script of ['party-roles', 'posedice', 'renderers/posedice']) {
+      vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + script), 'utf8'), context);
+    }
+    const renderer = win.gameRenderers.get('posedice');
+    renderer.render(structuredClone(state), root, seat);
+    await new Promise(resolve => setImmediate(resolve));
+    // Re-rendering the same revision should keep identical faces/task without calling random.
+    renderer.render(structuredClone(state), root, seat);
+    return { html: root.innerHTML, randomCalls };
+  }
+
+  const host = await mountOnline(0);
+  const guest = await mountOnline(1);
+  assert.equal(host.randomCalls, 0);
+  assert.equal(guest.randomCalls, 0);
+  const extractFaces = html => [...html.matchAll(/data-die="(\d)" data-face="(\d)" data-word="([^"]+)"/g)]
+    .map(([, die, face, word]) => ({ die: Number(die), face: Number(face), word }));
+  const hostFaces = extractFaces(host.html);
+  const guestFaces = extractFaces(guest.html);
+  assert.equal(hostFaces.length, 4);
+  assert.deepEqual(guestFaces, hostFaces);
+  assert.deepEqual(guestFaces.map(f => f.face), state.task.faces);
+  assert.deepEqual(guestFaces.map(f => f.word), state.task.words);
+  const extractTask = html => html.match(/<div class="pd-detail"[^>]*>([\s\S]*?)<\/div>/)?.[1];
+  assert.equal(extractTask(guest.html), extractTask(host.html));
+  assert.ok(extractTask(guest.html).includes(state.task.text));
+});

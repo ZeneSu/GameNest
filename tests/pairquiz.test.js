@@ -125,17 +125,15 @@ test('same-screen handoffs are once per seat per stage and never expose another 
     }
     assert.match(root.page, /确认全员同意/);
     assert.doesNotMatch(root.page, /总分/);
+    assert.equal(pause.hidden, true);
     unlock();
     button.onclick();
     assert.match(root.page, /生成默契证书/);
-    pause.onclick();
-    assert.doesNotMatch(root.page, /生成默契证书/);
-    pause.onclick();
-    assert.match(root.page, /交接保护中/);
+    assert.equal(pause.hidden, true);
   }
 });
 
-test('a Freeze cancels a certificate in flight and thaw requires a fresh 800 ms handoff', () => {
+test('a Freeze cancels a certificate in flight and thaw returns directly without handoff reset', () => {
   let unlock, ticket, image;
   const button = {};
   const lines = [];
@@ -162,9 +160,8 @@ test('a Freeze cancels a certificate in flight and thaw requires a fresh 800 ms 
   ui.render({ ...view, ticket }, root, 0);
   assert.equal(image, undefined);
   ui.onSafety({ frozen: false });
-  assert.match(root.innerHTML, /交接保护中/);
-  unlock();
-  button.onclick();
+  assert.match(root.innerHTML, /生成默契证书/);
+  assert.doesNotMatch(root.innerHTML, /交接保护中/);
   button.onclick();
   ui.render({ ...view, ticket }, root, 0);
   assert.equal(image.width, 1080);
@@ -263,34 +260,71 @@ test('local refresh restores pairquiz progress behind handoff, restart keeps set
   assert.match((await localPage()).root.page, /开始交接/);
 });
 
-test('pairquiz progress bar tracks total 36-question progress and settlement copy matches buttons', () => {
-  let unlock, button;
+test('pairquiz progress uses answered/total, unpause returns to question, online skip debounces with feedback and settlement hides pause', () => {
+  let unlock, button, skipBtn, confirmBtn, choicesBox, statusEl;
+  const moves = [];
   const root = {
     set innerHTML(html) {
       this.page = html;
       button = { isConnected: true };
+      skipBtn = { disabled: false, textContent: '跳过', setAttribute(k, v) { this[k] = v; }, removeAttribute(k) { delete this[k]; } };
+      confirmBtn = { disabled: true, textContent: '确认答案', setAttribute(k, v) { this[k] = v; }, removeAttribute(k) { delete this[k]; } };
+      statusEl = { textContent: '' };
+      choicesBox = { children: [], append(c) { this.children.push(c); } };
     },
-    querySelector: key => ({ button, h2: {}, '.pq-choices': { children: [], append() {} } })[key],
-    querySelectorAll: () => [{}, {}],
+    querySelector: key => ({ button, h2: {}, '.pq-choices': choicesBox, '.pq-submit-status': statusEl })[key],
+    querySelectorAll: () => [skipBtn, confirmBtn],
   };
-  const window = { PairQuiz: rules };
+  const window = { PairQuiz: rules, makeGameMove: m => moves.push(m) };
   const document = {
     getElementById: () => null,
-    createElement: () => ({ setAttribute() {} }),
+    createElement: () => ({ setAttribute(k, v) { this[k] = v; }, getAttribute(k) { return this[k]; } }),
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/renderers/pairquiz'), 'utf8'), {
     PartyUI: { avatar: () => '' },
-    window, document, clearTimeout() {}, setTimeout(fn) { unlock = fn; },
+    window, document, clearTimeout() {}, setTimeout(fn, ms) { if (ms === 800) unlock = fn; },
   });
   const ui = window.gameRenderers.get('pairquiz');
+  // Stage 1 Q1 (index 0): answered/total = 0 / 36.
+  ui.render({ phase: 'answer', stage: 1, index: 0, seat: 1, question: deck[0], remaining: 3 }, root, 1);
+  unlock();
+  button.onclick();
+  assert.match(root.page, /B 席 · 1 \/ 12/);
+  assert.match(root.page, /总进度 0 \/ 36/);
+  assert.match(root.page, /<progress value="0" max="36"/);
+
+  // Pause and unpause on question page returns directly to the same question, not handoff.
+  ui.onSafety({ frozen: true });
+  assert.match(root.page, /已暂停/);
+  ui.onSafety({ frozen: false });
+  assert.doesNotMatch(root.page, /交接保护中/);
+  assert.match(root.page, /B 席 · 1 \/ 12/);
+  assert.match(root.page, /总进度 0 \/ 36/);
+
+  // Online non-host skip prevents double-click and shows processing feedback.
+  skipBtn.onclick();
+  skipBtn.onclick();
+  assert.equal(moves.length, 1);
+  assert.deepEqual({ ...moves[0] }, { action: 'answer', id: deck[0].id, choice: null });
+  assert.equal(skipBtn.disabled, true);
+  assert.equal(skipBtn.textContent, '跳过中…');
+  assert.equal(skipBtn['aria-busy'], 'true');
+  assert.match(statusEl.textContent, /正在跳过/);
+  // Error unlocks cleanly for retry.
+  ui.onError();
+  assert.equal(skipBtn.disabled, false);
+  assert.equal(skipBtn.textContent, '跳过');
+  assert.equal(statusEl.textContent, '');
+
+  // Stage 2 Q1 (index 12): answered/total = 12 / 36.
   ui.render({ phase: 'answer', stage: 2, index: 12, seat: 0, question: deck[12], remaining: 3 }, root, 0);
   unlock();
   button.onclick();
   assert.match(root.page, /A 席 · 1 \/ 12/);
-  assert.match(root.page, /总进度 13 \/ 36/);
-  assert.match(root.page, /<progress value="13" max="36"/);
+  assert.match(root.page, /总进度 12 \/ 36/);
+  assert.match(root.page, /<progress value="12" max="36"/);
 
-  // Short-table settlement matches "返回房间" button and syncGameActions hides unusable restart.
+  // Short-table settlement matches "返回房间" button and syncGameActions hides restart & freeze.
   ui.render({ phase: 'over', stage: 2, index: 12, seat: 0, results: [] }, root, 0);
   assert.match(root.page, /点「查看默契」/);
   unlock();
@@ -302,6 +336,7 @@ test('pairquiz progress bar tracks total 36-question progress and settlement cop
   const section = (a, b) => source.slice(source.indexOf(a), source.indexOf(b));
   const restartBtn = { style: {}, textContent: '' };
   const toRoomBtn = { style: {} };
+  const freezeBtn = { hidden: false };
   const gameActions = { style: {}, querySelector: () => restartBtn };
   const ctx = {
     game: 'pairquiz',
@@ -310,7 +345,10 @@ test('pairquiz progress bar tracks total 36-question progress and settlement cop
     isHost: false,
     spectating: false,
     el: { overlay: { style: {} }, gameActions },
-    document: { getElementById: id => id === 'stageToRoomBtn' ? toRoomBtn : null },
+    document: {
+      getElementById: id => id === 'stageToRoomBtn' ? toRoomBtn : null,
+      querySelector: sel => sel === '#roomSafety .freeze' ? freezeBtn : null,
+    },
     _t: k => k,
   };
   const { syncGameActions } = vm.runInNewContext(
@@ -319,4 +357,8 @@ test('pairquiz progress bar tracks total 36-question progress and settlement cop
   assert.equal(gameActions.style.display, '');
   assert.equal(restartBtn.style.display, 'none');
   assert.equal(toRoomBtn.style.display, '');
+  assert.equal(freezeBtn.hidden, true);
+  ctx.state = { phase: 'answer', results: undefined };
+  syncGameActions();
+  assert.equal(freezeBtn.hidden, false);
 });
