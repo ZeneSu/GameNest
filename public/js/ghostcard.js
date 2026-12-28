@@ -1,6 +1,7 @@
 // Shared rules. Only playerView may cross the room boundary.
 const OldMaid = (() => {
   const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
+  const deckLib = typeof module === 'object' ? require('./party-deck') : (typeof PartyDeck !== 'undefined' ? PartyDeck : null);
   const tables = new WeakMap();
   const random = typeof module === 'object' ? require('node:crypto').randomInt :
     max => Math.floor(Math.random() * max);
@@ -41,13 +42,37 @@ const OldMaid = (() => {
     return choices[random(choices.length)];
   }
 
-  function phrase(key, cap, mode = 'swap') {
-    const tier = random(levels.indexOf(cap) + 1);
+  function phrase(key, cap, mode = 'swap', state = null, round = null) {
+    const drawCap = deckLib && state && round != null ? deckLib.effectiveTierForRound(cap, round, state) : cap;
+    const tier = random(levels.indexOf(drawCap) + 1);
     const list = modeLib && modeLib.isCouple(mode) ? modeLib.filterTextPool(actions[tier], mode) : actions[tier];
     return { part: parts[key], action: pick(list), level: levels[tier] };
   }
 
-  function drawInteraction(cap, previous, mode = 'swap') {
+  function drawInteraction(cap, previous, mode = 'swap', state = null) {
+    if (deckLib && state) {
+      const round = deckLib.nextLocalDraw(state, 'interaction:round');
+      const maxTier = levels.indexOf(cap);
+      const combos = [];
+      for (let t = 0; t <= maxTier; t++) {
+        const list = modeLib && modeLib.isCouple(mode) ? modeLib.filterTextPool(actions[t], mode) : actions[t];
+        for (const part of parts) {
+          for (const action of list) {
+            combos.push({ part, action, level: levels[t] });
+          }
+        }
+      }
+      const exclude = previous ? new Set([previous.part + ':' + previous.action]) : null;
+      return deckLib.pick(combos, {
+        state,
+        namespace: 'interaction',
+        keyOf: c => c.part + ':' + c.action,
+        tierOf: c => c.level,
+        round,
+        randomInt: random,
+        excludeKeys: exclude,
+      });
+    }
     const task = phrase(random(parts.length), cap, mode);
     if (task.part === previous?.part && task.action === previous.action) {
       const list = modeLib && modeLib.isCouple(mode)
@@ -58,7 +83,24 @@ const OldMaid = (() => {
     return task;
   }
 
-  function prize(pool, cap, except, mode = 'swap') {
+  function prize(pool, cap, except, mode = 'swap', state = null, namespace = 'ghostcard:prize') {
+    if (deckLib && state) {
+      const maxTier = levels.indexOf(cap);
+      const items = [];
+      for (let t = 0; t <= maxTier; t++) {
+        const list = modeLib && modeLib.isCouple(mode) ? modeLib.filterTextPool(pool[t], mode) : pool[t];
+        for (const text of list) items.push({ text, level: levels[t] });
+      }
+      return deckLib.pick(items, {
+        state,
+        namespace,
+        keyOf: c => c.text,
+        tierOf: c => c.level,
+        round: state.round || 1,
+        randomInt: random,
+        excludeKeys: except ? new Set([except]) : null,
+      });
+    }
     const tier = random(levels.indexOf(cap) + 1);
     const list = modeLib && modeLib.isCouple(mode) ? modeLib.filterTextPool(pool[tier], mode) : pool[tier];
     return { text: pick(list, except), level: levels[tier] };
@@ -76,7 +118,7 @@ const OldMaid = (() => {
       order: [], log: [], task: null, reward: null, penalty: null, feedback: null, phase: 'deal', cap
     });
     const hands = seats.map(() => []);
-    const words = parts.map((_, key) => phrase(key, cap, mode));
+    const words = parts.map((_, key) => phrase(key, cap, mode, state, state.round));
     const deck = parts.flatMap((_, key) => [{ key, kind: 'part' }, { key, kind: 'action' }]);
     deck.push({ kind: 'ghost' });
     shuffle(deck).forEach((card, i) => hands[(first + i) % count].push(card));
@@ -128,8 +170,8 @@ const OldMaid = (() => {
       state.winner = state.order[0];
       state.scores[state.winner]++;
       state.feedback = { event: 'over', winner: state.winner, loser: state.loser, delta: 1 };
-      state.reward = prize(rewards, state.cap, undefined, state._mode);
-      state.penalty = prize(finales, state.cap, undefined, state._mode);
+      state.reward = prize(rewards, state.cap, undefined, state._mode, state, 'ghostcard:reward');
+      state.penalty = prize(finales, state.cap, undefined, state._mode, state, 'ghostcard:penalty');
       return;
     }
     state.phase = 'draw';
@@ -157,8 +199,8 @@ const OldMaid = (() => {
     const exceeds = entry => entry && levels.indexOf(entry.level) > max;
     table.words = table.words.map((word, key) => exceeds(word) ? phrase(key, cap, state._mode) : word);
     if (exceeds(state.task)) Object.assign(state.task, phrase(parts.indexOf(state.task.part), cap, state._mode));
-    if (exceeds(state.reward)) state.reward = prize(rewards, cap, undefined, state._mode);
-    if (exceeds(state.penalty)) state.penalty = prize(finales, cap, undefined, state._mode);
+    if (exceeds(state.reward)) state.reward = prize(rewards, cap, undefined, state._mode, state, 'ghostcard:reward');
+    if (exceeds(state.penalty)) state.penalty = prize(finales, cap, undefined, state._mode, state, 'ghostcard:penalty');
     state.revision++;
     return true;
   }
@@ -180,7 +222,7 @@ const OldMaid = (() => {
       const field = seat === state.winner ? 'reward' : seat === state.loser ? 'penalty' : null;
       if (!field || state[field].skipped) return invalid;
       if (action === 'skip') state[field].skipped = true;
-      else if (action === 'replace') state[field] = prize(field === 'reward' ? rewards : finales, state.cap, state[field].text, state._mode);
+      else if (action === 'replace') state[field] = prize(field === 'reward' ? rewards : finales, state.cap, state[field].text, state._mode, state, 'ghostcard:' + field);
       else return invalid;
     } else if (state.phase === 'stopped') return invalid;
     else if (action === 'stop') return leave(state);
@@ -202,7 +244,10 @@ const OldMaid = (() => {
       }
     } else if (state.task && action === 'replace') {
       const task = state.task;
-      task.action = pick(actions[levels.indexOf(task.level)], task.action);
+      const pool = modeLib && modeLib.isCouple(state._mode)
+        ? modeLib.filterTextPool(actions[levels.indexOf(task.level)], state._mode)
+        : actions[levels.indexOf(task.level)];
+      task.action = pick(pool, task.action);
     } else if (state.task && ['complete', 'skip'].includes(action)) {
       const doneTask = state.task;
       state.log.push({ ...doneTask, skipped: action === 'skip' });

@@ -306,6 +306,12 @@
     socket.onmessage = event => {
       if (leaving) return;
       const msg = JSON.parse(event.data);
+      if (msg.type === 'game_switched') {
+        leaving = true;
+        PartyUI.end();
+        PartyUI.handleGameSwitched?.(socket, msg);
+        return;
+      }
       if (['room_created', 'room_joined', 'error', 'kicked', 'seat_replaced'].includes(msg.type)) PartyUI.end();
       if (['kicked', 'seat_replaced'].includes(msg.type) || (msg.type === 'error' && !joined)) {
         socket.onclose = null;
@@ -359,7 +365,17 @@
         if (document.hidden) concealed = true;
         status.textContent = error.textContent = '';
       }
-      if (!busy && (msg.players || msg.state || msg.type === 'host_changed')) render();
+      if (!busy && (msg.players || msg.state || msg.type === 'host_changed')) {
+        PartyUI.syncBoardSwitch?.({
+          socket,
+          game: 'greenhat',
+          mode: activeMode,
+          playerCount: roster.length || 2,
+          isHost: !!roster.find(p => p.index === seat)?.isHost,
+          visible: !view?.shared && view?.phase !== 'frozen',
+        });
+        render();
+      }
     };
     socket.onclose = () => {
       fail('连接中断，正在重连…');

@@ -2,6 +2,7 @@
 
 const { randomInt, randomUUID } = require('node:crypto');
 const PartyMode = require('../public/js/party-mode');
+const PartyDeck = require('../public/js/party-deck');
 const cards = require('./greenhat-cards');
 
 const replies = ['明确拒绝', '暧昧拉扯', '顺势推进'];
@@ -30,7 +31,18 @@ function validLimits({ level, blocked }) {
     blocked.length <= cards.tags.length && blocked.every(tag => cards.tags.includes(tag));
 }
 
-function draw(hand) {
+function draw(hand, state, key) {
+  if (hand.pool?.length) {
+    const picked = PartyDeck.pick(hand.pool, {
+      state,
+      namespace: 'greenhat:' + key,
+      keyOf: c => c.id || c.text,
+      tierOf: c => c.level,
+      round: state?.round || 1,
+      randomInt,
+    });
+    if (picked) return picked.text;
+  }
   if (!hand.remaining.length) hand.remaining = hand.pool.slice();
   return hand.remaining.splice(randomInt(hand.remaining.length), 1)[0].text;
 }
@@ -91,7 +103,7 @@ function settle(s, reaction) {
     delta: s.scores.map((value, i) => value - before[i]) });
   s.wishes = [null, null];
   if (s.scores.includes(100)) return finish(s);
-  s.task = draw(s.decks.tasks);
+  s.task = draw(s.decks.tasks, s, 'tasks');
   enter(s, 'settle', 0);
 }
 
@@ -127,7 +139,7 @@ function play(s, move, actor) {
       (actor === tested ? reactions : replies).includes(choice)) {
     s.wishes[actor] = choice;
     if (s.wishes.every(Boolean)) {
-      s.scene = draw(s.decks.scenes);
+      s.scene = draw(s.decks.scenes, s, 'scenes');
       enter(s, 'reply', tested);
     } else enter(s, 'desire', 1 - actor);
   } else if (s.phase === 'reply' && action === 'reply' && actor === tested && replies.includes(choice)) {

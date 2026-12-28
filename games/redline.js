@@ -2,6 +2,7 @@
 
 const { randomInt } = require('node:crypto');
 const PartyMode = require('../public/js/party-mode');
+const PartyDeck = require('../public/js/party-deck');
 const cards = require('./lib/redline-words');
 const roles = {
   2: ['守线者', '试探者'],
@@ -23,7 +24,9 @@ function initGame(state, count) {
   const roleLabels = PartyMode.isCouple(mode) ? PartyMode.coupleRoles(count) : roles[count];
   Object.assign(state, createState(), {
     _mode: mode,
-    shared: state._options?.shared === true, level, deck: activeCards.filter(card => card.level === level),
+    shared: state._options?.shared === true, level,
+    icebreakerPool: activeCards.filter(card => card.level === 1),
+    deck: activeCards.filter(card => card.level === level),
     players: roleLabels.map((role, seat) => ({ role, seat, score: 0, points: 0 }))
   });
   enter(state, 'consent');
@@ -38,7 +41,26 @@ function enter(state, phase) {
 
 function deal(state) {
   state.round++;
-  state.card = state.deck.splice(randomInt(state.deck.length), 1)[0];
+  const useIcebreaker = PartyDeck.isIcebreakerRound(state, state.round) && state.icebreakerPool?.length;
+  if (useIcebreaker) {
+    state.card = PartyDeck.pick(state.icebreakerPool, {
+      state,
+      namespace: 'redline',
+      keyOf: c => c.id || c.text,
+      tierOf: c => c.level,
+      round: state.round,
+      randomInt,
+    });
+  } else {
+    const picked = PartyDeck.pick(state.deck, {
+      state,
+      namespace: 'redline',
+      keyOf: c => c.id || c.text,
+      randomInt,
+    });
+    const idx = state.deck.indexOf(picked);
+    state.card = idx >= 0 ? state.deck.splice(idx, 1)[0] : state.deck.splice(randomInt(state.deck.length), 1)[0];
+  }
   const impostor = randomInt(state.players.length);
   state.privateBySeat = state.players.map(p => ({
     roleSecret: p.seat === impostor ? '伪装者' : '守约者', skipped: false

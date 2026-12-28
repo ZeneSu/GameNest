@@ -168,3 +168,53 @@ body > main:not(:has(*)):not(:empty) { padding-block: 2rem; }
   border-color: #6B1829;
   color: #FFFCF7;
 }
+
+.party-switch-sub {
+  margin: -6px 0 12px;
+  font-size: 13px;
+  color: var(--text-muted, #c5ad91);
+}
+dialog.party-switch-dialog .party-switch-random {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 11px 14px;
+  font-weight: 700;
+  border: 1px solid var(--accent, #dfc086);
+}
+.party-switch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+dialog.party-switch-dialog .party-switch-item {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 10px 12px;
+  background: var(--surface, #211b19);
+  color: var(--text, #f8ebd5);
+  border: 1px solid var(--border, #dfc08645);
+  white-space: normal;
+}
+dialog.party-switch-dialog .party-switch-item strong { font-size: 14px; }
+dialog.party-switch-dialog .party-switch-item small { font-size: 12px; color: var(--text-muted, #c5ad91); }
+dialog.party-switch-dialog .party-switch-item.is-current { border-color: var(--accent, #dfc086); opacity: 0.72; }
+dialog.party-switch-dialog .party-switch-item:disabled { opacity: 0.48; cursor: default; }
+.party-switch-nav {
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #dfc08645);
+  background: transparent;
+  color: var(--accent, #dfc086);
+  font: 600 13px/1.2 inherit;
+  cursor: pointer;
+}
+:root[data-theme="light"] dialog.party-switch-dialog .party-switch-item {
+  background: #F7F2EB;
+  color: #261016;
+  border-color: #6b182930;
+}
+:root[data-theme="light"] .party-switch-nav {
+  color: #6B1829;
+  border-color: #6b182940;
+}

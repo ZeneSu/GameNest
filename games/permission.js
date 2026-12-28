@@ -2,6 +2,7 @@
 
 const { randomInt } = require('node:crypto');
 const PartyMode = require('../public/js/party-mode');
+const PartyDeck = require('../public/js/party-deck');
 
 const cards = [];
 function add(level, prompts) {
@@ -113,7 +114,16 @@ function nextRound(state) {
     return finish(state, '十回合完成');
   }
   if (!state.deck.length) return finish(state, '可用指令已抽完，安全结束');
-  state.card = state.deck.splice(randomInt(state.deck.length), 1)[0];
+  const picked = PartyDeck.pick(state.deck, {
+    state,
+    namespace: 'permission',
+    keyOf: c => c.id || c.text,
+    tierOf: c => c.level,
+    round: state.round + 1,
+    randomInt,
+  });
+  const idx = state.deck.indexOf(picked);
+  state.card = idx >= 0 ? state.deck.splice(idx, 1)[0] : state.deck.splice(randomInt(state.deck.length), 1)[0];
   state.applicant = state.round % state.players.length;
   state.authorizer = (state.applicant + 1) % state.players.length;
   state.round++;

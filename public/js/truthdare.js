@@ -1,6 +1,7 @@
 // Both room play and pass-and-play draw from the same loaded prompt list.
 function createTruthDare(prompts) {
   const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
+  const deckLib = typeof module === 'object' ? require('./party-deck') : (typeof PartyDeck !== 'undefined' ? PartyDeck : null);
   const rules = {};
   // Keep GameNest deck keys for existing rooms and clients.
   const intensityDecks = { light: 'icebreaker', medium: 'party', heavy: 'deep' };
@@ -52,7 +53,8 @@ function createTruthDare(prompts) {
     const allowed = keys.slice(0, keys.indexOf(intensityDecks[cap]) + 1);
     const filtered = state.enabledDecks.filter(key => allowed.includes(key) || (key === 'custom' && cap === 'heavy'));
     state.enabledDecks = filtered.length ? filtered : [intensityDecks[cap]];
-    if (Array.isArray(state.pendingChoices) && state.pendingChoices.some(card => !state.enabledDecks.includes(card.deck))) {
+    if (Array.isArray(state.pendingChoices) &&
+        state.pendingChoices.some(card => !allowed.includes(card.deck) && !(card.deck === 'custom' && cap === 'heavy'))) {
       state.pendingChoices = null;
     }
   };
@@ -72,7 +74,11 @@ function createTruthDare(prompts) {
     };
   }
 
-  function poolForKind(state, kind) {
+  function poolForKind(state, kind, round) {
+    if (deckLib && round != null && deckLib.isIcebreakerRound(state, round)) {
+      const iceCards = collectCards({ ...state, enabledDecks: ['icebreaker'] }, kind);
+      if (iceCards.length > 0) return iceCards;
+    }
     let cards = collectCards(state, kind);
     if (cards.length === 0 && state.enabledDecks.includes('custom')) {
       // Fall back to the built-in decks for this draw only; the room's own decks stay as chosen.
@@ -82,7 +88,16 @@ function createTruthDare(prompts) {
     return cards;
   }
 
-  function pickDistinct(cards, count) {
+  function pickDistinct(state, cards, count, namespace, round) {
+    if (deckLib) {
+      return deckLib.pickMany(cards, count, {
+        state,
+        namespace,
+        keyOf: c => c.text,
+        tierOf: c => c.deck,
+        round,
+      });
+    }
     const unique = [];
     const seen = new Set();
     for (const card of cards) {
@@ -144,25 +159,27 @@ function createTruthDare(prompts) {
       return 'td_choose_kind';
     }
 
+    const round = deckLib ? deckLib.currentLocalDraw(state, 'truthdare:round') + 1 : 1;
+
     if (action === 'deal') {
       let choices = [];
       if (kind === 'random') {
-        const truthPool = poolForKind(state, 'truth');
-        const darePool = poolForKind(state, 'dare');
+        const truthPool = poolForKind(state, 'truth', round);
+        const darePool = poolForKind(state, 'dare', round);
         if (truthPool.length > 0 && darePool.length > 0) {
-          const [tCard] = pickDistinct(truthPool, 1);
-          const [dCard] = pickDistinct(darePool, 1);
+          const [tCard] = pickDistinct(state, truthPool, 1, 'truthdare:truth', round);
+          const [dCard] = pickDistinct(state, darePool, 1, 'truthdare:dare', round);
           choices = [
             makeCard(tCard, 'truth', playerIndex, playerName, '-a'),
             makeCard(dCard, 'dare', playerIndex, playerName, '-b'),
           ];
         } else {
           const fallbackKind = truthPool.length > 0 ? 'truth' : 'dare';
-          const picked = pickDistinct(truthPool.length > 0 ? truthPool : darePool, 2);
+          const picked = pickDistinct(state, truthPool.length > 0 ? truthPool : darePool, 2, 'truthdare:' + fallbackKind, round);
           choices = picked.map((c, i) => makeCard(c, fallbackKind, playerIndex, playerName, '-' + i));
         }
       } else {
-        const picked = pickDistinct(poolForKind(state, kind), 2);
+        const picked = pickDistinct(state, poolForKind(state, kind, round), 2, 'truthdare:' + kind, round);
         choices = picked.map((c, i) => makeCard(c, kind, playerIndex, playerName, '-' + i));
       }
       if (choices.length === 0) return 'td_empty_deck';
@@ -172,17 +189,17 @@ function createTruthDare(prompts) {
     }
 
     if (kind === 'random') {
-      const truthCards = collectCards(state, 'truth');
-      const dareCards = collectCards(state, 'dare');
+      const truthCards = poolForKind(state, 'truth', round);
+      const dareCards = poolForKind(state, 'dare', round);
       if (truthCards.length === 0 && dareCards.length > 0) kind = 'dare';
       else if (dareCards.length === 0 && truthCards.length > 0) kind = 'truth';
       else kind = Math.random() < 0.5 ? 'truth' : 'dare';
     }
 
-    const cards = poolForKind(state, kind);
+    const cards = poolForKind(state, kind, round);
     if (cards.length === 0) return 'td_empty_deck';
 
-    const picked = cards[Math.floor(Math.random() * cards.length)];
+    const [picked] = pickDistinct(state, cards, 1, 'truthdare:' + kind, round);
     const card = makeCard(picked, kind, playerIndex, playerName);
 
     state.currentCard = card;
@@ -273,6 +290,7 @@ function createTruthDare(prompts) {
     state.currentCard = null;
     state.pendingChoices = null;
     state.currentPlayer = (state.currentPlayer + 1) % state.players;
+    if (deckLib) deckLib.nextLocalDraw(state, 'truthdare:round');
   };
   return rules;
 }

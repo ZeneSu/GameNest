@@ -57,7 +57,7 @@ const PartyUI = (() => {
     entry.setAttribute('role', 'status');
     if (lobby) {
       disabled = Array.from(document.querySelectorAll(
-        '#joinBtn:enabled, #resumeBtn:enabled, #quickCreate:enabled, button[data-game]:enabled, .lan-room-card:enabled'
+        '#joinBtn:enabled, #resumeBtn:enabled, #quickCreate:enabled, #randomStartBtn:enabled, button[data-game]:enabled, .lan-room-card:enabled'
       ));
       for (const button of disabled) button.disabled = true;
     }
@@ -152,6 +152,160 @@ const PartyUI = (() => {
 
   const leaveHint = '离开后将释放座位。房主离开时由其他在线玩家接任，最后一个座位释放后房间解散。';
 
+  const SWITCH_GAMES = [
+    { id: 'partyludo', name: '飞行棋' },
+    { id: 'adventure', name: '冒险棋' },
+    { id: 'lovedice', name: '吹牛骰' },
+    { id: 'posedice', name: '姿势骰子' },
+    { id: 'desireauction', name: '欲望拍卖' },
+    { id: 'couplemono', name: '大富翁' },
+    { id: 'ghostcard', name: '抽鬼牌' },
+    { id: 'crown', name: '国王游戏' },
+    { id: 'peachslots', name: '桃色老虎机' },
+    { id: 'truthdare', name: '真心话大冒险' },
+    { id: 'partywheel', name: '幸运轮盘' },
+    { id: 'couplebomb', name: '数字炸弹' },
+    { id: 'couplequiz', name: '默契测试' },
+    { id: 'coupleundercover', name: '谁是卧底' },
+    { id: 'heartcards', name: '心动牌局' },
+    { id: 'pairquiz', name: '配对问答' },
+    { id: 'permission', name: '授权指令' },
+    { id: 'ledgeraffair', name: '密室帐本' },
+    { id: 'redline', name: '红线口供' },
+    { id: 'greenhat', name: '心动试探' },
+  ];
+
+  function displaySwitchName(id, fallback, mode) {
+    const fromCatalog = typeof window !== 'undefined' && window.gameCatalog && typeof window.gameCatalog.byId === 'function'
+      ? window.gameCatalog.byId(id)?.name
+      : null;
+    const base = fromCatalog || fallback || id;
+    return typeof PartyMode !== 'undefined' ? PartyMode.gameName(id, base, mode) : base;
+  }
+
+  function openSwitchGame({ currentGame, mode = 'couple', playerCount = 2, onSelect } = {}) {
+    if (typeof document === 'undefined' || typeof onSelect !== 'function') return null;
+    const modal = document.createElement('dialog');
+    modal.className = 'party-dialog party-switch-dialog';
+    modal.setAttribute('aria-label', '保留房间 · 换个游戏');
+    modal.innerHTML =
+      '<h2>保留房间 · 换个游戏</h2>' +
+      '<p class="party-switch-sub">保持当前 6 位房号与全员座位，直接切换到新游戏。</p>' +
+      '<div class="party-body"><button type="button" class="party-switch-random" data-pick="random">🎲 随机换一款游戏</button><div class="party-switch-grid"></div></div>' +
+      '<form method="dialog"><button value="cancel">取消</button></form>';
+    const grid = modal.querySelector('.party-switch-grid');
+    const limits = (typeof window !== 'undefined' && window.partyLimits) || {};
+    let eligibleRandomCount = 0;
+    for (const item of SWITCH_GAMES) {
+      const lim = limits[item.id];
+      const minP = lim?.minPlayers || 2;
+      const maxP = lim?.maxPlayers || 4;
+      const tooFew = playerCount < minP;
+      const tooMany = playerCount > maxP;
+      const isCurrent = item.id === currentGame;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'party-switch-item' + (isCurrent ? ' is-current' : '');
+      btn.dataset.pick = item.id;
+      btn.disabled = tooFew || tooMany || isCurrent;
+      if (!btn.disabled && ((mode === 'couple' && minP <= 2) || (mode === 'swap' && maxP >= 3) || (mode !== 'couple' && mode !== 'swap'))) {
+        eligibleRandomCount++;
+      }
+      const title = displaySwitchName(item.id, item.name, mode);
+      const rangeText = lim ? (minP === maxP ? `${minP} 人` : `${minP}–${maxP} 人`) : '';
+      const meta = isCurrent ? '当前游戏' : tooFew ? `至少 ${minP} 人` : tooMany ? `最多 ${maxP} 人` : rangeText;
+      btn.innerHTML = '<strong></strong><small></small>';
+      btn.querySelector('strong').textContent = title;
+      btn.querySelector('small').textContent = meta;
+      grid.appendChild(btn);
+    }
+    const randomBtn = modal.querySelector('.party-switch-random');
+    if (randomBtn && eligibleRandomCount === 0) randomBtn.disabled = true;
+    modal.addEventListener('click', event => {
+      const btn = event.target.closest('[data-pick]');
+      if (!btn || btn.disabled) return;
+      const picked = btn.dataset.pick;
+      modal.close();
+      onSelect(picked);
+    });
+    modal.onclose = () => modal.remove();
+    document.body.append(modal);
+    modal.showModal();
+    return modal;
+  }
+
+  function handleGameSwitched(socket, msg) {
+    if (!msg || msg.type !== 'game_switched') return false;
+    if (socket) {
+      socket.onclose = null;
+      try { socket.close(); } catch {}
+    }
+    const mode = msg.mode || (typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'couple');
+    if (msg.standalone) {
+      const key = msg.game + '-' + msg.roomId;
+      try {
+        sessionStorage.setItem(key, msg.resumeToken);
+        sessionStorage.setItem('pendingBoard', key);
+      } catch {}
+      location.replace('/' + msg.game + '.html?room=' + encodeURIComponent(msg.roomId) + '&mode=' + encodeURIComponent(mode));
+      return true;
+    }
+    try {
+      if (typeof GNSession !== 'undefined' && typeof GNSession.set === 'function') {
+        GNSession.set({ roomId: msg.roomId, playerIndex: msg.playerIndex, game: msg.game, resumeToken: msg.resumeToken });
+      } else {
+        const isTabGuest = sessionStorage.getItem('gn_tab_guest');
+        const store = isTabGuest ? sessionStorage : localStorage;
+        store.setItem('gn_session', JSON.stringify({
+          roomId: msg.roomId,
+          resumeToken: msg.resumeToken,
+          playerIndex: msg.playerIndex,
+          game: msg.game,
+          savedAt: Date.now(),
+        }));
+        sessionStorage.setItem('roomId', String(msg.roomId));
+        sessionStorage.setItem('playerIndex', String(msg.playerIndex));
+        sessionStorage.setItem('game', String(msg.game));
+      }
+    } catch {}
+    location.replace('/game.html?mode=' + encodeURIComponent(mode));
+    return true;
+  }
+
+  function syncBoardSwitch({ socket, game, mode, playerCount, isHost, visible = true } = {}) {
+    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return;
+    const nav = document.querySelector('body > nav');
+    if (!nav) return;
+    let btn = document.getElementById('partySwitchGameBtn');
+    const show = !!(socket && isHost && visible);
+    if (!show) {
+      if (btn) btn.hidden = true;
+      return;
+    }
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'partySwitchGameBtn';
+      btn.className = 'party-switch-nav';
+      btn.textContent = '换游戏';
+      nav.appendChild(btn);
+    }
+    btn.hidden = false;
+    btn.onclick = () => {
+      if (!socket || socket.readyState !== WebSocket.OPEN) return notice('正在重连，请稍后再试');
+      openSwitchGame({
+        currentGame: game,
+        mode,
+        playerCount: Math.max(1, playerCount || 2),
+        onSelect: target => {
+          if (socket.readyState !== WebSocket.OPEN) return notice('正在重连，请稍后再试');
+          begin('正在切换游戏');
+          socket.send(JSON.stringify({ type: 'switch_game', data: { game: target } }));
+        },
+      });
+    };
+  }
+
   function bindBoard(socket, game, room) {
     const link = document.querySelector('nav a');
     link.textContent = '离开房间';
@@ -170,6 +324,11 @@ const PartyUI = (() => {
     enterRoom();
     socket.addEventListener('message', event => {
       const msg = JSON.parse(event.data);
+      if (msg.type === 'game_switched') {
+        end();
+        handleGameSwitched(socket, msg);
+        return;
+      }
       if (['room_joined', 'game_started', 'game_state', 'error', 'kicked', 'seat_replaced'].includes(msg.type)) end();
       if (msg.type === 'error') notice(msg.message);
     });
@@ -179,6 +338,7 @@ const PartyUI = (() => {
   window.addEventListener('pageshow', event => { if (event.persisted) end(); });
   return {
     redirecting, enterRoom, get entering() { return !!entry; },
-    begin, end, notice, dialog, avatar, avatarLabel, range, countOptions, seatLabel, leaveHint, bindBoard
+    begin, end, notice, dialog, avatar, avatarLabel, range, countOptions, seatLabel, leaveHint,
+    SWITCH_GAMES, openSwitchGame, handleGameSwitched, syncBoardSwitch, bindBoard
   };
 })();

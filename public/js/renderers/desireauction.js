@@ -285,7 +285,17 @@
         status.textContent = '';
       }
       if (joined && (msg.state || msg.players ||
-          ['host_changed', 'seat_waiting', 'seat_waiting_over'].includes(msg.type))) render();
+          ['host_changed', 'seat_waiting', 'seat_waiting_over'].includes(msg.type))) {
+        PartyUI.syncBoardSwitch?.({
+          socket,
+          game: 'desireauction',
+          mode: activeMode,
+          playerCount: roster.length || 2,
+          isHost: !!roster.find(p => p.index === seat)?.isHost,
+          visible: view.frozenBy == null,
+        });
+        render();
+      }
     };
     socket.onclose = () => {
       root.replaceChildren();

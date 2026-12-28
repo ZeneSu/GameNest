@@ -1,5 +1,6 @@
 const Adventure = (() => {
   const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
+  const deckLib = typeof module === 'object' ? require('./party-deck') : (typeof PartyDeck !== 'undefined' ? PartyDeck : null);
   const track = [
     '普通', '真心', '挑战', '事件', '捷径', '真心', '普通',
     '挑战', '陷阱', '事件', '休息', '真心', '挑战', '普通',
@@ -72,9 +73,20 @@ const Adventure = (() => {
       const activeCards = modeLib && modeLib.isCouple(state._mode)
         ? modeLib.filterList(cards, state._mode, c => c.text)
         : cards;
-      const exactPool = activeCards.filter(card => card.type === type && card.level === state.level);
+      const round = deckLib ? deckLib.nextLocalDraw(state, 'adventure:round') : 1;
+      const icebreaker = deckLib && deckLib.isIcebreakerRound(state, round);
+      const exactPool = activeCards.filter(card => card.type === type && card.level === (icebreaker ? 1 : state.level));
       const pool = exactPool.length ? exactPool : activeCards.filter(card => card.type === type && card.level <= state.level);
-      const card = pool[random(pool.length)];
+      const card = deckLib
+        ? deckLib.pick(pool, {
+            state,
+            namespace: 'adventure:' + type,
+            keyOf: c => c.id || c.text,
+            tierOf: c => c.level,
+            round,
+            randomInt: random,
+          })
+        : pool[random(pool.length)];
       const target = state.players[(state.currentPlayer + 1) % state.players.length];
       state.card = {
         ...card, text: card.text.replaceAll('{角色}', player.role).replaceAll('{对象}', target.role)

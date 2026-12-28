@@ -1,5 +1,6 @@
 const CoupleMono = (() => {
   const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
+  const deckLib = typeof module === 'object' ? require('./party-deck') : (typeof PartyDeck !== 'undefined' ? PartyDeck : null);
   const cards = typeof module === 'object' ? require('./couplemono-cards') : CoupleMonoCards;
   const colors = ['哑金', '酒红', '米白', '深灰'];
   const switches = ['吃醋', '接触', '代入'];
@@ -163,14 +164,29 @@ const CoupleMono = (() => {
       !c.tags.some(tag => banned.has(tag)) && c.id !== state.card?.id);
     const atLevel = eligible.filter(c => c.level === cap);
     const allowed = matchLevel && atLevel.length ? atLevel : eligible;
-    // For a sparse pool, reuse the least recent eligible card first.
-    let pool = allowed.filter(c => !state.recent.includes(c.id));
-    if (!pool.length) {
-      const oldest = state.recent.find(id => allowed.some(c => c.id === id));
-      pool = allowed.filter(c => c.id === oldest);
+    let card;
+    if (deckLib) {
+      const candidatePool = deckLib.isIcebreakerRound(state, state.round) ? eligible : allowed;
+      card = deckLib.pick(candidatePool, {
+        state,
+        namespace: 'couplemono',
+        keyOf: c => c.id,
+        tierOf: c => c.level,
+        round: state.round,
+        randomInt: random,
+        excludeKeys: state.card?.id ? new Set([state.card.id]) : null,
+      });
+    } else {
+      // For a sparse pool, reuse the least recent eligible card first.
+      let pool = allowed.filter(c => !state.recent.includes(c.id));
+      if (!pool.length) {
+        const oldest = state.recent.find(id => allowed.some(c => c.id === id));
+        pool = allowed.filter(c => c.id === oldest);
+      }
+      if (!pool.length) return nextTurn(state);
+      card = pool[random(pool.length)];
     }
-    if (!pool.length) return nextTurn(state);
-    const card = pool[random(pool.length)];
+    if (!card) return nextTurn(state);
     const others = state.players.filter(p => p.index !== state.currentPlayer);
     const partner = others.find(p => p.index > state.currentPlayer) || others[0];
     const recipient = card.target === 'partner' ? partner.index :
@@ -180,6 +196,13 @@ const CoupleMono = (() => {
     state.phase = 'card';
   }
 
+  function preserveTracker(from, to) {
+    if (deckLib && deckLib.isBound(from)) {
+      deckLib.bindState(to, deckLib.getTracker(from), { icebreakerRounds: deckLib.getIcebreakerRounds(from) });
+    }
+    return to;
+  }
+
   // Only the local or server clock calls this. No network move accepts a step or die.
   /**
    * @param {State} state
@@ -187,7 +210,7 @@ const CoupleMono = (() => {
    */
   function step(state, random) {
     if (state.phase !== 'moving') return state;
-    const next = structuredClone(state);
+    const next = preserveTracker(state, structuredClone(state));
     next.revision++;
     const p = player(next);
     p.position = (p.position + 1) % board.length;
@@ -332,7 +355,7 @@ const CoupleMono = (() => {
     if (move.action === 'freeze') {
       if (move.freezeEpoch !== state.freezeEpoch) return null;
     } else if (move.revision !== state.revision) return null;
-    const next = structuredClone(state);
+    const next = preserveTracker(state, structuredClone(state));
     const actor = player(next, index);
     if (!actor?.connected || !apply(next, actor, move, random)) return null;
     next.revision = state.revision + 1;

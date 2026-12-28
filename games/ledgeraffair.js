@@ -2,6 +2,7 @@
 
 const { randomInt } = require('node:crypto');
 const PartyMode = require('../public/js/party-mode');
+const PartyDeck = require('../public/js/party-deck');
 const cards = require('./ledgeraffair-words');
 const roles = ['ANCHOR', 'CONFIDANT', 'AUDITOR', 'WILDCARD'];
 const invalid = 'g_invalid_action';
@@ -17,6 +18,7 @@ function initGame(state, count) {
   const mode = state._mode || state._options?.mode || 'swap';
   const levelCards = cards.filter(card => card.level === level);
   const pool = PartyMode.filterList(levelCards, mode, card => card.text);
+  const icebreakerPool = PartyMode.filterList(cards.filter(card => card.level === 1), mode, card => card.text);
   Object.assign(state, createState(), {
     _mode: mode,
     shared: state._options?.shared === true, level, round: 0, totalRounds: count === 2 ? 4 : 6,
@@ -24,6 +26,7 @@ function initGame(state, count) {
       seat, role: roles[seat], score: 0, balance: 0, submitted: false
     })),
     pool,
+    icebreakerPool,
     deck: pool.slice(), winners: [], notice: ''
   });
   enter(state, 'SETUP');
@@ -40,10 +43,30 @@ function enter(state, phase) {
 
 function deal(state) {
   const count = state.players.length;
+  const nextRoundNum = state.round + 1;
+  const useIcebreaker = PartyDeck.isIcebreakerRound(state, nextRoundNum) && state.icebreakerPool?.length;
   state.privateBySeat = state.players.map(player => {
     player.role = roles[(player.seat - state.round % count + count) % count];
+    if (useIcebreaker) {
+      const card = PartyDeck.pick(state.icebreakerPool, {
+        state,
+        namespace: 'ledgeraffair',
+        keyOf: c => c.id || c.text,
+        tierOf: c => c.level,
+        round: nextRoundNum,
+        randomInt,
+      });
+      return { card };
+    }
     if (!state.deck.length && state.pool?.length) state.deck = state.pool.slice();
-    return { card: state.deck.splice(randomInt(state.deck.length), 1)[0] };
+    const picked = PartyDeck.pick(state.deck, {
+      state,
+      namespace: 'ledgeraffair',
+      keyOf: c => c.id || c.text,
+      randomInt,
+    });
+    const idx = state.deck.indexOf(picked);
+    return { card: idx >= 0 ? state.deck.splice(idx, 1)[0] : state.deck.splice(randomInt(state.deck.length), 1)[0] };
   });
   state.round++;
   enter(state, 'LEDGER_DRAFT');

@@ -32,7 +32,7 @@ const CoupleBomb = (() => {
   function drawTask(state) {
     const seat = state.loser;
     const partner = (seat + state.roles.length - 1) % state.roles.length;
-    return { seat, partner, ...maid.drawInteraction(state.cap, state.task, state._mode) };
+    return { seat, partner, ...maid.drawInteraction(state.cap, state.task, state._mode, state) };
   }
 
   function handleMove(move, state, seat) {

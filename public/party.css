@@ -135,6 +135,31 @@ body.lobby-page {
 .lb-join-section { width: min(100%, 440px); margin: 0 auto; }
 .lb-join-btn { background: var(--wine); color: var(--on-wine, #FFFCF7); }
 .lb-input { border: 1px solid var(--border); }
+.party-quick-row {
+  margin-top: 10px;
+  display: flex;
+  justify-content: center;
+}
+.party-random-btn {
+  width: 100%;
+  padding: 11px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--accent);
+  background: linear-gradient(135deg, rgba(139, 30, 46, 0.92), rgba(107, 20, 34, 0.96));
+  color: var(--on-wine, #FFFCF7);
+  font: 700 14px/1.3 inherit;
+  letter-spacing: .04em;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+  transition: transform .15s ease, filter .15s ease;
+}
+.party-random-btn:hover { filter: brightness(1.1); }
+.party-random-btn:active { transform: scale(0.985); }
+.party-random-btn:disabled { opacity: 0.55; cursor: default; }
+:root[data-theme="light"] .party-random-btn {
+  border-color: #6B1829;
+  box-shadow: 0 6px 14px rgba(107, 24, 41, 0.18);
+}
 .lb-filters { margin: 4px 0 2px; }
 .lb-chips.lb-cat-chips {
   gap: 8px;

@@ -1,6 +1,7 @@
 // Shared by pass-and-play and the authoritative room server.
 const PeachSlots = (() => {
   const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
+  const deckLib = typeof module === 'object' ? require('./party-deck') : (typeof PartyDeck !== 'undefined' ? PartyDeck : null);
   const levels = ['light', 'medium', 'heavy'];
   const WIN_SCORE = 100;
   const BASE_POINTS = 10;
@@ -81,8 +82,12 @@ const PeachSlots = (() => {
     if (!task) {
       if (move.action !== 'spin') return 'g_invalid_action';
       state.lastScore = null;
-      const tier = pick(levels.slice(0, levels.indexOf(cap) + 1), random);
-      const words = activeDeck[tier].map(column => pick(column, random));
+      const round = deckLib ? deckLib.nextLocalDraw(state, 'peachslots:round') : 1;
+      const drawCap = deckLib ? deckLib.effectiveTierForRound(cap, round, state) : cap;
+      const tier = pick(levels.slice(0, levels.indexOf(drawCap) + 1), random);
+      const words = activeDeck[tier].map((column, colIdx) => deckLib
+        ? deckLib.pick(column, { state, namespace: 'peachslots:' + tier + ':' + colIdx, random })
+        : pick(column, random));
       const special = random() < 0.4 ? pick(Object.keys(specials), random) : null;
       const partner = next(state, seat);
       state.task = { words, tier, special, partner, actor: seat, used: false };

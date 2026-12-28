@@ -1,8 +1,10 @@
 const { randomInt } = require('node:crypto');
 const rules = require('../public/js/couplemono');
+const PartyDeck = require('../public/js/party-deck');
 
 function publish(room, broadcast) {
   const state = room.state;
+  if (room.deckHistory && state && !PartyDeck.isBound(state)) PartyDeck.bindState(state, room.deckHistory);
   room.isPrivate = state.locked || state.phase === 'freeze';
   if (!['lobby', 'consent', 'freeze'].includes(state.phase)) room.phase = 'playing';
   broadcast(room);

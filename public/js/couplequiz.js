@@ -1,6 +1,7 @@
 const CoupleQuiz = (() => {
   const node = typeof module === 'object';
   const modeLib = node ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
+  const deckLib = node ? require('./party-deck') : (typeof PartyDeck !== 'undefined' ? PartyDeck : null);
   const deck = node ? require('./couplequiz-deck') : CoupleQuizDeck;
   const roles = node ? require('./ghostcard').roles : OldMaid.roles;
   const levels = ['light', 'medium', 'heavy'];
@@ -23,12 +24,23 @@ const CoupleQuiz = (() => {
       : deck;
     const pool = activeDeck.filter(q => levels.indexOf(q.level) <= levels.indexOf(state.cap) && !table.used.has(q));
     const count = Math.min(state.batchSize, state.total - state.history.length);
-    const batch = [];
-    for (let i = 0; i < count; i++) {
-      const picked = pool.splice(randomIndex(pool.length), 1)[0];
-      batch.push(picked);
-      table.used.add(picked);
-    }
+    const batch = deckLib
+      ? deckLib.pickMany(pool, count, {
+          state,
+          namespace: 'couplequiz',
+          keyOf: q => q.prompt,
+          tierOf: q => q.level,
+          roundFor: i => state.history.length + i + 1,
+          randomInt: randomIndex,
+        })
+      : (() => {
+          const pickedList = [];
+          for (let i = 0; i < count; i++) {
+            pickedList.push(pool.splice(randomIndex(pool.length), 1)[0]);
+          }
+          return pickedList;
+        })();
+    for (const picked of batch) table.used.add(picked);
     state.batch = batch;
     state.question = batch[0] || null;
     state.batchIndex = Math.floor(state.history.length / state.batchSize) + 1;

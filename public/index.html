@@ -87,6 +87,9 @@
         <input class="lb-input" id="roomCodeInput" type="text" inputmode="numeric" maxlength="6" aria-label="房间号" placeholder="输入好友的房间号" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
         <button type="button" class="lb-join-btn" id="joinBtn">加入</button>
       </div>
+      <div class="party-quick-row">
+        <button type="button" class="party-random-btn" id="randomStartBtn">🎲 一键随机开局 · 建6位房</button>
+      </div>
       <div class="lan-rooms-panel" id="lanRoomsPanel" style="display:none">
         <div class="lan-rooms-header">
           <span class="lan-rooms-title" id="lanRoomsTitle">局域网房间</span>
@@ -848,9 +851,72 @@ function createRoom(gameId = selectedGame) {
   };
 }
 
+function randomHistoryKey() {
+  return 'gn_last_random_' + activeMode;
+}
+function getLastRandomGame() {
+  try { return sessionStorage.getItem(randomHistoryKey()) || null; } catch { return null; }
+}
+function setLastRandomGame(id) {
+  try { if (id) sessionStorage.setItem(randomHistoryKey(), id); } catch {}
+}
+function createRandomRoom() {
+  const filtered = catalog.filter(matches);
+  let pool = filtered.length ? filtered : catalog;
+  if (activeMode === 'couple') {
+    const fit = pool.filter(function(g) { return (g.minPlayers || 2) <= 2; });
+    if (fit.length) pool = fit;
+  } else if (activeMode === 'swap') {
+    const fit = pool.filter(function(g) { return (g.maxPlayers || 4) >= 3; });
+    if (fit.length) pool = fit;
+  }
+  const candidates = pool.map(function(g) { return g.id; });
+  if (!candidates.length) return;
+  const excludeGame = getLastRandomGame();
+  const ws = roomSocket();
+  if (!ws) return;
+  ws.onopen = function() {
+    releaseOldSeat(ws, null);
+    ws.send(JSON.stringify({
+      type: 'create_room',
+      data: {
+        random: true,
+        candidates: candidates,
+        excludeGame: excludeGame || undefined,
+        mode: activeMode,
+        lang: window.__ACTIVE_LANG || 'zh'
+      }
+    }));
+  };
+  ws.onmessage = function(e) {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'room_created') {
+      setLastRandomGame(msg.game);
+      if (['couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'greenhat'].includes(msg.game)) return openCoupleBoard(ws, msg);
+      GNSession.set({ roomId: msg.roomId, playerIndex: msg.playerIndex, game: msg.game, resumeToken: msg.resumeToken });
+      rememberLastGame(msg.game);
+      GNSession.sendProfile(ws);
+      ws.close();
+      goToRoom(true, msg.mode || activeMode);
+    } else if (msg.type === 'error') {
+      toast((typeof _t === 'function' ? _t('error_prefix') : '\u9519\u8bef\uff1a') + msg.message);
+    }
+  };
+  ws.onerror = function() {
+    toast(typeof _t === 'function' ? _t('connection_failed') : '\u8fde\u63a5\u5931\u8d25\uff0c\u670d\u52a1\u5668\u662f\u5426\u5df2\u542f\u52a8\uff1f');
+  };
+}
+
 document.getElementById('quickCreate').addEventListener('click', function() {
   createRoom();
 });
+
+var randomStartBtnEl = document.getElementById('randomStartBtn');
+if (randomStartBtnEl) {
+  randomStartBtnEl.addEventListener('click', function() {
+    createRandomRoom();
+  });
+}
 
 function joinRoom(code, replace = true) {
   code = (code || '').trim().toUpperCase();
