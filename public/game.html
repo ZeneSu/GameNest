@@ -74,6 +74,7 @@
 <link rel="stylesheet" href="/party-ui.css">
 <script src="/party-limits.js"></script>
 <script src="/js/party-mode.js"></script>
+<script src="/js/party-deck.js"></script>
 <script src="/js/party-ui.js"></script>
 </head>
 <body>
@@ -132,6 +133,7 @@
             <div class="waiting-actions">
               <button class="btn btn-outline btn-sm" id="readyBtn">准备</button>
               <button class="btn btn-outline btn-sm" id="addBotBtn" style="display:none">添加 AI</button>
+              <button class="btn btn-outline btn-sm" id="switchGameBtn" style="display:none" onclick="window.doSwitchGame && window.doSwitchGame()">换游戏</button>
               <button class="btn btn-accent btn-sm" id="startGameBtn" style="display:none">开始游戏</button>
             </div>
             <div class="waiting-status" id="waitingStatus">等待所有玩家准备...</div>
@@ -168,6 +170,7 @@
         <div class="game-actions-fixed refresh" id="gameActions" style="display:none">
           <button class="btn btn-outline btn-sm" onclick="window.doRestart()">重新开始</button>
           <button class="btn btn-outline btn-sm" id="stageToRoomBtn" style="display:none" onclick="window.doReturnToRoom()">返回房间</button>
+          <button class="btn btn-outline btn-sm" id="stageSwitchGameBtn" style="display:none" onclick="window.doSwitchGame && window.doSwitchGame()">换游戏</button>
         </div>
       </section>
     </section>
@@ -178,6 +181,7 @@
       <div class="result" id="resultText"></div>
       <div class="sub" id="resultSub"></div>
       <button class="btn btn-accent" onclick="window.doRestart()">再来一局</button>
+      <button class="btn btn-outline btn-sm" id="resultSwitchGameBtn" onclick="window.doSwitchGame && window.doSwitchGame()" style="margin-top:10px;display:none;">换个游戏</button>
       <button class="btn btn-outline btn-sm" onclick="window.closeResult()" style="margin-top:10px;" id="resultViewBoard">查看棋局</button>
       <button class="btn btn-outline btn-sm" onclick="window.doReturnToRoom()" style="margin-top:10px;">返回房间</button>
       <button class="btn btn-outline btn-sm" onclick="window.doLeaveRoom()" style="margin-top:10px;">离开房间</button>

@@ -304,6 +304,11 @@
       : send('join_room', { game: 'permission', roomId: room, resumeToken: token });
     socket.onmessage = event => {
       const msg = JSON.parse(event.data);
+      if (msg.type === 'game_switched') {
+        PartyUI.end();
+        PartyUI.handleGameSwitched?.(socket, msg);
+        return;
+      }
       if (['room_created', 'room_joined', 'game_started', 'game_state', 'error'].includes(msg.type)) PartyUI.end();
       if (['kicked', 'seat_replaced'].includes(msg.type) || (msg.type === 'error' && !joined)) {
         socket.onclose = null;
@@ -355,7 +360,17 @@
         concealed = !!view.card && (msg.type === 'room_joined' || document.hidden);
         status.textContent = '';
       }
-      if (joined && (msg.players || msg.state || msg.options || ['host_changed', 'player_index_updated'].includes(msg.type))) render();
+      if (joined && (msg.players || msg.state || msg.options || ['host_changed', 'player_index_updated'].includes(msg.type))) {
+        PartyUI.syncBoardSwitch?.({
+          socket,
+          game: 'permission',
+          mode: activeMode,
+          playerCount: roster.length || 2,
+          isHost: !!roster.find(p => p.index === seat)?.isHost,
+          visible: !options.shared && view?.frozenBy == null,
+        });
+        render();
+      }
     };
     socket.onclose = () => {
       if (!PartyUI.entering) clearBoard('连接中断，正在重连…');

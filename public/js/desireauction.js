@@ -2,6 +2,7 @@
 
 const DesireAuction = (() => {
   const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
+  const deckLib = typeof module === 'object' ? require('./party-deck') : (typeof PartyDeck !== 'undefined' ? PartyDeck : null);
   const roles = ['伴侣甲', '伴侣乙', '特邀嘉宾甲', '特邀嘉宾乙'];
   const tags = ['告白', '吃醋', '幻想', '表演'];
   const cards = [];
@@ -126,7 +127,20 @@ const DesireAuction = (() => {
       state.deck = activeCards.filter(c => c.level <= level && !c.tags.some(tag => disabled.has(tag)));
       if (!state.deck.length) return finish(state, '没有符合所有人边界的拍品，本局和平结束。');
     }
-    state.card = state.deck.splice(random(state.deck.length), 1)[0];
+    if (deckLib) {
+      const picked = deckLib.pick(state.deck, {
+        state,
+        namespace: 'desireauction',
+        keyOf: c => c.text,
+        tierOf: c => c.level,
+        round: state.round + 1,
+        randomInt: random,
+      });
+      const idx = state.deck.indexOf(picked);
+      state.card = idx >= 0 ? state.deck.splice(idx, 1)[0] : state.deck.splice(random(state.deck.length), 1)[0];
+    } else {
+      state.card = state.deck.splice(random(state.deck.length), 1)[0];
+    }
     state.currentPlayer = state.round % state.players.length;
     state.round++;
     state.phase = 'bidding';

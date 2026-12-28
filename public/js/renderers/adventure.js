@@ -255,8 +255,26 @@
       if (['room_joined', 'game_started', 'game_state'].includes(msg.type)) {
         view = msg.state || Adventure.createState();
         status.textContent = '';
+        PartyUI.syncBoardSwitch?.({
+          socket,
+          game: 'adventure',
+          mode: activeMode,
+          playerCount: roster.length || 2,
+          isHost: !!roster.find(p => p.index === seat)?.isHost,
+          visible: view.frozenBy == null,
+        });
         render();
-      } else if (view?.phase === 'lobby' && msg.players) render();
+      } else if (view?.phase === 'lobby' && msg.players) {
+        PartyUI.syncBoardSwitch?.({
+          socket,
+          game: 'adventure',
+          mode: activeMode,
+          playerCount: roster.length || 2,
+          isHost: !!roster.find(p => p.index === seat)?.isHost,
+          visible: true,
+        });
+        render();
+      }
     };
     socket.onclose = () => {
       root.replaceChildren();

@@ -2,6 +2,7 @@
 // zainsu-bot/party-ludo (MIT), see /party-ludo-LICENSE.txt.
 const PartyLudo = (() => {
   const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
+  const deckLib = typeof module === 'object' ? require('./party-deck') : (typeof PartyDeck !== 'undefined' ? PartyDeck : null);
   const roles = { GENTLEMAN: '丈夫', LADY: '妻子', KNIGHT: '单男' };
   const ITEMS = {
     boost: { id: 'boost', name: '疾风卡', short: '+2步', desc: '本次掷骰步数额外 +2' },
@@ -122,12 +123,29 @@ const PartyLudo = (() => {
   function draw(state, seat, lucky, random) {
     const packs = state.packs[seat];
     const cards = new Map();
+    const tiersByText = new Map();
     for (const theme of packs) {
-      for (const text of theme.tasks) cards.set(text, theme.name);
+      const lv = themeLevels.get(theme.id) ?? 5;
+      const tier = lv <= 1 ? 'light' : lv <= 3 ? 'medium' : 'heavy';
+      for (const text of theme.tasks) {
+        cards.set(text, theme.name);
+        tiersByText.set(text, tier);
+      }
     }
     const texts = Array.from(cards.keys());
     const preferred = texts.filter(text => text.includes('[★') === lucky);
     const pool = preferred.length ? preferred : texts;
+    if (deckLib && deckLib.isBound(state)) {
+      const round = deckLib.nextLocalDraw(state, 'partyludo:round');
+      const text = deckLib.pick(pool, {
+        state,
+        namespace: 'partyludo:' + (lucky ? 'star' : 'normal'),
+        tierOf: t => tiersByText.get(t) || 'heavy',
+        round,
+        random,
+      });
+      return { text, source: cards.get(text) };
+    }
     const key = JSON.stringify([packs.map(theme => theme.id), pool[0].includes('[★')]);
     if (!state.bags[key]?.length) {
       for (let i = pool.length - 1; i > 0; i--) {

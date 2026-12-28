@@ -2,6 +2,7 @@
 const CoupleUndercover = (() => {
   const node = typeof module === 'object';
   const modeLib = node ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
+  const deckLib = node ? require('./party-deck') : (typeof PartyDeck !== 'undefined' ? PartyDeck : null);
   const words = node ? require('./coupleundercover-words') : CoupleUndercoverWords;
   const tasks = node ? require('./ghostcard') : OldMaid;
   const levels = ['light', 'medium', 'heavy'];
@@ -31,13 +32,25 @@ const CoupleUndercover = (() => {
     return [...tasks.roles(4, mode), '舞伴甲', '舞伴乙'].slice(0, count);
   }
 
-  function drawPair(key, cap, random, mode = 'swap') {
+  function drawPair(key, cap, random, mode = 'swap', state = null) {
     const couple = modeLib && modeLib.isCouple(mode);
     const pool = levels.slice(0, levels.indexOf(cap) + 1)
       .flatMap(level => {
         const list = couple ? modeLib.filterList(words[level], mode) : words[level];
         return list.map(pair => ({ level, pair }));
       });
+    if (deckLib && state && deckLib.isBound(state)) {
+      const tracker = deckLib.getTracker(state);
+      const roomRound = tracker.draws('coupleundercover') + 1;
+      return deckLib.pick(pool, {
+        state,
+        namespace: 'coupleundercover',
+        keyOf: ({ pair }) => pair.join('|'),
+        tierOf: ({ level }) => level,
+        round: roomRound,
+        randomInt: random,
+      });
+    }
     const history = draws.get(key) || { used: new Set(), last: null };
     let available = pool.filter(({ pair }) => !history.used.has(pair));
     if (!available.length) {
@@ -60,7 +73,7 @@ const CoupleUndercover = (() => {
       eliminated: Array(count).fill(null), history: [], descriptions: [], speaker: null,
       submitted: Array(count).fill(false), log: [], task: null
     });
-    const { level, pair } = drawPair(key, cap, random, mode);
+    const { level, pair } = drawPair(key, cap, random, mode, state);
     const direction = random(2);
     const seats = state.roles.map((_, seat) => seat);
     for (let i = seats.length - 1; i > 0; i--) {
@@ -118,7 +131,7 @@ const CoupleUndercover = (() => {
   }
 
   function setTask(state, seat, partner) {
-    state.task = { seat, partner, ...tasks.drawInteraction(state.cap, undefined, state._mode) };
+    state.task = { seat, partner, ...tasks.drawInteraction(state.cap, undefined, state._mode, state) };
   }
 
   function settleRound(state, table) {

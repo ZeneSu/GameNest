@@ -91,7 +91,7 @@
   let roomOptions = {};
   let match = null; // best-of-N score for board games, from the server
   let prevPlayerCount = 0;
-  const gameInfo = _gt(game);
+  let gameInfo = _gt(game);
 
   function notify(msg) {
     PartyUI.notice(msg);
@@ -148,7 +148,8 @@
 
   function roomContextSummary() {
     var parts = [];
-    if (gameInfo && gameInfo.name) parts.push(gameInfo.name);
+    var label = gameInfo && gameInfo.name ? displayGameName() : '';
+    if (label) parts.push(label);
     if (roomId) parts.push(_t('room') + ' ' + roomId);
     return parts.join(' · ');
   }
@@ -252,6 +253,7 @@
   function send(type, data) {
     if (ws && ws.readyState === 1) {
       if (type === 'game_restart' && !PartyUI.begin('正在重新开局')) return;
+      if (type === 'switch_game' && !PartyUI.begin('正在切换游戏')) return;
       if (type === 'game_move' && game === 'peachslots' && data.action === 'spin' && !PartyUI.begin('正在抽取')) return;
       ws.send(JSON.stringify(data === undefined ? { type } : { type, data }));
     }
@@ -393,7 +395,7 @@
     if (nd) nd.setAttribute('aria-label', _t('choose_avatar'));
     if (el.nameInput) el.nameInput.placeholder = _t('name_placeholder');
     if (el.overlay) {
-      var btns = el.overlay.querySelectorAll('.btn-outline:not(#resultViewBoard)');
+      var btns = el.overlay.querySelectorAll('.btn-outline:not(#resultViewBoard):not(#resultSwitchGameBtn)');
       if (btns.length >= 2) {
         btns[0].textContent = _t('return_to_room');
         btns[1].textContent = '离开房间';
@@ -403,7 +405,7 @@
       var accentBtn = el.overlay.querySelector('.btn-accent');
       if (accentBtn) accentBtn.textContent = _t('play_again');
     }
-    var restartBtns = document.querySelectorAll('#gameActions .btn-outline');
+    var restartBtns = document.querySelectorAll('#gameActions .btn-outline:not(#stageSwitchGameBtn)');
     if (restartBtns.length > 0) restartBtns[0].textContent = restartLabel();
     if (restartBtns.length > 1) restartBtns[1].textContent = _t('return_to_room');
     if (el.gameMenuBtn) el.gameMenuBtn.setAttribute('aria-label', _t('ui_menu'));
@@ -573,6 +575,50 @@
         if (msg.isPrivate !== undefined) roomOptions.isPrivate = !!msg.isPrivate;
         updateWaitingRoom();
       },
+      game_switched(msg) {
+        if (msg.standalone) {
+          leavingOnPurpose = true;
+          PartyUI.handleGameSwitched(ws, msg);
+          return;
+        }
+        if (currentRenderer && typeof currentRenderer.onReturnToLobby === 'function') {
+          try { currentRenderer.onReturnToLobby(); } catch (e) {}
+        }
+        if (typeof unregisterAllActions === 'function') unregisterAllActions();
+        currentRenderer = null;
+        currentRendererKey = null;
+        if (el.boardArea) el.boardArea.innerHTML = '';
+        if (emotesUI) emotesUI.clearBubbles();
+        hideResultOverlay();
+        resetResultWaitState();
+        exitFullscreen();
+        game = msg.game;
+        gameInfo = _gt(game);
+        roomPhase = msg.phase || 'lobby';
+        players = msg.players || players;
+        window._players = players;
+        spectating = false;
+        spectators = [];
+        syncSpectatorBanner();
+        resultRevealArmed = false;
+        turnKnown = false;
+        barOut = null;
+        roomMinPlayers = msg.minPlayers || 0;
+        if (msg.botNightmare !== undefined) roomNightmare = !!msg.botNightmare;
+        roomOptions = msg.options || {};
+        if (msg.isPrivate !== undefined) roomOptions.isPrivate = !!msg.isPrivate;
+        state = null;
+        match = null;
+        myReady = false;
+        if (Number.isInteger(msg.playerIndex)) playerIndex = msg.playerIndex;
+        if (msg.resumeToken) resumeToken = msg.resumeToken;
+        GNSession.set({ roomId: msg.roomId || roomId, playerIndex, game, resumeToken });
+        if (game === 'pairquiz') window.gameRenderers?.get(game)?.reset?.();
+        syncHost();
+        updateSharedShell();
+        updateWaitingRoom();
+        showToast('已切换游戏：' + displayGameName());
+      },
       player_index_updated(msg) {
         if (msg.spectator === false) { spectating = false; syncSpectatorBanner(); }
         playerIndex = msg.playerIndex;
@@ -730,7 +776,7 @@
     function tellApp() {
       try {
         if (window.GameNestNative && window.GameNestNative.setRoom) {
-          window.GameNestNative.setRoom(JSON.stringify({ token: resumeToken, game: game, title: gameInfo && gameInfo.name || 'GameNest', lang: window.__ACTIVE_LANG || 'zh' }));
+          window.GameNestNative.setRoom(JSON.stringify({ token: resumeToken, game: game, title: (gameInfo && gameInfo.name ? displayGameName() : '') || 'GameNest', lang: window.__ACTIVE_LANG || 'zh' }));
         }
       } catch (e) {}
     }
@@ -803,7 +849,7 @@
       clearTimeout(heartbeatTimeout);
       const msg = JSON.parse(e.data);
       if (msg.type === 'heartbeat_ack') return;
-      if (['error', 'common:error', 'room_joined', 'kicked', 'game_started', 'game_state'].includes(msg.type)) PartyUI.end();
+      if (['error', 'common:error', 'room_joined', 'game_switched', 'kicked', 'game_started', 'game_state'].includes(msg.type)) PartyUI.end();
       if (msg.type === 'common:error') endStart();
       GNSession.touch();
       if (msg.state && window.ServerClock) window.ServerClock.stamp(msg.state);
@@ -995,6 +1041,13 @@
               });
             }
           }
+        }
+
+        if (isHost) {
+          addItem('保留房间 · 换个游戏', function() {
+            sheet.close();
+            window.doSwitchGame();
+          });
         }
 
         addItem('离开房间', function() {
@@ -1364,6 +1417,10 @@
     const stageReturn = game !== 'peachslots' || peachReturnLocation() === 'stage';
     const canReturn = isHost || (game === 'pairquiz' && finished);
     if (toRoom) toRoom.style.display = canReturn && stageReturn ? '' : 'none';
+    var switchBtn = document.getElementById('stageSwitchGameBtn');
+    if (switchBtn && switchBtn !== el.gameActions && switchBtn !== toRoom && switchBtn.style) {
+      switchBtn.style.display = isHost && finished ? '' : 'none';
+    }
     const freezeBtn = document.querySelector?.('#roomSafety .freeze');
     if (freezeBtn) freezeBtn.hidden = shouldHideFreeze();
   }
@@ -2505,6 +2562,8 @@
     const readyBtn = el.readyBtn;
     const startBtn = el.startGameBtn;
     const addBotBtn = el.addBotBtn;
+    const switchGameBtn = document.getElementById('switchGameBtn');
+    if (switchGameBtn) switchGameBtn.style.display = isHost ? '' : 'none';
     const waitingStatus = el.waitingStatus;
 
     // Ready button
@@ -3566,6 +3625,8 @@
     } else if (accentBtn) {
       accentBtn.style.display = '';
     }
+    var resultSwitchBtn = document.getElementById('resultSwitchGameBtn');
+    if (resultSwitchBtn) resultSwitchBtn.style.display = isHost ? '' : 'none';
     pendingRestart = false;
 
     // Stays open until the player dismisses it, so the final board and score can be read.
@@ -3638,6 +3699,21 @@
 
   window.closeResult = function() {
     hideResultOverlay();
+  };
+
+  window.doSwitchGame = function() {
+    if (!isHost) return notify('只有房主可以更换游戏');
+    if (typeof PartyUI === 'undefined' || typeof PartyUI.openSwitchGame !== 'function') return;
+    const humanCount = (players || []).filter(p => !p.isBot).length || 1;
+    PartyUI.openSwitchGame({
+      currentGame: game,
+      mode: currentRoomMode(),
+      playerCount: humanCount,
+      onSelect: function(targetGame) {
+        hideResultOverlay();
+        send('switch_game', { game: targetGame });
+      },
+    });
   };
 
   window.doReturnToRoom = function() {

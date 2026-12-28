@@ -1,6 +1,7 @@
 // Shared turn rules for the local table and the Node room adapter.
 const LoveDice = (() => {
   const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
+  const deckLib = typeof module === 'object' ? require('./party-deck') : (typeof PartyDeck !== 'undefined' ? PartyDeck : null);
   const faces = [2, 3, 4, 5, 6, 1];
   const minOpening = { 2: 2, 3: 4, 4: 5 };
   const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
@@ -93,10 +94,24 @@ const LoveDice = (() => {
     for (const level of Object.keys(levels)) {
       const base = couple ? cards[level] : (state.roles.length > 2 ? cards[level].concat(theatre[level]) : cards[level]);
       const texts = couple ? modeLib.filterTextPool(base, state._mode) : base;
-      for (const text of texts) if (text !== state.task?.text) pool.push({ level, text });
+      for (const text of texts) pool.push({ level, text });
       if (level === cap) break;
     }
-    state.task = pool[random(pool.length)];
+    if (deckLib) {
+      const exclude = state.task?.text ? new Set([state.task.text]) : null;
+      state.task = deckLib.pick(pool, {
+        state,
+        namespace: 'lovedice',
+        keyOf: c => c.text,
+        tierOf: c => c.level,
+        round: state.round || 1,
+        randomInt: random,
+        excludeKeys: exclude,
+      });
+    } else {
+      const filtered = pool.filter(c => c.text !== state.task?.text);
+      state.task = (filtered.length ? filtered : pool)[random((filtered.length ? filtered : pool).length)];
+    }
   }
 
   function limit(state, cap) {

@@ -66,7 +66,7 @@ const HeartCards = (() => {
   }
 
   function interaction(s, seat, partner) {
-    return { seat, partner, ...party.drawInteraction(s.cap, s.log.at(-1), s._mode) };
+    return { seat, partner, ...party.drawInteraction(s.cap, s.log.at(-1), s._mode, s) };
   }
 
   // The sole turn exit, including after a suspended final play.

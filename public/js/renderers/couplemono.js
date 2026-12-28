@@ -371,6 +371,14 @@
       if (pending === 'consent' && view.players?.some(p => p.index === seat && p.ready)) draft = null;
       pending = null;
       status.textContent = '';
+      PartyUI.syncBoardSwitch?.({
+        socket,
+        game: 'couplemono',
+        mode: activeMode,
+        playerCount: view.players?.length || 2,
+        isHost: view.host === seat,
+        visible: view.phase !== 'freeze',
+      });
       render();
     };
     socket.onclose = () => {

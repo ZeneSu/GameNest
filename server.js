@@ -67,7 +67,11 @@ let activePort = PORT;
 // Load game registry
 const { LAUNCHED_GAMES } = require('./games/lib/launch');
 const PartyMode = require('./public/js/party-mode');
+const PartyDeck = require('./public/js/party-deck');
 const common = require('./games/lib/common');
+const STANDALONE_BOARD_GAMES = new Set([
+  'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'greenhat',
+]);
 const gameRegistry = Object.create(null);
 const gamesDir = path.join(__dirname, 'games');
 // Temporary startup isolation for Android crash triage.
@@ -470,6 +474,38 @@ const rooms = new Map();
 
 const { allocateRoomCode } = require('./games/lib/room-code');
 
+function pickRandomGame({ candidates = null, excludeGame = null, minMaxPlayers = 0, playerCount = 0, mode = null } = {}) {
+  let pool = [...LAUNCHED_GAMES].filter(id => !!gameRegistry[id]);
+  if (candidates !== null && candidates !== undefined) {
+    if (!Array.isArray(candidates) || candidates.length === 0) return null;
+    const allowed = new Set(candidates.filter(id => typeof id === 'string'));
+    pool = pool.filter(id => allowed.has(id));
+    if (pool.length === 0) return null;
+  }
+  if (mode === 'couple') {
+    pool = pool.filter(id => (gameRegistry[id]?.minPlayers || 2) <= 2);
+  } else if (mode === 'swap') {
+    pool = pool.filter(id => (gameRegistry[id]?.maxPlayers || 0) >= 3);
+  }
+  const requiredCount = Number.isInteger(playerCount) && playerCount > 0 ? playerCount : 0;
+  if (requiredCount > 0) {
+    pool = pool.filter(id => {
+      const mod = gameRegistry[id];
+      const minP = mod?.minPlayers || 2;
+      const maxP = mod?.maxPlayers || 0;
+      return requiredCount >= minP && requiredCount <= maxP;
+    });
+  } else if (Number.isInteger(minMaxPlayers) && minMaxPlayers > 0) {
+    pool = pool.filter(id => (gameRegistry[id]?.maxPlayers || 0) >= minMaxPlayers);
+  }
+  if (excludeGame && pool.length > 1) {
+    const others = pool.filter(id => id !== excludeGame);
+    if (others.length > 0) pool = others;
+  }
+  if (pool.length === 0) return null;
+  return pool[crypto.randomInt(pool.length)];
+}
+
 function createRoom(ws, gameType, lang, mode = PartyMode.DEFAULT_MODE) {
   const gameMod = gameRegistry[gameType];
   if (!gameMod) { return null; }
@@ -482,13 +518,21 @@ function createRoom(ws, gameType, lang, mode = PartyMode.DEFAULT_MODE) {
     console.error('createState failed for game "' + gameType + '":', e && e.message);
     return null;
   }
-  if (initialState && typeof initialState === 'object') initialState._mode = roomMode;
+  const deckHistory = PartyDeck.createTracker({
+    cooldown: PartyDeck.DEFAULT_COOLDOWN,
+    icebreakerRounds: PartyDeck.DEFAULT_ICEBREAKER_ROUNDS,
+  });
+  if (initialState && typeof initialState === 'object') {
+    initialState._mode = roomMode;
+    PartyDeck.bindState(initialState, deckHistory);
+  }
   const roomId = allocateRoomCode(rooms);
   if (!roomId) return null;
   const room = {
     game: gameType,
     mode: roomMode,
     common: common.create(gameType, gameMod, roomMode),
+    deckHistory,
     maxPlayers: gameMod.maxPlayers,
     _lang: lang || 'zh',
     players: new Map(),
@@ -930,6 +974,7 @@ function applyRuntimeState(room, totalPlayers) {
   const s = room.state;
   const roomMode = PartyMode.normalize(room.mode, PartyMode.DEFAULT_MODE);
   s._mode = roomMode;
+  if (room.deckHistory) PartyDeck.bindState(s, room.deckHistory);
   s._playerCount = totalPlayers;
   s._realPlayerCount = room.players.size;
   s._hasBots = room.bots && room.bots.size > 0;
@@ -1567,6 +1612,7 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
     if (room.game === 'greenhat' && room.phase === 'lobby') {
       room.state = gameRegistry.greenhat.createState(false, room.mode);
       room.state._mode = room.mode;
+      if (room.deckHistory) PartyDeck.bindState(room.state, room.deckHistory);
       return broadcastGameView(room);
     }
     if (seatStandIn(room, info, gaveUp ? null : info.resumeToken)) {
@@ -1634,6 +1680,125 @@ wss.on('connection', (ws) => {
       leaveCurrentRoom();
       return ws.send(JSON.stringify({ type: 'left_room' }));
     }
+
+    // --- switch_game (host keeps the same 6-digit room and players, switches to another game) ---
+    if (type === 'switch_game') {
+      if (!currentRoom) return;
+      if (ws !== currentRoom.hostWS) {
+        ws.send(JSON.stringify({ type: 'error', message: '只有房主可以更换游戏。' }));
+        return;
+      }
+      const isFrozen = !!currentRoom.common?.frozenBy ||
+        currentRoom.state?.frozenBy != null ||
+        currentRoom.state?.phase === 'freeze';
+      if (isFrozen) {
+        ws.send(JSON.stringify({ type: 'error', message: '房间已暂停，请先解除暂停再换游戏。' }));
+        return;
+      }
+      const playerCount = currentRoom.players.size;
+      const requested = data?.game;
+      const wantsRandom = requested === 'random' || data?.random === true;
+      let targetGame = requested;
+      if (wantsRandom) {
+        targetGame = pickRandomGame({
+          candidates: data?.candidates,
+          excludeGame: currentRoom.game,
+          playerCount,
+          mode: currentRoom.mode,
+        });
+        if (!targetGame) {
+          ws.send(JSON.stringify({
+            type: 'error',
+            message: `当前房间 ${playerCount} 人没有可切换的候选游戏。`,
+          }));
+          return;
+        }
+      }
+      if (!targetGame || !LAUNCHED_GAMES.has(targetGame) || !gameRegistry[targetGame]) {
+        ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'invalid_game_type') }));
+        return;
+      }
+      const targetMod = gameRegistry[targetGame];
+      const targetMin = targetMod.minPlayers || 2;
+      const targetMax = targetMod.maxPlayers || 4;
+      if (playerCount < targetMin) {
+        ws.send(JSON.stringify({
+          type: 'error',
+          message: `当前房间有 ${playerCount} 人，不足该游戏最低人数（至少 ${targetMin} 人）。`,
+        }));
+        return;
+      }
+      if (playerCount > targetMax) {
+        ws.send(JSON.stringify({
+          type: 'error',
+          message: `当前房间有 ${playerCount} 人，超出该游戏上限（最多 ${targetMax} 人）。`,
+        }));
+        return;
+      }
+      const previousGame = currentRoom.game;
+      clearAllRoomTimers(currentRoom);
+      if (currentRoom.stepTimer) {
+        clearTimeout(currentRoom.stepTimer);
+        currentRoom.stepTimer = null;
+      }
+      if (currentRoom._ask) closeSeatAsk(currentRoom);
+      if (currentRoom._waitSince) currentRoom._waitSince.clear();
+      currentRoom._readyNudgeAt = 0;
+      seatSpectators(currentRoom);
+      if (currentRoom.bots) currentRoom.bots.clear();
+      compactSeats(currentRoom);
+      const prevIntensity = currentRoom.common?.intensity || 'medium';
+      const wasShared = !!currentRoom.options?.shared;
+      if (wasShared || previousGame === 'couplemono') currentRoom.isPrivate = false;
+      currentRoom.game = targetGame;
+      currentRoom.maxPlayers = targetMod.maxPlayers;
+      currentRoom.phase = 'lobby';
+      currentRoom.readyPlayers = new Set();
+      currentRoom.match = null;
+      currentRoom.options = {
+        mode: currentRoom.mode,
+        ...(currentRoom.isPrivate ? { isPrivate: true } : {}),
+      };
+      currentRoom.common = common.create(targetGame, targetMod, currentRoom.mode);
+      currentRoom.common.intensity = prevIntensity;
+      currentRoom.state = targetGame === 'greenhat'
+        ? targetMod.createState(false, currentRoom.mode)
+        : targetMod.createState();
+      if (currentRoom.state && typeof currentRoom.state === 'object') {
+        currentRoom.state._mode = currentRoom.mode;
+        if (currentRoom.deckHistory) PartyDeck.bindState(currentRoom.state, currentRoom.deckHistory);
+      }
+      if (targetGame === 'couplemono') {
+        gameRegistry.couplemono.syncRoom(currentRoom);
+      }
+      const playersList = roomPlayersList(currentRoom);
+      const standalone = STANDALONE_BOARD_GAMES.has(targetGame);
+      for (const [client, info] of currentRoom.players) {
+        if (client.readyState !== 1) continue;
+        const seat = gameSeat(info);
+        client.send(JSON.stringify({
+          type: 'game_switched',
+          roomId: currentRoom._roomId,
+          previousGame,
+          game: targetGame,
+          mode: currentRoom.mode,
+          maxPlayers: currentRoom.maxPlayers,
+          minPlayers: minPlayersOf(currentRoom),
+          botNightmare: hasNightmareBot(currentRoom),
+          playerIndex: seat,
+          players: playersList,
+          phase: currentRoom.phase,
+          options: currentRoom.options,
+          isPrivate: !!currentRoom.isPrivate,
+          resumeToken: info.resumeToken,
+          common: common.publicSnapshot(currentRoom, info),
+          standalone,
+          ...(standalone && { state: viewFor(currentRoom, seat) }),
+        }));
+      }
+      return;
+    }
+
     if (currentRoom?.game === 'greenhat') {
       if (type === 'game_move') return gameRegistry.greenhat.roomMove(currentRoom, ws, data, broadcastGameView);
       return ws.send(JSON.stringify({ type: 'error', message: '请使用本局操作。' }));
@@ -1672,16 +1837,19 @@ wss.on('connection', (ws) => {
 
     // --- create_room ---
     if (type === 'create_room') {
-      const { game, lang, mode: rawMode } = data || {};
-      if (!LAUNCHED_GAMES.has(game) || !gameRegistry[game]) {
-        ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'invalid_game_type') }));
-        return;
-      }
+      const { game: requestedGame, lang, mode: rawMode, random: isRandom, candidates, excludeGame } = data || {};
       if (rawMode !== undefined && !PartyMode.isValid(rawMode)) {
         ws.send(JSON.stringify({ type: 'error', message: '无效的游戏模式。' }));
         return;
       }
       const roomMode = PartyMode.normalize(rawMode, PartyMode.DEFAULT_MODE);
+      const game = isRandom === true
+        ? pickRandomGame({ candidates, excludeGame, mode: roomMode })
+        : requestedGame;
+      if (!LAUNCHED_GAMES.has(game) || !gameRegistry[game]) {
+        ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'invalid_game_type') }));
+        return;
+      }
       ws._agent = !!(data && data.agent); // an AI client (mcp/): thinks slowly, cannot answer seat_waiting
       if (currentRoom) leaveCurrentRoom();
       const result = createRoom(ws, game, typeof lang === 'string' && lang ? lang : 'zh', roomMode);
@@ -1709,6 +1877,7 @@ wss.on('connection', (ws) => {
         common: common.publicSnapshot(currentRoom, currentRoom.players.get(ws)),
         roomId: result.roomId,
         game,
+        ...(isRandom === true && { randomPicked: true }),
         mode: currentRoom.mode,
         maxPlayers: currentRoom.maxPlayers, minPlayers: minPlayersOf(currentRoom), botNightmare: hasNightmareBot(currentRoom),
         playerIndex: 0,

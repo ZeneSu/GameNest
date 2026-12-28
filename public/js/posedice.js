@@ -1,5 +1,6 @@
 // Shared by same-device play and the room server. Face numbers are 1–6.
 const PoseDice = (() => {
+  const deckLib = typeof module === 'object' ? require('./party-deck') : (typeof PartyDeck !== 'undefined' ? PartyDeck : null);
   const tiers = ['light', 'medium', 'heavy'];
   const rounds = 3;
 
@@ -63,7 +64,8 @@ const PoseDice = (() => {
 
     if (!task) {
       if (move.action !== 'roll') return 'g_invalid_action';
-      const tier = tiers[Math.floor(random() * (tiers.indexOf(cap) + 1))];
+      const drawCap = deckLib ? deckLib.effectiveTierForRound(cap, state.round || 1, state) : cap;
+      const tier = tiers[Math.floor(random() * (tiers.indexOf(drawCap) + 1))];
       const faces = Array.from({ length: 4 }, () => Math.floor(random() * 6) + 1);
       state.task = { tier, faces, partner: next(state, seat, false), ...describeTask(tier, faces, deck) };
     } else if (move.action === 'choose') {

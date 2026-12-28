@@ -1,6 +1,7 @@
 // Shared by same-device play and the room server.
 const PartyWheel = (() => {
   const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
+  const deckLib = typeof module === 'object' ? require('./party-deck') : (typeof PartyDeck !== 'undefined' ? PartyDeck : null);
   const tiers = ['light', 'medium', 'heavy'];
   const rounds = 3;
   const START_CHIPS = 10;
@@ -184,9 +185,17 @@ const PartyWheel = (() => {
         const cleanTasks = modeLib && modeLib.isCouple(state._mode)
           ? modeLib.filterList(deck.tasks, state._mode, card => card.text)
           : deck.tasks;
-        const matches = cleanTasks.filter(card => tiers.indexOf(card.tier) <= tiers.indexOf(cap) &&
+        const round = (state.spins || 0) + 1;
+        const drawCap = deckLib ? deckLib.effectiveTierForRound(cap, round, state) : cap;
+        let matches = cleanTasks.filter(card => tiers.indexOf(card.tier) <= tiers.indexOf(drawCap) &&
           (special || card.tags.includes(id)));
-        const card = matches[Math.floor(random() * matches.length)];
+        if (!matches.length) {
+          matches = cleanTasks.filter(card => tiers.indexOf(card.tier) <= tiers.indexOf(cap) &&
+            (special || card.tags.includes(id)));
+        }
+        const card = deckLib
+          ? deckLib.pick(matches, { state, namespace: 'partywheel', keyOf: c => c.id || c.text, tierOf: c => c.tier, round, random })
+          : matches[Math.floor(random() * matches.length)];
         const neighbor = next(state, false);
         const betMissed = results.some(r => r.seat === seat && !r.won);
         state.task = { id: card.id, tier: card.tier, text: card.text, special, actor: seat, partner: neighbor, betMissed };
