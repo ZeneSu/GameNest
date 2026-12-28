@@ -277,7 +277,7 @@
     }
     const countLabel = chooseCount ? '待选人数' : c.autoCount ? '按到场人数' : counts[c.count];
     const mode = c.mode === 'couple' ? 'couple' : 'swap';
-    const modeLabel = mode === 'couple' ? '情侣模式' : '交换模式';
+    const modeLabel = mode === 'couple' ? '情侣模式' : '多人模式';
     const guidance = {
       partyludo: mode === 'couple'
         ? '轻松限 Level 1，进阶至 Level 3，挑战至 Level 5（仅纯情侣主题包）。'

@@ -23,7 +23,7 @@
       <div class="lb-logo">烛光小聚</div>
       <div class="party-mode-switch" id="modeSwitch" role="tablist" aria-label="游戏模式">
         <button type="button" role="tab" data-mode="couple" aria-selected="true" class="active">情侣模式</button>
-        <button type="button" role="tab" data-mode="swap" aria-selected="false">交换模式</button>
+        <button type="button" role="tab" data-mode="swap" aria-selected="false">多人模式</button>
       </div>
       <div class="lb-bar" id="headerBar">
         <div class="lb-search-wrap" id="searchWrap">
@@ -1269,7 +1269,7 @@ function syncModeUI() {
   if (hint) {
     hint.textContent = activeMode === 'couple'
       ? '18+ 仅限成年人参与 · 情侣模式（纯情侣角色与纯净题库） · 随时可跳过'
-      : '18+ 仅限成年人参与 · 交换模式（完整多角色与专属题库） · 随时可跳过';
+      : '18+ 仅限成年人参与 · 多人模式（完整多角色与专属题库） · 随时可跳过';
   }
 }
 
