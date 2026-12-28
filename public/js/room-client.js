@@ -63,6 +63,7 @@
 
   function hideResultOverlay() {
     if (el.overlay) el.overlay.style.display = 'none';
+    if (game === 'peachslots' && roomPhase === 'playing') syncGameActions();
     syncAnnounceBlock();
   }
 
@@ -924,7 +925,7 @@
             sheet.close();
             window.doRestart();
           });
-          if (isHost) {
+          if (isHost && (game !== 'peachslots' || peachReturnLocation() === 'menu')) {
             addItem(_t('return_to_room'), function() {
               sheet.close();
               window.doReturnToRoom();
@@ -1264,6 +1265,11 @@
     return !!state && ((state.winner !== null && state.winner !== undefined) || state.phase === 'over');
   }
 
+  function peachReturnLocation() {
+    if (el.overlay.style.display === 'flex') return 'result';
+    return isGameFinished() || players.length <= 1 ? 'stage' : 'menu';
+  }
+
   function restartLabel() {
     if (game !== 'crown' || isHost) return _t('restart');
     return pendingRestart ? '等待房主重新开始' : '请求房主重新开始';
@@ -1277,7 +1283,8 @@
     var alone = (players || []).length <= 1;
     el.gameActions.style.display = !spectating && (alone || isGameFinished()) ? '' : 'none';
     var toRoom = document.getElementById('stageToRoomBtn');
-    if (toRoom) toRoom.style.display = isHost ? '' : 'none';
+    const stageReturn = game !== 'peachslots' || peachReturnLocation() === 'stage';
+    if (toRoom) toRoom.style.display = isHost && stageReturn ? '' : 'none';
   }
 
   function showGame() {
@@ -2338,7 +2345,7 @@
     }
     slots.innerHTML = html;
     prevSeatKeys = seatKeys;
-    syncReadyProgress(game === 'crown' ? selectedSeats : 0);
+    syncReadyProgress(selectedSeats);
 
     // Tapping the chip steps the room's AI difficulty; tapping the card adds the AI.
     slots.querySelectorAll('[data-cycle-diff]').forEach(function(chip) {
@@ -2822,7 +2829,8 @@
   // "2/3 ready" bar. The element is kept between renders so the bar slides instead of jumping.
   function syncReadyProgress(target) {
     var humans = (players || []).filter(function(p) { return !p.isBot; });
-    const total = target || humans.length;
+    const useTarget = game === 'crown' || game === 'peachslots';
+    const total = (useTarget && target) || humans.length;
     var box = document.getElementById('readyProgress');
     if (total < 2) {
       if (box) box.hidden = true;
@@ -3403,6 +3411,7 @@
       el.resultSub._resultSig = resultSig;
     }
     overlay.style.display = 'flex';
+    if (game === 'peachslots') syncGameActions();
     if (window.Motion && typeof Motion.clearAnnouncements === 'function') Motion.clearAnnouncements();
     syncAnnounceBlock();
     var reveal = resultRevealArmed;
