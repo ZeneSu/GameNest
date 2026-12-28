@@ -1,9 +1,39 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { runInNewContext } = require('node:vm');
 const { LAUNCHED_GAMES } = require('../games/lib/launch');
 const catalog = require('../public/js/party-catalog');
 const truth = require('../games/truthdare');
 const crown = require('../games/crown');
+
+test('standalone pages load PartyUI once before inline calls and game renderers', () => {
+  const read = path => readFileSync(require.resolve('../public/' + path), 'utf8');
+  const ui = runInNewContext(read('js/party-ui.js') + '\nPartyUI', {
+    location: { pathname: '/greenhat.html', search: '' },
+    URLSearchParams,
+    document: { addEventListener() {} },
+    window: { addEventListener() {} },
+  });
+  for (const id of LAUNCHED_GAMES) {
+    const page = id === 'partyludo' ? 'party-ludo.html' : id + '.html';
+    const renderer = id === 'truthdare' ? 'truthdare-local' : id;
+    const html = read(page).replace(/<!--[\s\S]*?-->/g, '');
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+    const imports = scripts.map(([, attrs]) => attrs.match(/\bsrc=["']([^"']+)["']/)?.[1]);
+    const shared = imports.indexOf('/js/party-ui.js');
+    assert.ok(shared >= 0, page + ' must load /js/party-ui.js');
+    assert.equal(imports.lastIndexOf('/js/party-ui.js'), shared, page + ' loads PartyUI twice');
+    assert.doesNotMatch(scripts[shared][1], /\b(async|defer|module)\b/i, page);
+    const src = '/js/renderers/' + renderer + '.js';
+    assert.ok(imports.indexOf(src) > shared, page + ' must load PartyUI before ' + src);
+    const beforeUI = scripts.slice(0, shared).map(script => script[2]).join('\n');
+    assert.doesNotMatch(beforeUI, /\bPartyUI\./, page + ' calls PartyUI too early');
+    for (const [, method] of read(src.slice(1)).matchAll(/\bPartyUI\.(\w+)\s*\(/g)) {
+      assert.equal(typeof ui[method], 'function', page + ' requires PartyUI.' + method);
+    }
+  }
+});
 
 test('every launched game uses its registered room limits and category', () => {
   for (const id of LAUNCHED_GAMES) {
