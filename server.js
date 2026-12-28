@@ -1567,7 +1567,7 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
       gameMod.onPlayerLeft(room.state, info.index);
     }
     const skipped = room.phase === 'playing' && skipDisconnectedTurn(room);
-    broadcastSeatChange(room, info, hostLeft && room.game === 'crown');
+    broadcastSeatChange(room, info, hostLeft && ['crown', 'posedice', 'lovedice'].includes(room.game));
     if (room.phase === 'playing' && room.state && (skipped || dropped)) broadcastGameView(room);
     scheduleBotMove(room);
   } catch (e) {
@@ -1635,6 +1635,7 @@ wss.on('connection', (ws) => {
 
     if (typeof type === 'string' && type.startsWith('common:')) {
       if (!currentRoom) return;
+      const prevCap = common.effectiveCap(currentRoom);
       const code = common.update(currentRoom, ws, type, data || {});
       if (code) return ws.send(JSON.stringify({ type: 'common:error', code }));
       // A vacant low seat can leave a player outside the newly selected table.
@@ -1647,6 +1648,8 @@ wss.on('connection', (ws) => {
         const info = currentRoom.players.get(ws);
         info.name = uniqueRoomName(currentRoom, ws, info.name);
         broadcastRoom(currentRoom, { type: 'room_update', phase: currentRoom.phase, players: roomPlayersList(currentRoom) });
+      } else if (type === 'common:calibration' && common.effectiveCap(currentRoom) === prevCap) {
+        sendCommon(currentRoom, ws, currentRoom.players.get(ws));
       } else broadcastCommon(currentRoom);
       return;
     }

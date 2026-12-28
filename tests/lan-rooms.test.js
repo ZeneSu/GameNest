@@ -691,6 +691,9 @@ async function verifyPartyTurn(game, action) {
     if (game === 'partywheel') {
       assert.ok(state.sector >= 0 && state.sector < 12);
       assert.equal(typeof state.task.text, 'string');
+      assert.equal(state.angle % 360, (360 - state.sector * 30) % 360);
+      assert.equal(guestView.state.angle, state.angle);
+      assert.equal(guestView.state.prevAngle, state.prevAngle);
     } else if (game === 'posedice') {
       assert.equal(state.task.faces.length, 4);
       assert.ok(state.task.faces.every(face => Number.isInteger(face) && face >= 1 && face <= 6));
@@ -789,7 +792,7 @@ test('lovedice only sends own cup until reveal, resumes and enforces room Freeze
     const hands = [];
     for (const peer of [host, guest]) {
       const { state } = await waitForMessage(peer, 'game_started');
-      assert.deepEqual(Object.keys(state).sort(), ['bid', 'currentPlayer', 'losses', 'mine', 'result',
+      assert.deepEqual(Object.keys(state).sort(), ['bid', 'currentPlayer', 'left', 'losses', 'mine', 'result',
         'revision', 'roles', 'round', 'task', 'winner']);
       assert.equal(state.result, null);
       assert.equal(state.mine.length, 5);
@@ -1099,6 +1102,95 @@ test('truthdare double draw, host departure and single-player pause preserve aut
     assert.deepEqual(paused.history, [state.currentCard]);
     guest.send(draw);
     assert.equal((await waitForMessage(guest, 'error')).code, 'td_wait_players');
+    host.ws.close();
+    guest.ws.close();
+  });
+});
+
+test('posedice and lovedice continue play after 3p host leaves without draw end', async () => {
+  for (const game of ['posedice', 'lovedice']) {
+    await withServer('server.js', async () => {
+      const peers = [await client(), await client(), await client()];
+      const [host, seat1, seat2] = peers;
+      const { roomId } = await requestRoom(host, game);
+      for (const peer of [seat1, seat2]) {
+        peer.send({ type: 'join_room', data: { roomId } });
+        await waitForMessage(peer, 'room_joined');
+        peer.msgs.length = 0;
+        peer.send({ type: 'player_ready' });
+        await waitForMessage(peer, 'room_update');
+      }
+      host.send({ type: 'start_game' });
+      for (const peer of peers) {
+        await waitForMessage(peer, 'game_started');
+        peer.msgs.length = 0;
+      }
+      host.send({ type: 'leave_room', data: { release: true } });
+      const { hostIndex } = await waitForMessage(seat1, 'host_changed');
+      assert.ok(hostIndex === 1 || hostIndex === 2);
+      const leftMsg = await waitForMessage(seat1, 'player_left');
+      assert.equal(leftMsg.hostChanged, true);
+      const afterLeave = (await waitForMessage(seat1, 'game_state')).state;
+      assert.equal(afterLeave.winner, null);
+      assert.equal(afterLeave.currentPlayer, 1);
+      assert.deepEqual(afterLeave.left, [true, false, false]);
+      seat2.msgs.length = 0;
+      const nextMove = game === 'posedice'
+        ? { action: 'roll', revision: afterLeave.revision }
+        : { action: 'bid', qty: 2, face: 3, revision: afterLeave.revision };
+      seat1.send({ type: 'game_move', data: nextMove });
+      const nextState = (await waitForMessage(seat2, 'game_state')).state;
+      assert.equal(nextState.winner, null);
+      assert.equal(nextState.revision, afterLeave.revision + 1);
+      for (const peer of peers) peer.ws.close();
+    });
+  }
+});
+
+test('lovedice enforces server-side opening bid minimums for 2, 3 and 4 players', async () => {
+  await withServer('server.js', async () => {
+    for (const [count, min] of [[2, 2], [3, 4], [4, 5]]) {
+      const peers = [];
+      for (let i = 0; i < count; i++) peers.push(await client());
+      const [host, ...guests] = peers;
+      const { roomId } = await requestRoom(host, 'lovedice');
+      for (const guest of guests) {
+        guest.send({ type: 'join_room', data: { roomId } });
+        await waitForMessage(guest, 'room_joined');
+        guest.msgs.length = 0;
+        guest.send({ type: 'player_ready' });
+        await waitForMessage(guest, 'room_update');
+      }
+      host.send({ type: 'start_game' });
+      for (const peer of peers) {
+        await waitForMessage(peer, 'game_started');
+        peer.msgs.length = 0;
+      }
+      host.send({ type: 'game_move', data: { action: 'bid', qty: min - 1, face: 6, revision: 0 } });
+      assert.equal((await waitForMessage(host, 'error')).code, 'g_invalid_action');
+      host.send({ type: 'game_move', data: { action: 'bid', qty: min, face: 2, revision: 0 } });
+      const moved = (await waitForMessage(guests[0], 'game_state')).state;
+      assert.deepEqual(moved.bid, { qty: min, face: 2, seat: 0 });
+      for (const peer of peers) peer.ws.close();
+    }
+  });
+});
+
+test('partyludo private calibration does not notify other seats when effective cap is unchanged', async () => {
+  await withServer('server.js', async () => {
+    const [host, guest] = await Promise.all([client(), client()]);
+    const { roomId } = await requestRoom(host, 'partyludo');
+    guest.send({ type: 'join_room', data: { roomId } });
+    await waitForMessage(guest, 'room_joined');
+    await delay(50);
+    host.msgs.length = 0;
+    guest.msgs.length = 0;
+    // Room default intensity is medium; choosing green does not change effectiveCap.
+    guest.send({ type: 'common:calibration', data: { color: 'green' } });
+    const own = await waitForMessage(guest, 'common:snapshot');
+    assert.equal(own.common.calibration, 'green');
+    await delay(80);
+    assert.equal(host.msgs.filter(m => m.type === 'common:snapshot').length, 0);
     host.ws.close();
     guest.ws.close();
   });

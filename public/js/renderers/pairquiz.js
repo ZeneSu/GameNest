@@ -4,7 +4,67 @@
   const stages = ['相识', '换位', '相约'];
   const letter = seat => 'ABCD'[seat];
   const percent = value => value == null ? '—' : value + '%';
-  let root, view, me, state, roles, light, frozen, locked, timer, pendingTicket;
+  const saveKey = 'pairquiz.local.v1';
+  let root, view, me, state, roles, light, frozen, locked, timer, pendingTicket, deck, preset;
+
+  function save() {
+    try {
+      const snapshot = state ? {
+        phase: state.phase, stage: state.stage, mode: state.mode, startedAt: state.startedAt,
+        answers: state.answers, results: state.results,
+      } : null;
+      localStorage.setItem(saveKey, JSON.stringify({ preset, light: !!light, state: snapshot }));
+    } catch {
+      // Storage can be disabled in private browsing.
+    }
+  }
+
+  function validSaved(saved, count) {
+    if (!saved || ![1, 2, 3].includes(saved.stage) ||
+        saved.mode !== (count === 3 ? 'triangle' : 'all_pairs') ||
+        !Number.isFinite(saved.startedAt)) return false;
+    if (saved.phase === 'answer') {
+      if (!Array.isArray(saved.answers) || saved.answers.length !== count) return false;
+      const min = (saved.stage - 1) * 12;
+      const max = saved.stage * 12;
+      return saved.answers.every(row => Array.isArray(row) && row.length >= min && row.length <= max &&
+          row.every(choice => [0, 1, 2, null].includes(choice))) &&
+        saved.answers.some(row => row.length < max);
+    }
+    if (saved.phase === 'over') {
+      const pairs = count * (count - 1) / 2;
+      return Array.isArray(saved.results) && saved.results.length === pairs &&
+        saved.results.every(pair => Number.isInteger(pair?.a) && Number.isInteger(pair.b) &&
+          pair.a >= 0 && pair.b > pair.a && pair.b < count &&
+          Number.isInteger(pair.count) && pair.count >= 0 && pair.count <= 36 &&
+          (pair.percent === null || Number.isInteger(pair.percent)) &&
+          Array.isArray(pair.dimensions) && pair.dimensions.length === rules.dimensions.length);
+    }
+    return false;
+  }
+
+  function rebuildState(saved, count) {
+    const questions = deck.filter(q => !q.id.startsWith('light'));
+    const reserve = deck.filter(q => q.id.startsWith('light'));
+    if (saved.stage === 3 && light) questions.splice(24, 12, ...reserve);
+    return {
+      phase: saved.phase, winner: null, stage: saved.stage, mode: saved.mode, startedAt: saved.startedAt,
+      answers: saved.phase === 'answer' ? saved.answers.map(row => row.slice()) : Array.from({ length: count }, () => []),
+      left: [], tickets: [], results: saved.phase === 'over' ? saved.results : undefined,
+      questions, reserve,
+    };
+  }
+
+  function bindPause() {
+    const pause = document.getElementById('pqFreeze');
+    if (!pause) return;
+    pause.hidden = false;
+    pause.textContent = '暂停一下';
+    pause.onclick = () => {
+      onSafety({ frozen: !frozen });
+      pause.textContent = frozen ? '同意继续 · 解除暂停' : '暂停一下';
+    };
+  }
 
   function reset() {
     clearTimeout(timer);
@@ -59,6 +119,7 @@
     const move = { action: 'answer', id: view.question.id, choice };
     if (!local) return window.makeGameMove(move);
     rules.handleMove(move, state, me, light);
+    save();
     const next = rules.pending(state)[0];
     if (next != null && next !== me) locked = true;
     render(rules.playerView(state, next ?? me), local, next ?? me);
@@ -137,13 +198,22 @@
       <p>仅统计双方都作答的题目，— 表示暂无共同作答。</p>
       <small>证书仅含座位代号和分数。分享前请先征得所有人同意。</small>
       <button class="pq-primary">生成默契证书</button><div class="pq-image"></div>
-      ${local ? '<a href="/pairquiz.html">再来一局</a>' : ''}`);
+      ${local ? '<button data-again>再来一局</button>' : ''}`);
     root.querySelector('button').onclick = () => {
       if (locked || frozen) return;
       if (local) return certificate(view.results);
       // Request authorization through game_move so Freeze also gates generation on the server.
       pendingTicket = Date.now();
       window.makeGameMove({ action: 'certificate', ticket: pendingTicket });
+    };
+    const again = root.querySelector('[data-again]');
+    if (again) again.onclick = () => {
+      state = null;
+      reset();
+      const pause = document.getElementById('pqFreeze');
+      if (pause) pause.hidden = true;
+      save();
+      showSetup();
     };
   }
 
@@ -171,11 +241,8 @@
     }
   }
 
-  async function setup() {
-    root = local;
-    root.textContent = '正在加载问卷…';
-    const response = await fetch('/pairquiz.json');
-    const deck = await response.json();
+  function showSetup() {
+    state = null;
     card(`<header>同屏轮玩 · 18+</header><h2>色心成双</h2>
       <p>三阶段，每人每次接手答 12 题。全部完成后看两两默契。请先确认每个人同意参与，随时可跳过或暂停。</p>
       <label>座位预设<select>${Object.entries(ROLE_PRESETS).map(([id, preset]) =>
@@ -183,19 +250,52 @@
       <label><input type="checkbox"> 第三阶段使用轻松备用题</label>
       <details data-rules><summary>如何计分</summary>相同选项 1 分，相邻 0.7 分，相隔两档 0.2 分。跳过的题不计分。</details>
       <button class="pq-primary">开始交接</button>`);
-    const pause = document.getElementById('pqFreeze');
+    const select = root.querySelector('select');
+    const input = root.querySelector('input');
+    if (preset && Object.hasOwn(ROLE_PRESETS, preset)) select.value = preset;
+    if (light !== undefined) input.checked = light;
+    select.onchange = input.onchange = () => {
+      preset = select.value;
+      light = !!input.checked;
+      save();
+    };
     root.querySelector('button').onclick = () => {
-      roles = Object.values(ROLE_PRESETS[root.querySelector('select').value]);
-      light = root.querySelector('input').checked;
+      preset = select.value;
+      roles = Object.values(ROLE_PRESETS[preset]);
+      light = !!input.checked;
       state = rules.createState();
       rules.initGame(state, roles.length, deck);
-      pause.hidden = false;
-      pause.onclick = () => {
-        onSafety({ frozen: !frozen });
-        pause.textContent = frozen ? '同意继续 · 解除暂停' : '暂停一下';
-      };
+      save();
+      bindPause();
       render(rules.playerView(state, 0), root, 0);
     };
+  }
+
+  function restore() {
+    let saved;
+    try {
+      saved = JSON.parse(localStorage.getItem(saveKey));
+    } catch {
+      return showSetup();
+    }
+    if (!saved || typeof saved.preset !== 'string' || !Object.hasOwn(ROLE_PRESETS, saved.preset) ||
+        typeof saved.light !== 'boolean') return showSetup();
+    preset = saved.preset;
+    light = saved.light;
+    roles = Object.values(ROLE_PRESETS[preset]);
+    if (!validSaved(saved.state, roles.length)) return showSetup();
+    state = rebuildState(saved.state, roles.length);
+    bindPause();
+    const next = rules.pending(state)[0] ?? 0;
+    render(rules.playerView(state, next), root, next);
+  }
+
+  async function setup() {
+    root = local;
+    root.textContent = '正在加载问卷…';
+    const response = await fetch('/pairquiz.json');
+    deck = await response.json();
+    restore();
   }
 
   reset();

@@ -25,7 +25,8 @@
     const swap = local ? settings.count === 4 : window.roomCommon?.preset === '4p_swap';
     const role = swap ? roles[i % 2] : roles[Math.min(i, 2)];
     const label = swap ? ['夫妻A夫', '夫妻A妻', '夫妻B夫', '夫妻B妻'][i] : rules.roles[role];
-    return { name: seat?.label || label, role, mixed: false, ids: [] };
+    const nick = !local && (seat?.nickname || window.getPlayerName?.(i));
+    return { name: nick || label, role, mixed: false, ids: [] };
   }
 
   function options(entries, selected) {
@@ -235,7 +236,9 @@
     const canAct = local || me === active;
     const animate = roll && lastRoll !== undefined && roll.number !== lastRoll && (card || winner !== null);
     const face = roll?.face;
+    const displayFace = face || 5;
     const action = card ? '查看任务' : '掷骰';
+    const buttonText = roll ? `${face} 点 · ${winner !== null ? '已到达' : action}` : (canAct ? action : '等待掷骰');
     lastRoll = roll?.number ?? 0;
     root.innerHTML = `<section class="pl-board">
       <div class="pl-track">${track(active)}${players.map((player, i) => player.left ? '' :
@@ -245,9 +248,9 @@
         <div class="pl-dock">
           <strong class="party-handoff" aria-live="polite">${PartyUI.avatar(turnSeat, turnName)}<span>${turn}</span></strong>
           ${local ? '<button id="stopFlight">返回配置</button>' : ''}
-          <button id="rollFlight" aria-label="${action}${roll ? ' · ' + face + ' 点' : ''}" ${(card ? animate : !canAct || winner !== null) ? 'disabled' : ''}>
-            <span class="pl-die" aria-hidden="true" style="--roll-duration:${rollDuration}ms">${(face ? pips[face - 1] : []).map(pos =>
-              `<i style="grid-area:${Math.ceil(pos / 3)}/${(pos - 1) % 3 + 1}"></i>`).join('')}</span>${action}</button>
+          <button id="rollFlight" class="pl-roll-btn" aria-label="${action}${roll ? ' · ' + face + ' 点' : ''}" ${(card ? animate : !canAct || winner !== null) ? 'disabled' : ''}>
+            <span class="pl-die" aria-hidden="true" style="--roll-duration:${rollDuration}ms">${pips[displayFace - 1].map(pos =>
+              `<i style="grid-area:${Math.ceil(pos / 3)}/${(pos - 1) % 3 + 1}"></i>`).join('')}</span><span class="pl-roll-label">${buttonText}</span></button>
         </div>
         <footer>${players.map((p, i) => p.left ? '' :
           `<span class="pl-score${i === active ? ' pl-active' : ''}" style="--seat:${colors[i]}"><b>${i+1}</b><span>${name(i)}</span><small>${p.step}/52</small></span>`).join('')}</footer>
@@ -362,6 +365,7 @@
         clearTimeout(animation);
         animation = pendingResult = null;
         lastRoll = dismissedRoll = undefined;
+        settings.seats = [];
         root.replaceChildren();
         root = null;
       },

@@ -170,3 +170,95 @@ test('a Freeze cancels a certificate in flight and thaw requires a fresh 800 ms 
   assert.equal(image.width, 1080);
   assert.doesNotMatch(lines.join(''), /私密昵称/);
 });
+
+test('local refresh restores pairquiz progress behind handoff, restart keeps settings', async () => {
+  const ROLE_PRESETS = require('../public/js/party-roles');
+  const data = new Map();
+  const storage = { setItem: (k, v) => data.set(k, v), getItem: k => data.get(k) };
+
+  async function localPage() {
+    let unlock, button, again, select, input, choices, skip, confirm;
+    const pause = {};
+    const root = {
+      set innerHTML(html) {
+        this.page = html;
+        button = { isConnected: true };
+        again = { isConnected: true };
+        select = { value: '3p_hwb' };
+        input = { checked: false };
+        skip = {};
+        confirm = {};
+        choices = { children: [], append(child) { this.children.push(child); } };
+      },
+      querySelector: key => ({ button, '[data-again]': again, select, input, h2: {}, '.pq-choices': choices })[key],
+      querySelectorAll: () => [skip, confirm],
+      replaceChildren() { this.page = ''; },
+    };
+    const document = {
+      getElementById: id => id === 'localPair' ? root : pause,
+      createElement: () => ({ setAttribute() {} }),
+    };
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/renderers/pairquiz'), 'utf8'), {
+      PartyUI: { avatar: () => '' },
+      localStorage: storage,
+      window: { PairQuiz: rules }, document, ROLE_PRESETS, fetch: async () => ({ json: async () => deck }),
+      clearTimeout() {}, setTimeout(fn, ms) { assert.equal(ms, 800); unlock = fn; },
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    return {
+      root, pause,
+      get button() { return button; },
+      get again() { return again; },
+      get select() { return select; },
+      get input() { return input; },
+      get choices() { return choices; },
+      get confirm() { return confirm; },
+      get unlock() { return unlock; },
+    };
+  }
+
+  const first = await localPage();
+  first.select.value = '4p_swap';
+  first.input.checked = true;
+  first.select.onchange();
+  first.button.onclick();
+  first.unlock();
+  first.button.onclick();
+  for (let i = 0; i < 3; i++) {
+    first.choices.children[0].onclick();
+    first.confirm.onclick();
+  }
+
+  const refreshed = await localPage();
+  assert.match(refreshed.root.page, /交接保护中/);
+  assert.equal(refreshed.pause.hidden, false);
+  refreshed.unlock();
+  refreshed.button.onclick();
+  assert.match(refreshed.root.page, /A 席 · 4 \/ 12/);
+
+  // Complete all 3 stages for 4 seats (remaining 9 for seat 0, then 11 more blocks of 12).
+  for (let i = 0; i < 9; i++) {
+    refreshed.choices.children[0].onclick();
+    refreshed.confirm.onclick();
+  }
+  for (let block = 1; block < 12; block++) {
+    refreshed.unlock();
+    refreshed.button.onclick();
+    for (let i = 0; i < 12; i++) {
+      refreshed.choices.children[0].onclick();
+      refreshed.confirm.onclick();
+    }
+  }
+  refreshed.unlock();
+  refreshed.button.onclick();
+  assert.match(refreshed.root.page, /生成默契证书/);
+
+  refreshed.again.onclick();
+  const restarted = await localPage();
+  assert.equal(restarted.select.value, '4p_swap');
+  assert.equal(restarted.input.checked, true);
+  assert.match(restarted.root.page, /开始交接/);
+
+  storage.setItem('pairquiz.local.v1', '{');
+  assert.match((await localPage()).root.page, /开始交接/);
+});
