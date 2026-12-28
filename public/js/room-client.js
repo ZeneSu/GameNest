@@ -1,5 +1,6 @@
 // public/js/room-client.js
 (function() {
+  if (PartyUI.redirecting) return;
   const el = {};
   function cacheElements() {
     ['notifyBar','status','overlay','boardArea','waitingRoom','waitingSlots','waitingStatus','playerBar','resultOverlay','resultText','resultSub','gameStage','gameActions','profileEdit','readyBtn','startGameBtn','addBotBtn','gameOptions','seatSwapModal','seatSwapGrid','seatSwapHint','nameInput','avatarEmoji','qrImage','qrRoomCode','roomBadge','muteBtn','gameMenuBtn','fsEnterBtn','fsExitBtn','shareLinkBtn'].forEach(function(id) {
@@ -779,7 +780,7 @@
     };
     ws.onclose = () => {
       if (sock !== ws) return; // superseded by a newer socket
-      PartyUI.end();
+      if (!PartyUI.entering) PartyUI.end();
       endStart();
       if (!terminalRoomError && !leavingOnPurpose) {
         var bar = el.notifyBar;
@@ -796,7 +797,7 @@
   }
 
   function joinRoom() {
-    PartyUI.begin('正在进入房间');
+    PartyUI.enterRoom();
     send('join_room', { roomId, resumeToken, lang: window.__ACTIVE_LANG || 'zh',
       ...(game === 'coupleundercover' && { game }) });
   }
@@ -3549,7 +3550,7 @@
     box.querySelector('.ready-missing-names').textContent = PartyUI.leaveHint;
     var leaveBtn = box.querySelector('[data-act="leave"]');
     var stayBtn = box.querySelector('[data-act="stay"]');
-    leaveBtn.textContent = '离开房间';
+    leaveBtn.textContent = '确认离开';
     stayBtn.textContent = _t('leave_confirm_stay');
     leaveBtn.addEventListener('click', function() {
       leaveConfirmSheet.close();

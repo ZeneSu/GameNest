@@ -216,6 +216,10 @@
     const roll = card || winner !== null ? state.roll : null;
     const name = i => PartyUI.avatar(i, players[i].config.name) + escape(players[i].config.name);
     const active = winner === null ? (card?.executor ?? currentPlayer) : null;
+    const turnSeat = winner ?? active;
+    const turnName = players[turnSeat].config.name;
+    const prefix = card ? '执行 · ' : (roll || state.rollCount ? '轮到 ' : '先手 · ');
+    const turn = winner !== null ? escape(turnName) + ' 获胜' : prefix + escape(turnName);
     const canAct = local || me === active;
     const animate = roll && lastRoll !== undefined && roll.number !== lastRoll && (card || winner !== null);
     const face = roll?.face;
@@ -227,7 +231,7 @@
           style="--seat:${colors[i]};${place(rules.paths[i][animate && i === roll.seat ? roll.from : player.step])}">${i+1}</b>`).join('')}</div>
       <aside class="pl-tower">
         <div class="pl-dock">
-          <strong aria-live="polite">${winner !== null ? name(winner) + ' 获胜' : card ? '执行 · ' + name(active) : (roll || state.rollCount ? '轮到 ' : '先手 · ') + name(currentPlayer)}</strong>
+          <strong class="party-handoff" aria-live="polite">${PartyUI.avatar(turnSeat, turnName)}<span>${turn}</span></strong>
           ${local ? '<button id="stopFlight">返回配置</button>' : ''}
           <button id="rollFlight" aria-label="${action}${roll ? ' · ' + face + ' 点' : ''}" ${(card ? animate : !canAct || winner !== null) ? 'disabled' : ''}>
             <span class="pl-die" aria-hidden="true" style="--roll-duration:${rollDuration}ms">${(face ? pips[face - 1] : []).map(pos =>

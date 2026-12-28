@@ -215,11 +215,12 @@
   document.addEventListener('visibilitychange', conceal);
 
   function connect() {
+    if (PartyUI.redirecting) return;
     const tokenKey = 'desireauction-' + room;
     let resumeToken;
     try { resumeToken = sessionStorage.getItem(tokenKey); } catch {}
     if (!resumeToken || !/^\d{6}$/.test(room)) {
-      status.textContent = '请从大厅输入六位房间号加入。';
+      status.textContent = '无法恢复座位，请检查会话存储。';
       return;
     }
     let joined = false;

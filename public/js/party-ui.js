@@ -1,5 +1,26 @@
 const PartyUI = (() => {
   let busy, delay, timeout, banner, dismiss;
+  // A new tab can inherit sessionStorage from its opener. Only a lobby handoff
+  // or a reload of this history entry should reconnect directly to that seat.
+  function routeInvite() {
+    const page = location.pathname.match(/^\/([a-z0-9-]+)\.html$/i);
+    const code = new URLSearchParams(location.search).get('room');
+    if (!page || page[1] === 'index' || !code) return false;
+    const key = page[1] + '-' + code;
+    try {
+      if (sessionStorage.getItem(key) &&
+          (sessionStorage.getItem('pendingBoard') === key || history.state?.board === key)) {
+        sessionStorage.removeItem('pendingBoard');
+        history.replaceState({ ...history.state, board: key }, '');
+        return false;
+      }
+    } catch {}
+    location.replace('/?room=' + encodeURIComponent(code));
+    return true;
+  }
+
+  const redirecting = routeInvite();
+
   function message(text) {
     const node = document.createElement('div');
     node.className = 'party-message';
@@ -22,8 +43,27 @@ const PartyUI = (() => {
     dismiss = setTimeout(() => banner.remove(), 4000);
   }
 
+  let entry, entryTimer;
+  let disabled = [];
+
+  function enterRoom(lobby = false) {
+    if (entry || delay) return false;
+    entry = message('正在进入房间…');
+    entry.style.top = '0';
+    entry.classList.add('party-entry');
+    entry.setAttribute('role', 'status');
+    if (lobby) {
+      disabled = Array.from(document.querySelectorAll(
+        '#joinBtn:enabled, #resumeBtn:enabled, #quickCreate:enabled, button[data-game]:enabled, .lan-room-card:enabled'
+      ));
+      for (const button of disabled) button.disabled = true;
+    }
+    entryTimer = setTimeout(() => location.replace('/?entryTimeout=1'), 15000);
+    return true;
+  }
+
   function begin(text) {
-    if (delay) return false;
+    if (entry || delay) return false;
     delay = setTimeout(() => {
       busy = message(text + '…');
       busy.setAttribute('role', 'status');
@@ -36,6 +76,11 @@ const PartyUI = (() => {
   }
 
   function end() {
+    clearTimeout(entryTimer);
+    entry?.remove();
+    entry = null;
+    for (const button of disabled) button.disabled = false;
+    disabled = [];
     clearTimeout(delay);
     clearTimeout(timeout);
     delay = null;
@@ -44,15 +89,16 @@ const PartyUI = (() => {
 
   function dialog(title, content, confirm) {
     const modal = document.createElement('dialog');
-    modal.className = 'party-dialog';
+    const leaving = content === leaveHint;
+    modal.className = leaving ? 'party-dialog party-leave' : 'party-dialog';
     modal.setAttribute('aria-label', title);
     modal.innerHTML = '<h2></h2><div class="party-body"></div><form method="dialog"><button value="cancel"></button></form>';
     modal.querySelector('h2').textContent = title;
     modal.querySelector('.party-body').append(content);
-    modal.querySelector('button[value="cancel"]').textContent = confirm ? '取消' : '关闭';
+    modal.querySelector('button[value="cancel"]').textContent = leaving ? '继续留下' : confirm ? '取消' : '关闭';
     if (confirm) {
       const button = document.createElement('button');
-      button.textContent = '确认';
+      button.textContent = leaving ? '确认离开' : '确认';
       button.value = 'confirm';
       modal.querySelector('form').append(button);
     }
@@ -111,15 +157,18 @@ const PartyUI = (() => {
         location.replace('/');
       });
     };
-    begin('正在进入房间');
+    enterRoom();
     socket.addEventListener('message', event => {
       const msg = JSON.parse(event.data);
-      if (['room_joined', 'game_started', 'game_state', 'error', 'kicked'].includes(msg.type)) end();
+      if (['room_joined', 'game_started', 'game_state', 'error', 'kicked', 'seat_replaced'].includes(msg.type)) end();
       if (msg.type === 'error') notice(msg.message);
     });
-    socket.addEventListener('close', end);
+    socket.addEventListener('close', () => { if (!entry) end(); });
   }
 
   window.addEventListener('pageshow', event => { if (event.persisted) end(); });
-  return { begin, end, notice, dialog, avatar, range, countOptions, seatLabel, leaveHint, bindBoard };
+  return {
+    redirecting, enterRoom, get entering() { return !!entry; },
+    begin, end, notice, dialog, avatar, range, countOptions, seatLabel, leaveHint, bindBoard
+  };
 })();

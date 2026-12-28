@@ -198,9 +198,10 @@
   };
 
   function connect() {
+    if (PartyUI.redirecting) return;
     let token;
     try { token = sessionStorage.getItem('redline-' + room); } catch {}
-    if (room !== null && (!/^\d{6}$/.test(room) || !token)) return clearBoard('请在大厅输入六位房号加入。');
+    if (room !== null && (!/^\d{6}$/.test(room) || !token)) return clearBoard('无法恢复座位，请检查会话存储。');
     let joined = false;
     PartyUI.begin('正在连接房间');
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
@@ -214,7 +215,7 @@
         socket.onclose = null;
         socket.close();
         try { sessionStorage.removeItem('redline-' + room); } catch {}
-        return clearBoard('房间或座位已失效，请回大厅重新加入。');
+        return clearBoard(msg.message || '房间或座位已失效，请回大厅重新加入。');
       }
       if (msg.type === 'error') {
         // A concurrent move may have advanced the revision before Freeze arrived.
@@ -230,7 +231,7 @@
         room = msg.roomId;
         try {
           sessionStorage.setItem('redline-' + room, msg.resumeToken);
-          history.replaceState(null, '', '?room=' + room);
+          history.replaceState({ board: 'redline-' + room }, '', '?room=' + room);
         } catch {
           socket.onclose = null;
           socket.close();
@@ -262,7 +263,7 @@
       if (joined && (msg.players || msg.state || msg.options || ['host_changed', 'player_index_updated'].includes(msg.type))) render();
     };
     socket.onclose = () => {
-      clearBoard('连接中断，正在重连…');
+      if (!PartyUI.entering) clearBoard('连接中断，正在重连…');
       setTimeout(connect, 1200);
     };
   }

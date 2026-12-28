@@ -53,3 +53,63 @@ dialog.party-dialog, #tutorialOverlay .rd-dialog {
 }
 body.gn-in-play .game-topbar .back-btn .back-label { display: inline; font-size: 13px; }
 body > nav { padding-top: max(8px, env(safe-area-inset-top)); }
+
+.party-message.party-entry {
+  inset: 0;
+  width: auto;
+  max-width: none;
+  justify-content: center;
+  background: #1d1311f5;
+  color: #fff4df;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  font: 600 17px/1.5 system-ui, sans-serif;
+}
+.party-entry::before { flex: none; }
+.party-message[role=alert] { color: #fff4df; background: #39241f; }
+
+#leaveConfirmSheet .ui-sheet, dialog.party-leave {
+  background: #30231e;
+  color: #fff4df;
+}
+#leaveConfirmSheet :is(.ready-missing-names, .ui-sheet-title),
+dialog.party-leave :is(h2, .party-body) { color: #fff4df; }
+#leaveConfirmSheet .ready-missing-actions, dialog.party-leave form { flex-wrap: wrap; }
+#leaveConfirmSheet [data-act], dialog.party-leave button {
+  white-space: nowrap;
+  width: auto;
+  min-width: 0;
+  padding: 10px 14px;
+  background: #52453e;
+  color: #fff4df;
+  border: 1px solid #a8917c;
+}
+#leaveConfirmSheet [data-act=leave], dialog.party-leave button[value=confirm] {
+  background: #ae303b;
+  border-color: #e97177;
+  color: white;
+}
+
+.party-handoff {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45em;
+  min-width: 0;
+}
+h2.party-handoff { flex-direction: column; }
+.party-handoff > .gn-av {
+  position: relative;
+  flex: none;
+  width: 1.4em;
+  height: 1.4em;
+  line-height: 1;
+}
+.party-handoff > span:last-child {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.pl-dock .party-handoff { justify-content: flex-start; }
+.pl-dock .party-handoff > span:last-child { overflow: hidden; text-overflow: ellipsis; }

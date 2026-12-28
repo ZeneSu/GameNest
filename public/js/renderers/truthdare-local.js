@@ -31,7 +31,7 @@
 
   function pass() {
     const name = '玩家 ' + (state.currentPlayer + 1);
-    root.innerHTML = `<h2>请传给 ${PartyUI.avatar(state.currentPlayer, name)} ${name}</h2>
+    root.innerHTML = `<h2 class="party-handoff">${PartyUI.avatar(state.currentPlayer, name)}<span>请传给 ${name}</span></h2>
       <button>本人已接手</button>`;
     root.querySelector('button').onclick = choose;
   }
