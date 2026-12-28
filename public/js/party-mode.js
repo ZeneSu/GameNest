@@ -4,7 +4,7 @@ const PartyMode = (() => {
   const MODES = ['couple', 'swap'];
   const DEFAULT_MODE = 'couple';
   const STORAGE_KEY = 'gn_party_mode';
-  const LABELS = { couple: '情侣模式', swap: '交换模式' };
+  const LABELS = { couple: '情侣模式', swap: '多人模式' };
 
   // Words that must never appear in couple-mode roles, titles, or drawn cards/tasks.
   const BLACKLIST = [
