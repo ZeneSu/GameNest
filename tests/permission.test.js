@@ -274,19 +274,19 @@ test('permission rooms enforce seats, tokens, Freeze and shared handoffs', { tim
   await request(shared, 'set_option', { key: 'count', value: 3 }, 'room_update');
   ({ state } = await request(shared, 'start_game', {}, 'game_started'));
   assert.equal(state.players.length, 3);
-  assert.equal(state.card, null);
-  await move(shared, 'apply', 'error');
-  ({ state } = await move(shared, 'accept'));
+  assert.equal(state.handoff, false);
   const card = state.card;
+  assert.ok(card && card.text);
   ({ state } = await move(shared, 'apply'));
   assert.equal(state.currentPlayer, 1);
-  assert.equal(state.card, null);
-  ({ state } = await move(shared, 'accept'));
+  assert.equal(state.phase, 'authorize');
+  assert.equal(state.handoff, false);
   assert.deepEqual(state.card, card);
   ({ state } = await move(shared, 'freeze'));
-  ({ state } = await move(shared, 'resume'));
   assert.equal(state.card, null);
-  assert.equal(state.handoff, true);
+  ({ state } = await move(shared, 'resume'));
+  assert.deepEqual(state.card, card);
+  assert.equal(state.handoff, false);
 });
 
 test('MCP switches rooms via create and join without bypassing the current phase', { timeout: 15000 }, async t => {

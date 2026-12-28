@@ -67,3 +67,64 @@ blockquote { margin: 12px 0; padding: 16px; border-radius: 8px; background: #ffe
 :root[data-theme="light"] button { background: #6B1829; color: #FFFCF7; }
 :root[data-theme="light"] #freeze { background: #6B1829; color: #FFFCF7; }
 :root[data-theme="light"] blockquote { background: #F7F2EB; color: #261016; border: 1px solid #6b182926; }
+
+/* Permission oral-read + long-press consent controls */
+.perm-guide {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255, 207, 155, 0.08);
+  font-size: 0.94rem;
+}
+.perm-hold-wrap {
+  flex: 1 1 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.perm-hold-btn {
+  position: relative;
+  overflow: hidden;
+  min-height: 54px;
+  width: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: #3a1d2b;
+  color: var(--gold);
+  border: 2px solid var(--gold);
+}
+.perm-hold-btn .perm-hold-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0%;
+  background: var(--gold);
+  opacity: 0.35;
+  pointer-events: none;
+  transition: width 40ms linear;
+}
+.perm-hold-btn.is-holding {
+  transform: scale(0.99);
+}
+.perm-hold-btn .perm-hold-label {
+  position: relative;
+  z-index: 1;
+}
+.perm-hold-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+:root[data-theme="light"] .perm-guide {
+  background: #F7F2EB;
+  color: #261016;
+}
+:root[data-theme="light"] .perm-hold-btn {
+  background: #FFFCF7;
+  color: #6B1829;
+  border-color: #6B1829;
+}
+:root[data-theme="light"] .perm-hold-btn .perm-hold-fill {
+  background: #6B1829;
+  opacity: 0.22;
+}

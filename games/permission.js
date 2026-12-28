@@ -100,7 +100,7 @@ function finish(state, notice) {
 }
 
 function enter(state, phase, seat) {
-  state.handoff = state.shared && (phase === 'apply' || seat !== state.currentPlayer);
+  state.handoff = false;
   state.currentPlayer = seat;
   state.phase = phase;
   state.startedAt = Date.now();
@@ -169,7 +169,7 @@ function handleMove(move, state, seat) {
     else if (action === 'resume') {
       state.startedAt += Date.now() - state.pausedAt;
       state.frozenBy = null;
-      state.handoff = state.shared;
+      state.handoff = false;
     } else return invalid;
   } else if (action === 'freeze') {
     state.frozenBy = actor;
