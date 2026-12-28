@@ -223,3 +223,127 @@ test('ready progress denominator follows selected room count for crown and other
     assert.equal(box.textContent, '2/3');
   }
 });
+
+test('crown local refresh restores round, progress, names and hides pause on result pages', () => {
+  const data = new Map();
+  const storage = { setItem: (k, v) => data.set(k, v), getItem: k => data.get(k) };
+
+  function mountLocal() {
+    let nameInputs = [];
+    const namesBox = {
+      set innerHTML(html) {
+        this.html = html;
+        nameInputs = [...html.matchAll(/placeholder="([^"]*)" value="([^"]*)"/g)]
+          .map(([, placeholder, value]) => ({ placeholder, value }));
+      },
+      get innerHTML() { return this.html; },
+    };
+    const controls = {
+      '#royalCount': { value: '2' },
+      '#royalCap': { value: 'light' },
+      '#royalNames': namesBox,
+      '#royalA': { value: '1' },
+      '#royalB': { value: '2' },
+      button: {},
+    };
+    const root = {
+      querySelector: key => controls[key],
+      querySelectorAll(key) {
+        if (key === '#royalNames input' || key === 'input') return nameInputs;
+        this.buttons = Array.from((this.innerHTML || '').matchAll(/data-action="(\w+)"(?: data-id="([^"]+)")?/g),
+          ([, action, id]) => ({ dataset: { action, id: id || 'medium0' }, isConnected: true }));
+        return this.buttons;
+      },
+    };
+    const elements = { royalLocal: root, royalFreeze: { hidden: true }, royalPause: { showModal() {} } };
+    const context = {
+      localStorage: storage,
+      PartyUI: { avatarLabel: (seat, name, label) => label },
+      document: { getElementById: id => elements[id], addEventListener() {} },
+      window: { addEventListener() {} },
+    };
+    for (const script of ['party-roles', 'party-freeze', 'crown', 'renderers/crown']) {
+      vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + script), 'utf8'), context);
+    }
+    return {
+      controls, root, elements,
+      get inputs() { return nameInputs; },
+      click(action) { root.buttons.find(btn => btn.dataset.action === action).onclick(); },
+    };
+  }
+
+  // Draft names and settings survive refresh before starting.
+  const draft = mountLocal();
+  draft.controls['#royalCount'].value = '3';
+  draft.controls['#royalCap'].value = 'medium';
+  draft.controls['#royalCount'].onchange();
+  draft.inputs[0].value = '阿星';
+  draft.inputs[0].oninput();
+  draft.inputs[1].value = '阿月';
+  draft.inputs[1].oninput();
+  draft.inputs[2].value = '阿阳';
+  draft.inputs[2].oninput();
+
+  const refreshedDraft = mountLocal();
+  assert.equal(refreshedDraft.controls['#royalCount'].value, '3');
+  assert.equal(refreshedDraft.controls['#royalCap'].value, 'medium');
+  assert.deepEqual(refreshedDraft.inputs.map(i => i.value), ['阿星', '阿月', '阿阳']);
+  assert.equal(refreshedDraft.elements.royalFreeze.hidden, true);
+
+  // Start, pass through 3 draws, refresh before issuing command -> restores names and handoff safely.
+  refreshedDraft.controls.button.onclick();
+  assert.equal(refreshedDraft.elements.royalFreeze.hidden, false);
+  for (let i = 0; i < 3; i++) {
+    refreshedDraft.click('show');
+    refreshedDraft.click('hide');
+  }
+  const resumedOrder = mountLocal();
+  assert.match(resumedOrder.root.innerHTML, /抽到王冠的人/);
+  assert.equal(resumedOrder.elements.royalFreeze.hidden, false);
+  resumedOrder.click('show');
+  resumedOrder.click('issue');
+  assert.match(resumedOrder.root.innerHTML, /揭晓时刻/);
+
+  // Refresh during execute phase -> restores execute phase, command and custom names.
+  const resumedExec = mountLocal();
+  assert.match(resumedExec.root.innerHTML, /揭晓时刻/);
+  assert.match(resumedExec.root.innerHTML, /阿星|阿月|阿阳/);
+  assert.equal(resumedExec.elements.royalFreeze.hidden, false);
+
+  // Complete round -> result page hides pause button both immediately and after refresh.
+  resumedExec.click('complete');
+  assert.match(resumedExec.root.innerHTML, /本轮已完成/);
+  assert.equal(resumedExec.elements.royalFreeze.hidden, true);
+  const resumedDone = mountLocal();
+  assert.match(resumedDone.root.innerHTML, /本轮已完成/);
+  assert.equal(resumedDone.elements.royalFreeze.hidden, true);
+
+  // Corrupt storage falls back to setup.
+  storage.setItem('crown.local.v1', '{bad');
+  assert.match(mountLocal().root.innerHTML, /全员同意，开始抽签/);
+
+  // Online syncGameActions hides global pause button on crown result phases.
+  const source = fs.readFileSync('public/js/room-client.js', 'utf8');
+  const section = (a, b) => source.slice(source.indexOf(a), source.indexOf(b));
+  const freezeBtn = { hidden: false };
+  const box = { style: {}, querySelector: () => ({ style: {} }) };
+  const ctx = {
+    game: 'crown',
+    players: [{ isHost: true }, {}],
+    state: { phase: 'command', winner: null },
+    isHost: true,
+    spectating: false,
+    el: { overlay: { style: {} }, gameActions: box },
+    document: { getElementById: () => box, querySelector: sel => sel === '#roomSafety .freeze' ? freezeBtn : null },
+    _t: k => k,
+  };
+  const { syncGameActions } = vm.runInNewContext(
+    section('function isGameFinished(', 'function showGame(') + '({ syncGameActions })', ctx);
+  syncGameActions();
+  assert.equal(freezeBtn.hidden, false);
+  for (const phase of ['done', 'cancelled', 'skipped', 'stopped']) {
+    ctx.state = { phase, winner: phase === 'stopped' ? -1 : null };
+    syncGameActions();
+    assert.equal(freezeBtn.hidden, true, 'crown should hide freeze on phase ' + phase);
+  }
+});

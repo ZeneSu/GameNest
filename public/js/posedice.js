@@ -45,7 +45,16 @@ const PoseDice = (() => {
     return true;
   }
 
-  function handleMove(move, state, seat, cap, random = Math.random) {
+  function describeTask(tier, faces, deck) {
+    if (!deck || !deck[tier]) return {};
+    const words = deck[tier].map((column, i) => column[faces[i] - 1]);
+    if (faces.includes(6)) return { words, text: null };
+    const [action, part, pose, time] = words;
+    const interaction = tier === 'light' ? `对着搭档的${part}${action}` : `${action}搭档的${part}`;
+    return { words, text: `${pose} · ${interaction} · ${time}` };
+  }
+
+  function handleMove(move, state, seat, cap, random = Math.random, deck = null) {
     const task = state.task;
     const partnerSkip = move?.action === 'skip' && seat === task?.partner;
     if (state.winner !== null || state.left[seat] !== false ||
@@ -56,12 +65,13 @@ const PoseDice = (() => {
       if (move.action !== 'roll') return 'g_invalid_action';
       const tier = tiers[Math.floor(random() * (tiers.indexOf(cap) + 1))];
       const faces = Array.from({ length: 4 }, () => Math.floor(random() * 6) + 1);
-      state.task = { tier, faces, partner: next(state, seat, false) };
+      state.task = { tier, faces, partner: next(state, seat, false), ...describeTask(tier, faces, deck) };
     } else if (move.action === 'choose') {
       const { die, face } = move;
       if (!Number.isInteger(die) || task.faces[die] !== 6 ||
           !Number.isInteger(face) || face < 1 || face > 5) return 'g_invalid_action';
       task.faces[die] = face;
+      Object.assign(task, describeTask(task.tier, task.faces, deck));
     } else if (move.action === 'skip' || (move.action === 'complete' && !task.faces.includes(6))) {
       state.turns[state.currentPlayer]++;
       advance(state);
@@ -70,6 +80,6 @@ const PoseDice = (() => {
     return null;
   }
 
-  return { tiers, rounds, createState, initGame, handleMove, limit, leave };
+  return { tiers, rounds, createState, initGame, describeTask, handleMove, limit, leave };
 })();
 if (typeof module === 'object') module.exports = PoseDice;

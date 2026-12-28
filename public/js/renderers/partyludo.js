@@ -24,7 +24,7 @@
     return typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   }
   const key = currentMode() === 'couple' ? 'gn.partyLudo.couple.v1' : 'gn.partyLudo.v1';
-  let root, state, me, library, animation, lastRoll, loading, pendingResult, dismissedRoll;
+  let root, state, me, library, animation, lastRoll, lastFace, loading, pendingResult, dismissedRoll;
   let settings = { count: currentMode() === 'couple' ? 2 : 3, seats: [], edits: [] };
 
   function save() {
@@ -299,7 +299,8 @@
     const canAct = local || me === active;
     const animate = roll && lastRoll !== undefined && roll.number !== lastRoll && (card || winner !== null);
     const face = roll?.face;
-    const displayFace = face || 5;
+    if (Number.isInteger(face) && face >= 1 && face <= 6) lastFace = face;
+    const displayFace = face || lastFace || 5;
     const action = card ? '查看任务' : '掷骰';
     const buttonText = roll ? `${face} 点 · ${winner !== null ? '已到达' : action}` : (canAct ? action : '等待掷骰');
     lastRoll = roll?.number ?? 0;
@@ -312,11 +313,11 @@
           <strong class="party-handoff" aria-live="polite">${PartyUI.avatar(turnSeat, turnName)}<span>${turn}</span></strong>
           ${local ? '<button id="stopFlight">返回配置</button>' : ''}
           <button id="rollFlight" class="pl-roll-btn" aria-label="${action}${roll ? ' · ' + face + ' 点' : ''}" ${(card ? animate : !canAct || winner !== null) ? 'disabled' : ''}>
-            <span class="pl-die" aria-hidden="true" style="--roll-duration:${rollDuration}ms">${pips[displayFace - 1].map(pos =>
+            <span class="pl-die" data-face="${displayFace}" aria-hidden="true" style="--roll-duration:${rollDuration}ms">${pips[displayFace - 1].map(pos =>
               `<i style="grid-area:${Math.ceil(pos / 3)}/${(pos - 1) % 3 + 1}"></i>`).join('')}</span><span class="pl-roll-label">${buttonText}</span></button>
         </div>
         <footer>${players.map((p, i) => p.left ? '' :
-          `<span class="pl-score${i === active ? ' pl-active' : ''}" style="--seat:${colors[i]}"><b>${i+1}</b><span>${name(i)}</span><small>${p.step}/52</small></span>`).join('')}</footer>
+          `<span class="pl-score${i === active ? ' pl-active' : ''}" data-score-seat="${i}" style="--seat:${colors[i]}"><b>${i+1}</b><span>${name(i)}</span><small>${animate && i === roll.seat ? roll.from : p.step}/52</small></span>`).join('')}</footer>
       </aside>
     </section>`;
     if (local) root.querySelector('#stopFlight').onclick = () => {
@@ -328,15 +329,19 @@
     dice.onclick = () => card ? showCard(canAct) : move('roll');
     if (!animate) return finishRoll(canAct);
     const piece = root.querySelector(`.pl-piece[data-seat="${roll.seat}"]`);
+    const score = root.querySelector(`.pl-score[data-score-seat="${roll.seat}"] small`);
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       piece.style.cssText += ';' + place(rules.paths[roll.seat][players[roll.seat].step]);
+      if (score) score.textContent = players[roll.seat].step + '/52';
       return finishRoll(canAct);
     }
     dice.classList.add('rolling');
     let step = roll.from;
     function advance() {
+      dice.classList?.remove?.('rolling');
       const [row, col] = rules.paths[roll.seat][++step];
       piece.style.gridArea = (row + 1) + '/' + (col + 1);
+      if (score) score.textContent = step + '/52';
       if (step < players[roll.seat].step) animation = setTimeout(advance, 110);
       else animation = setTimeout(() => finishRoll(canAct), 220);
     }
@@ -345,8 +350,14 @@
 
   function finishRoll(canAct) {
     animation = null;
+    const dice = root?.querySelector('#rollFlight');
+    dice?.classList?.remove?.('rolling');
+    if (state.roll) {
+      const score = root?.querySelector(`.pl-score[data-score-seat="${state.roll.seat}"] small`);
+      if (score && state.players[state.roll.seat]) score.textContent = state.players[state.roll.seat].step + '/52';
+    }
     if (state.card) {
-      root.querySelector('#rollFlight').disabled = false;
+      if (dice) dice.disabled = false;
       if (dismissedRoll !== state.roll.number) showCard(canAct);
     }
     const finish = pendingResult;
@@ -404,7 +415,7 @@
     if (state.phase === 'setup') {
       clearTimeout(animation);
       animation = pendingResult = null;
-      dismissedRoll = lastRoll = null;
+      dismissedRoll = lastRoll = lastFace = null;
       if (root.querySelector('.pl-packs')) return;
       if (!local && me >= 0 && state.players[me].config && !settings.seats[me]) {
         settings.seats[me] = JSON.parse(JSON.stringify(state.players[me].config));
@@ -428,6 +439,7 @@
         clearTimeout(animation);
         animation = pendingResult = null;
         lastRoll = dismissedRoll = undefined;
+        lastFace = null;
         settings.seats = [];
         root.replaceChildren();
         root = null;

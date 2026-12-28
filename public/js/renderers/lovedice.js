@@ -13,6 +13,7 @@
   let root = local;
   let state, me, names, cap, count;
   let frozen = false;
+  let screen = 'handoff';
   const saveKey = currentMode() === 'couple' ? 'lovedice.local.couple.v1' : 'lovedice.local.v1';
 
   function escape(value) {
@@ -90,7 +91,7 @@
     state = saved.state;
     if (!state.result) LoveDice.restoreHands(state, saved.hands);
     pause.hidden = false;
-    pause.onclick = () => { frozen = true; handoff(); };
+    pause.onclick = () => { conceal(); frozen = true; handoff(); };
     me = state.currentPlayer;
     if (state.result) draw();
     else handoff();
@@ -154,12 +155,14 @@
       LoveDice.initGame(state, names.length, currentMode());
       save();
       pause.hidden = false;
+      screen = 'handoff';
       handoff();
     };
-    pause.onclick = () => { frozen = true; handoff(); };
+    pause.onclick = () => { conceal(); frozen = true; handoff(); };
   }
 
   function handoff() {
+    if (!frozen) screen = 'handoff';
     me = state.currentPlayer;
     root.innerHTML = `<section class="ld-mask"><div class="ps-panel ld">
       <div class="ld-cup"></div><h2>${frozen ? '全桌已暂停' : '请把设备交给 ' + name(me)}</h2>
@@ -168,8 +171,11 @@
       ${frozen ? '' : '<button id="ldStop">暂停一下</button>'}
       <p><a href="/">离开房间</a></p></div></section>`;
     root.querySelector('button').onclick = () => {
-      if (frozen) { frozen = false; handoff(); }
-      else draw();
+      if (frozen) {
+        frozen = false;
+        if (screen === 'play') draw();
+        else handoff();
+      } else draw();
     };
     if (!frozen) root.querySelector('#ldStop').onclick = pause.onclick;
   }
@@ -238,6 +244,7 @@
   }
 
   function draw() {
+    if (local) screen = 'play';
     const { bid, currentPlayer, roles, result, revision } = state;
     const active = activeCount();
     const max = active * 5;

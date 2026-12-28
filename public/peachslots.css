@@ -14,6 +14,15 @@
   max-width: 640px;
   min-height: 48px;
 }
+.ps-local nav button {
+  min-height: 34px;
+  padding: 5px 11px;
+  font-size: 13px;
+  background: transparent;
+  color: #c5ad91;
+  border-color: #655134;
+}
+.ps-local nav button:hover { color: #ffe3b3; border-color: #a88350; }
 .ps-local a, .ps-panel a { color: #dfc086; }
 .ps-panel {
   box-sizing: border-box;

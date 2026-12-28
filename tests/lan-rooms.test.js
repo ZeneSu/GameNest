@@ -869,15 +869,17 @@ test('crown shrinks four seats to three after host departure without losing read
     assert.equal(before[2].ready, true);
     host.send({ type: 'leave_room', data: { release: true } });
     const { hostIndex } = await waitForMessage(last, 'host_changed');
-    const successor = peers[hostIndex - 1];
-    for (const peer of peers) {
-      assert.equal((await waitForMessage(peer, 'player_left')).hostChanged, true);
+    const successor = peers[hostIndex];
+    for (const [index, peer] of peers.entries()) {
+      assert.equal((await waitForMessage(peer, 'player_index_updated')).playerIndex, index);
+      const leftMsg = await waitForMessage(peer, 'player_left');
+      assert.equal(leftMsg.hostChanged, true);
+      assert.deepEqual(leftMsg.players.map(p => p.index), [0, 1, 2]);
     }
     successor.send({ type: 'start_game' });
     assert.equal((await waitForMessage(successor, 'error')).message, errors.lovedice_count);
     successor.send({ type: 'common:set_count', data: { count: '3' } });
-    for (const [index, peer] of peers.entries()) {
-      assert.equal((await waitForMessage(peer, 'player_index_updated')).playerIndex, index);
+    for (const peer of peers) {
       const signal = AbortSignal.timeout(3000);
       while (!peer.msgs.some(m => m.common?.target === 3)) await once(peer.ws, 'message', { signal });
       const { players, common } = peer.msgs.find(m => m.common?.target === 3);
@@ -1134,6 +1136,7 @@ test('posedice and lovedice continue play after 3p host leaves without draw end'
       const leftMsg = await waitForMessage(seat1, 'player_left');
       assert.equal(leftMsg.hostChanged, true);
       const afterLeave = (await waitForMessage(seat1, 'game_state')).state;
+      await waitForMessage(seat2, 'game_state');
       assert.equal(afterLeave.winner, null);
       assert.equal(afterLeave.currentPlayer, 1);
       assert.deepEqual(afterLeave.left, [true, false, false]);
@@ -1148,6 +1151,48 @@ test('posedice and lovedice continue play after 3p host leaves without draw end'
       for (const peer of peers) peer.ws.close();
     });
   }
+});
+
+test('crown compacts seats without empty gap when host leaves waiting room', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const p1 = await client();
+    const p2 = await client();
+    const { roomId } = await requestRoom(host, 'crown');
+    host.send({ type: 'common:set_count', data: { count: '3' } });
+    await waitForMessage(host, 'common:snapshot');
+    for (const peer of [p1, p2]) {
+      peer.send({ type: 'join_room', data: { roomId } });
+      await waitForMessage(peer, 'room_joined');
+    }
+    await waitForMessage(p1, 'player_joined');
+    await waitForMessage(p1, 'common:snapshot');
+    p1.msgs.length = 0;
+    p2.send({ type: 'player_ready' });
+    await waitForMessage(p1, 'room_update');
+    await waitForMessage(p1, 'common:snapshot');
+    p1.msgs.length = 0;
+    p2.msgs.length = 0;
+
+    host.send({ type: 'leave_room', data: { release: true } });
+    const leftMsg = await waitForMessage(p1, 'player_left');
+    assert.deepEqual(leftMsg.players.map(p => p.index), [0, 1]);
+    assert.equal(leftMsg.players.some(p => p.isHost), true);
+    const snap = await new Promise((resolve, reject) => {
+      const check = () => {
+        const hit = p1.msgs.findLast(m => m.type === 'common:snapshot' && m.common?.seats?.length === 2);
+        if (hit) resolve(hit);
+      };
+      const timer = setTimeout(() => reject(new Error('timed out waiting for compacted common:snapshot')), 3000);
+      p1.ws.on('message', () => { check(); });
+      check();
+      p1.ws.once('close', () => clearTimeout(timer));
+    });
+    assert.deepEqual(snap.common.seats.map(s => s.index), [0, 1]);
+    // Seat 2 (now index 1) retained ready state after compaction.
+    assert.equal(leftMsg.players.find(p => p.index === 1).ready, true);
+    for (const peer of [host, p1, p2]) peer.ws.close();
+  });
 });
 
 test('lovedice enforces server-side opening bid minimums for 2, 3 and 4 players', async () => {

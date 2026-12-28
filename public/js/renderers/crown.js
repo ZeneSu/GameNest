@@ -8,48 +8,170 @@
   let view, names, king, cursor;
   let visible = false;
   let frozen = false;
+  let savedCount = null;
+  let savedCap = null;
+  let draftNames = [];
 
   function currentMode() {
     const online = !local && window.roomCommon?.mode;
     if (online === 'couple' || online === 'swap') return online;
     return typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   }
+  const saveKey = currentMode() === 'couple' ? 'crown.local.couple.v1' : 'crown.local.v1';
+
+  function escape(value) {
+    return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+  }
+
+  function save() {
+    if (!local || typeof localStorage === 'undefined') return;
+    try {
+      const snapshot = table.roles ? {
+        _mode: table._mode || currentMode(),
+        roles: table.roles.slice(),
+        cap: table.cap,
+        phase: table.phase,
+        command: table.command ? { ...table.command, targets: table.command.targets.slice() } : null,
+        winner: table.winner,
+        round: table.round,
+        revision: table.revision,
+        skippedRounds: (table.skippedRounds || []).slice(),
+      } : null;
+      const deal = table.roles && typeof Crown.exportDeal === 'function' ? Crown.exportDeal(table) : null;
+      localStorage.setItem(saveKey, JSON.stringify({
+        count: savedCount || names?.length || 2,
+        cap: savedCap || table.cap || 'light',
+        draftNames: draftNames.slice(0, 4),
+        names: names ? names.slice() : null,
+        state: snapshot,
+        deal,
+        cursor: Number.isInteger(cursor) ? cursor : 0,
+        king: Number.isInteger(king) ? king : null,
+      }));
+    } catch {
+      // Storage can be disabled in private browsing.
+    }
+  }
+
+  function validSaved(saved) {
+    const mode = currentMode();
+    const count = saved?.count;
+    const game = saved?.state;
+    if (![2, 3, 4].includes(count) || !Object.hasOwn(levels, saved?.cap)) return false;
+    if (!Array.isArray(saved.names) || saved.names.length !== count ||
+        !saved.names.every(label => typeof label === 'string' && label.length > 0 && label.length <= 12)) return false;
+    const expectedRoles = Crown.roles(count, mode);
+    if (!game || !Array.isArray(game.roles) || game.roles.length !== count ||
+        game.roles.some((role, i) => role !== expectedRoles[i]) ||
+        !Object.hasOwn(levels, game.cap) ||
+        !['command', 'execute', 'done', 'cancelled', 'skipped', 'stopped'].includes(game.phase) ||
+        !(game.winner === null || game.winner === -1) ||
+        !Number.isInteger(game.round) || game.round < 1 ||
+        !Number.isSafeInteger(game.revision) || game.revision < 0 ||
+        !Array.isArray(game.skippedRounds) ||
+        !game.skippedRounds.every(r => Number.isInteger(r) && r >= 1)) return false;
+    if (game.phase === 'command' || game.phase === 'execute') {
+      const deal = saved.deal;
+      if (!deal || !Array.isArray(deal.numbers) || deal.numbers.length !== count) return false;
+      const sorted = deal.numbers.slice().sort((a, b) => a - b);
+      if (!sorted.every((n, i) => n === i + 1)) return false;
+      if (!Number.isInteger(deal.king) || deal.king < 0 || deal.king >= count) return false;
+    }
+    if (game.phase === 'execute') {
+      const cmd = game.command;
+      if (!cmd || !Object.hasOwn(levels, cmd.level) || typeof cmd.text !== 'string' ||
+          !Array.isArray(cmd.targets) || cmd.targets.length !== 2 || cmd.targets[0] === cmd.targets[1] ||
+          !cmd.targets.every(n => Number.isInteger(n) && n >= 1 && n <= count)) return false;
+    } else if (game.command !== null) return false;
+    if (!Number.isInteger(saved.cursor) || saved.cursor < 0 || saved.cursor > count) return false;
+    if (saved.king !== null && (!Number.isInteger(saved.king) || saved.king < 0 || saved.king >= count)) return false;
+    return true;
+  }
+
+  function restore() {
+    let saved = null;
+    try {
+      if (typeof localStorage !== 'undefined') saved = JSON.parse(localStorage.getItem(saveKey));
+    } catch {
+      return setup();
+    }
+    if ([2, 3, 4].includes(saved?.count)) savedCount = saved.count;
+    if (Object.hasOwn(levels, saved?.cap)) savedCap = saved.cap;
+    if (Array.isArray(saved?.draftNames)) {
+      draftNames = saved.draftNames.slice(0, 4).map(v => typeof v === 'string' ? v.slice(0, 12) : '');
+    }
+    if (!validSaved(saved)) return setup();
+    names = saved.names.slice();
+    if (!draftNames.length) draftNames = names.slice();
+    Object.assign(table, saved.state, { _mode: currentMode() });
+    if (saved.deal && typeof Crown.restoreDeal === 'function') Crown.restoreDeal(table, saved.deal);
+    cursor = saved.cursor;
+    king = saved.king;
+    conceal();
+  }
 
   function setup() {
     const mode = currentMode();
     const isCouple = mode === 'couple';
+    const freezeBtn = document.getElementById('royalFreeze');
+    if (freezeBtn) freezeBtn.hidden = true;
+    const initialCount = savedCount || 2;
+    const initialCap = savedCap || 'light';
     root.innerHTML = `<section class="royal royal-setup">
       <header>${art}<h1>国王游戏</h1><strong>${isCouple ? '情侣模式 · 同屏传机' : '情侣 / 绿帽版 · 同屏传机'}</strong>
         <p>每人一枚暗号，另抽一位国王。<br>国王盲点两个号码，也可能点到自己。</p>
       </header>
       <div>
-        <label>参与人数<select id="royalCount"><option value="2">2 人${isCouple ? '' : ' · 情侣'}</option>
-          <option value="3">3 人${isCouple ? '' : ' · 绿帽'}</option><option value="4">4 人${isCouple ? '' : ' · 绿帽'}</option></select></label>
+        <label>参与人数<select id="royalCount"><option value="2"${initialCount === 2 ? ' selected' : ''}>2 人${isCouple ? '' : ' · 情侣'}</option>
+          <option value="3"${initialCount === 3 ? ' selected' : ''}>3 人${isCouple ? '' : ' · 绿帽'}</option><option value="4"${initialCount === 4 ? ' selected' : ''}>4 人${isCouple ? '' : ' · 绿帽'}</option></select></label>
         <div id="royalNames"></div>
-        <label>全员上限<select id="royalCap"><option value="light">轻松 · 隔空</option>
-          <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 拥吻</option></select></label>
+        <label>全员上限<select id="royalCap"><option value="light"${initialCap === 'light' ? ' selected' : ''}>轻松 · 隔空</option>
+          <option value="medium"${initialCap === 'medium' ? ' selected' : ''}>进阶 · 轻触</option><option value="heavy"${initialCap === 'heavy' ? ' selected' : ''}>挑战 · 拥吻</option></select></label>
         ${consent}<button class="royal-gold">全员同意，开始抽签</button>
       </div></section>`;
-    const draftNames = [];
     const count = root.querySelector('#royalCount');
-    count.onchange = () => {
+    const capSelect = root.querySelector('#royalCap');
+    if (savedCount) count.value = String(savedCount);
+    if (savedCap) capSelect.value = savedCap;
+    const syncDrafts = () => {
       const existing = root.querySelectorAll('#royalNames input') || [];
       existing.forEach((input, i) => {
         if (input && typeof input.value === 'string') draftNames[i] = input.value;
       });
-      root.querySelector('#royalNames').innerHTML = Crown.roles(+count.value, mode).map((role, i) => {
-        const value = (draftNames[i] || '')
-          .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+    };
+    count.onchange = () => {
+      syncDrafts();
+      savedCount = +count.value;
+      savedCap = capSelect.value;
+      root.querySelector('#royalNames').innerHTML = Crown.roles(savedCount, mode).map((role, i) => {
+        const value = escape(draftNames[i] || '');
         return `<label>${role}<input maxlength="12" placeholder="玩家 ${i + 1}" value="${value}"></label>`;
       }).join('');
+      const inputs = root.querySelectorAll('#royalNames input') || [];
+      inputs.forEach((input, i) => {
+        if (!input) return;
+        input.oninput = () => {
+          draftNames[i] = input.value;
+          save();
+        };
+      });
+      save();
+    };
+    capSelect.onchange = () => {
+      syncDrafts();
+      savedCap = capSelect.value;
+      save();
     };
     count.onchange();
     root.querySelector('button').onclick = () => {
-      names = Array.from(root.querySelectorAll('input'), input =>
-        (input.value.trim() || input.placeholder).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'));
+      const inputs = Array.from(root.querySelectorAll('input'));
+      names = inputs.map(input => (input.value.trim() || input.placeholder));
+      draftNames = inputs.map(input => input.value.trim());
+      savedCount = names.length;
+      savedCap = capSelect.value;
       table._mode = mode;
-      Crown.initGame(table, names.length, root.querySelector('#royalCap').value, mode);
-      document.getElementById('royalFreeze').hidden = false;
+      Crown.initGame(table, names.length, savedCap, mode);
       startDraw();
     };
   }
@@ -57,6 +179,7 @@
   function startDraw() {
     cursor = 0;
     king = null;
+    save();
     conceal();
   }
 
@@ -68,7 +191,8 @@
   }
 
   function name(i) {
-    return PartyUI.avatarLabel(i, names[i], names[i] + ' · ' + view.roles[i]);
+    const safe = escape(names[i]);
+    return PartyUI.avatarLabel(i, names[i], safe + ' · ' + view.roles[i]);
   }
 
   function handoff() {
@@ -128,6 +252,10 @@
       return;
     }
     const active = ['command', 'execute'].includes(view.phase);
+    if (local) {
+      const freezeBtn = document.getElementById('royalFreeze');
+      if (freezeBtn) freezeBtn.hidden = !active;
+    }
     const mode = currentMode();
     const editionLabel = mode === 'couple' ? '情侣模式' : (view.roles.length === 2 ? '情侣' : '绿帽') + '版';
     root.innerHTML = `<section class="royal">
@@ -161,6 +289,7 @@
     if (action === 'hide') {
       if (Crown.playerView(table, cursor).mine.crowned) king = cursor;
       cursor++;
+      save();
       return conceal();
     }
     const move = { action, revision: view.revision };
@@ -175,7 +304,10 @@
     if (action === 'complete') seat = seatFor(view.command.targets[0]);
     if (Crown.handleMove(move, table, seat)) return;
     if (action === 'next' || action === 'skip') startDraw();
-    else conceal();
+    else {
+      save();
+      conceal();
+    }
   }
 
   if (local) {
@@ -189,7 +321,7 @@
     });
     window.addEventListener('pagehide', conceal);
     document.addEventListener('visibilitychange', conceal);
-    setup();
+    restore();
   } else {
     window.gameRenderers = window.gameRenderers || new Map();
     window.gameRenderers.set('crown', {

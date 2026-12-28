@@ -144,12 +144,20 @@ test('local handoff, hold to peek, blur and global pause never leave dice visibl
   pause.onclick();
   bid.onclick();
   assert.match(root.innerHTML, /全桌已暂停/);
+  // Unpausing from the bidding page returns directly to the bidding page, not handoff, with dice concealed.
   controls.button.onclick();
-  assert.match(root.innerHTML, /请把设备交给 Alice/);
-  controls.button.onclick();
+  assert.match(root.innerHTML, /轮到 Alice/);
+  assert.match(root.innerHTML, /ld-hold/);
+  assert.doesNotMatch(root.innerHTML, /请把设备交给 Alice/);
+  assert.equal(tray.innerHTML, '');
   bid.onclick();
   assert.match(root.innerHTML, /请把设备交给 Bob/);
   assert.doesNotMatch(root.innerHTML, /ld-die|ld-hold/);
+  // Pausing while on handoff returns to handoff after unpausing.
+  controls['#ldStop'].onclick();
+  assert.match(root.innerHTML, /全桌已暂停/);
+  controls.button.onclick();
+  assert.match(root.innerHTML, /请把设备交给 Bob/);
 });
 
 test('local refresh restores lovedice round and hands behind handoff, restart keeps settings', () => {

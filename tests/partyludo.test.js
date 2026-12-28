@@ -637,3 +637,101 @@ test('theme selection modal toggles full-row highlight state and styles for sele
 
   assert.match(css, /\.pl-packs label\.is-selected,\s*\.pl-packs label:has\(input:checked\)\s*\{[^}]*border:\s*2px solid var\(--accent\)[^}]*background:/s);
 });
+
+test('partyludo die final face matches rolled pips, stays stable across turns, button keeps size and progress syncs with piece animation', async () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const renderer = fs.readFileSync(require.resolve('../public/js/renderers/partyludo'), 'utf8');
+  const css = fs.readFileSync(require.resolve('../public/party-ludo.css'), 'utf8');
+
+  // Button stability and contained roll animation rules.
+  assert.match(css, /\.pl-root #rollFlight\s*\{[^}]*min-width:\s*176px;[^}]*min-height:\s*66px;/s);
+  assert.match(css, /\.pl-die\s*\{[^}]*flex:\s*0 0 52px;/s);
+  assert.match(css, /\.pl-roll-label\s*\{[^}]*min-width:/s);
+  assert.doesNotMatch(css, /@keyframes pl-roll\s*\{[^}]*rotateX\(110deg\)/s);
+
+  const active = start(2);
+  let storage = JSON.stringify({ count: 2, seats: active.players.map(p => p.config), edits: [], state: active });
+  const timers = [];
+  const pieces = new Map();
+  const scores = new Map();
+  let rollBtn;
+  let html = '';
+  const local = {
+    classList: { add() {} },
+    set innerHTML(value) {
+      html = value;
+      pieces.clear();
+      scores.clear();
+      const cls = new Set();
+      rollBtn = {
+        disabled: /id="rollFlight"[^>]*disabled/.test(value),
+        classList: { add: c => cls.add(c), remove: c => cls.delete(c), contains: c => cls.has(c) },
+      };
+      for (const [, seat] of value.matchAll(/data-seat="(\d+)" class="pl-piece"/g)) {
+        pieces.set(seat, { style: {} });
+      }
+      for (const [, seat, text] of value.matchAll(/data-score-seat="(\d+)"[^>]*><b>\d+<\/b><span>[\s\S]*?<\/span><small>([^<]+)<\/small>/g)) {
+        scores.set(seat, { textContent: text });
+      }
+    },
+    get innerHTML() { return html; },
+    querySelector(sel) {
+      if (sel === '.pl-board, .pl-setup') return local;
+      if (sel === '#rollFlight') return rollBtn;
+      const pieceMatch = sel.match(/\.pl-piece\[data-seat="(\d+)"\]/);
+      if (pieceMatch) return pieces.get(pieceMatch[1]);
+      const scoreMatch = sel.match(/\.pl-score\[data-score-seat="(\d+)"\] small/);
+      if (scoreMatch) return scores.get(scoreMatch[1]);
+      return {};
+    },
+    querySelectorAll: () => [],
+    append(modal) { this.card = modal; },
+  };
+  let acceptBtn;
+  vm.runInNewContext(renderer, {
+    PartyUI: { avatar: () => '' },
+    PartyLudo: rules,
+    window: {},
+    document: {
+      getElementById: () => local,
+      createElement: () => {
+        acceptBtn = {};
+        return {
+          show() {},
+          addEventListener() {},
+          querySelector: sel => sel === '.primary' ? acceptBtn : ({}),
+        };
+      },
+    },
+    localStorage: { getItem: () => storage, setItem: (_, v) => { storage = v; } },
+    fetch: async () => ({ json: async () => structuredClone(themes) }),
+    Math: Object.assign(Object.create(Math), { random: () => 3 / 6 }), // forces face = 4
+    clearTimeout,
+    setTimeout(fn) { timers.push(fn); },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+
+  rollBtn.onclick();
+  assert.equal(rollBtn.classList.contains('rolling'), true);
+  assert.match(html, /data-face="4"/);
+  assert.equal(html.match(/<i style="grid-area:/g).length, 4);
+  // Before piece animation steps run, progress stays at roll.from (0/52), not jumping to 4/52.
+  assert.equal(scores.get('0').textContent, '0/52');
+
+  for (let expectedStep = 1; expectedStep <= 4; expectedStep++) {
+    timers.shift()();
+    assert.equal(rollBtn.classList.contains('rolling'), false);
+    const [r, c] = rules.paths[0][expectedStep];
+    assert.equal(pieces.get('0').style.gridArea, (r + 1) + '/' + (c + 1));
+    assert.equal(scores.get('0').textContent, `${expectedStep}/52`);
+  }
+  timers.shift()(); // finishRoll
+  assert.equal(rollBtn.disabled, false);
+  assert.equal(scores.get('0').textContent, '4/52');
+
+  // After accepting the task (clearing state.roll), die keeps the last rolled face (4), not resetting to 5.
+  acceptBtn.onclick();
+  assert.match(html, /data-face="4"/);
+  assert.equal(html.match(/<i style="grid-area:/g).length, 4);
+});

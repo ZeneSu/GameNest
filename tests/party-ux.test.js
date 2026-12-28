@@ -138,3 +138,27 @@ test('host ready count, seat card badge, ready button, and waiting room info sta
     assert.equal(fn(guestReady), true, game + ' ready guest');
   }
 });
+
+test('waiting room disables start until all ready, intensity has default selected state, pause button is subtle and stays below overlays', () => {
+  const roomClient = readFileSync(require.resolve('../public/js/room-client'), 'utf8');
+  const gameHtml = readFileSync(require.resolve('../public/game.html'), 'utf8');
+  const ludoCss = readFileSync(require.resolve('../public/party-ludo.css'), 'utf8');
+
+  // Waiting room start button disables whenever any seated player is not ready.
+  assert.match(roomClient, /const canStart = enoughSeats && waiting\.length === 0;/);
+
+  // Intensity select has explicit default selected option and boundary buttons show default selected state.
+  assert.match(roomClient, /const selectedColor = c\.calibration \|\| 'green';/);
+  assert.match(roomClient, /option value="\$\{key\}"\$\{key === c\.intensity \? ' selected' : ''\}/);
+  assert.match(roomClient, /data-color="\$\{color\}" aria-pressed="\$\{selectedColor === color\}"/);
+
+  // Pause button is unobtrusive (transparent/muted, not wine primary) and does not float above modal masks.
+  assert.doesNotMatch(gameHtml, /#roomSafety button\[aria-pressed=true\],\s*#roomSafety \.freeze/);
+  assert.match(gameHtml, /#roomSafety \.freeze\s*\{[^}]*background:\s*transparent;/);
+  assert.doesNotMatch(gameHtml, /body\.gn-in-play:has\(\.pl-dialog\[open\]\) #roomSafety/);
+  const safetyZ = Number(gameHtml.match(/#roomSafety\s*\{[^}]*z-index:\s*(\d+)/)?.[1]);
+  const maskZ = Number(ludoCss.match(/\.pl-root:has\(\.pl-dialog\[open\]\)::before[^{]*\{[^}]*z-index:\s*(\d+)/)?.[1]);
+  const localFreezeZ = Number(ludoCss.match(/#localFreeze\s*\{[^}]*z-index:\s*(\d+)/)?.[1]);
+  assert.ok(safetyZ > 0 && safetyZ < maskZ, `roomSafety z-index (${safetyZ}) should stay below dialog mask (${maskZ})`);
+  assert.ok(localFreezeZ > 0 && localFreezeZ < maskZ, `localFreeze z-index (${localFreezeZ}) should stay below dialog mask (${maskZ})`);
+});

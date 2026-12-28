@@ -1466,15 +1466,15 @@ function compactSeats(room) {
 function removeSeat(room, roomId, ws, info) {
   room.players.delete(ws);
   room.readyPlayers.delete(info.index);
-  if (room.hostWS === ws) {
-    room.hostWS = pickNewHost(room);
-    broadcastHostChanged(room);
-  }
   if (room.players.size === 0) {
     clearAllRoomTimers(room);
     if (rooms.get(roomId) === room) rooms.delete(roomId);
     return false;
   }
+  const hostLeft = room.hostWS === ws;
+  if (hostLeft) room.hostWS = pickNewHost(room);
+  if (room.game === 'crown' && room.phase !== 'playing') compactSeats(room);
+  if (hostLeft) broadcastHostChanged(room);
   return true;
 }
 
@@ -1845,6 +1845,10 @@ wss.on('connection', (ws) => {
       if (targetWS.readyState === 1) {
         targetWS.send(JSON.stringify({ type: 'kicked', reason: serverT(currentRoom, 'kicked_by_host') }));
         setTimeout(() => { try { targetWS.close(); } catch (e) {} }, 120);
+      }
+      if (currentRoom.game === 'crown') {
+        compactSeats(currentRoom);
+        broadcastCommon(currentRoom);
       }
       broadcastRoom(currentRoom, {
         type: 'room_update',
@@ -2639,6 +2643,10 @@ wss.on('connection', (ws) => {
       seatSpectators(currentRoom);
       // Back in the waiting room a stand-in has nothing to keep: free the seat for a person
       for (const [index, bot] of currentRoom.bots) if (bot.standIn) currentRoom.bots.delete(index);
+      if (currentRoom.game === 'crown') {
+        compactSeats(currentRoom);
+        broadcastCommon(currentRoom);
+      }
       broadcastRoom(currentRoom, {
         type: 'room_update',
         phase: 'lobby',

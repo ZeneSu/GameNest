@@ -133,6 +133,21 @@ const Crown = (() => {
     state.winner = -1;
   }
 
-  return { roles, templates, initGame, playerView, handleMove, limit, onPlayerLeft };
+  function exportDeal(state) {
+    const deal = deals.get(state);
+    return deal ? { numbers: deal.numbers.slice(), king: deal.king } : null;
+  }
+
+  function restoreDeal(state, deal) {
+    const count = state?.roles?.length;
+    if (!deal || !Number.isInteger(count) || !Array.isArray(deal.numbers) || deal.numbers.length !== count) return false;
+    const sorted = deal.numbers.slice().sort((a, b) => a - b);
+    if (!sorted.every((n, i) => n === i + 1)) return false;
+    if (!Number.isInteger(deal.king) || deal.king < 0 || deal.king >= count) return false;
+    deals.set(state, { numbers: deal.numbers.slice(), king: deal.king });
+    return true;
+  }
+
+  return { roles, templates, initGame, playerView, handleMove, limit, onPlayerLeft, exportDeal, restoreDeal };
 })();
 if (typeof module === 'object') module.exports = Crown;
