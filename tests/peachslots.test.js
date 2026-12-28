@@ -105,7 +105,10 @@ async function localPage(localStorage, random = () => 0.9) {
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + script), 'utf8'), context);
   }
   await new Promise(resolve => setImmediate(resolve));
-  return { controls, elements, root, spinButton: actions[0], complete: actions[1] };
+  const dialog = {};
+  context.captureDialog = (title, message, confirm) => { dialog.confirm = confirm; };
+  vm.runInNewContext('PartyUI.dialog = captureDialog', context);
+  return { controls, elements, root, dialog, spinButton: actions[0], complete: actions[1] };
 }
 
 test('same-device setup assigns roles and the single Freeze blocks play until resumed', async () => {
@@ -235,4 +238,17 @@ test('a stale setup or game tab restores the newer score before accepting input'
   setup.controls.button.onclick();
   assert.equal(setup.root.innerHTML, page.root.innerHTML);
   assert.equal((await localPage(storage)).root.innerHTML, page.root.innerHTML);
+});
+
+test('mid-game restart requires confirmation before returning to settings', async () => {
+  const data = new Map();
+  const storage = { setItem: (key, value) => data.set(key, value), getItem: key => data.get(key) };
+  const page = await localPage(storage);
+  page.controls.button.onclick();
+  page.spinButton.onclick();
+  assert.match(page.root.innerHTML, /重新开局/);
+  page.controls['[data-again]'].onclick();
+  assert.match((await localPage(storage)).root.innerHTML, /双方已完成/);
+  page.dialog.confirm();
+  assert.match((await localPage(storage)).root.innerHTML, /开始轮玩/);
 });

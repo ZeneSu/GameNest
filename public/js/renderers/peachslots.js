@@ -246,7 +246,8 @@
         ${task ? `<small>${tiers[task.tier]} · ${name(task.actor, false)} → ${name(task.partner, false)}</small>
           <p>${escape(task.words.join(' · '))}</p>
           ${task.special ? `<p class="ps-effect">✦ ${rules.specials[task.special]} · ${task.used ? '已使用' : effect}</p>` : ''}` : ''}
-        ${done ? (local ? '<button data-again>重新开局</button>' : '') : active ? action : waiting}
+        ${done ? '' : active ? action : waiting}
+        ${local ? '<button data-again>重新开局</button>' : ''}
       </div>
       <small>18+ · 双方自愿，随时暂停。完成加 10，跳过不扣分。</small>
       ${credit}</section>`;
@@ -270,10 +271,15 @@
       });
     };
     const again = root.querySelector('[data-again]');
-    if (again) again.onclick = () => {
+    function restart() {
       if (refreshIfChanged()) return;
       document.getElementById('psFreeze').hidden = true;
       setup();
+    }
+    if (again) again.onclick = () => {
+      if (frozen || animations.length) return;
+      if (done) return restart();
+      PartyUI.dialog('重新开局', '将清空本局比分和任务，返回人数和强度设置。', restart);
     };
     if (task && previous !== null) spin(previous);
   }
