@@ -20,7 +20,8 @@
 
   function name(i) {
     const nickname = local ? names[i] : window.roomCommon?.seats.find(s => s.index === i)?.nickname;
-    return PartyUI.avatar(i, nickname) + escape(nickname || '玩家' + (i + 1)) + ' · ' + view.roles[i];
+    const safe = escape(nickname || '玩家' + (i + 1));
+    return PartyUI.avatarLabel(i, nickname, safe + ' · ' + view.roles[i]);
   }
 
   function setup() {

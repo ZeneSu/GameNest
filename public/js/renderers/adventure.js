@@ -60,7 +60,7 @@
       return `<span class="${style}" title="${i + 1} · ${type}">${labels[type]}</span>`;
     });
     return `<article class="${current ? 'active' : ''}">
-      <header><b>${PartyUI.avatar(index, p.role, roster)} ${index + 1} · ${p.role}${room && seat === index ? '（我）' : ''}${p.rest ? ' · 休息' : ''}</b>
+      <header><b>${PartyUI.avatarLabel(index, p.role, `${index + 1} · ${p.role}`, roster)}${room && seat === index ? '（我）' : ''}${p.rest ? ' · 休息' : ''}</b>
       <span>${current ? '本回合 · ' : ''}${p.position} / 28　${p.score} 分</span></header>
       <div class="track">${cells.join('')}</div></article>`;
   }
@@ -68,11 +68,12 @@
   function turn() {
     if (view.phase === 'finished') {
       const winner = view.players[view.winner];
-      return `<h1>${winner ? PartyUI.avatar(view.winner, winner.role, roster) + winner.role + ' 率先抵达终点' : '本局结束'}</h1>`;
+      return `<h1>${winner ? PartyUI.avatarLabel(view.winner, winner.role, winner.role + ' 率先抵达终点', roster) : '本局结束'}</h1>`;
     }
     const actor = view.players[view.currentPlayer];
     const mine = seat === view.currentPlayer;
-    const title = `<h2>${PartyUI.avatar(view.currentPlayer, actor.role, roster)} ${view.currentPlayer + 1} 号 · ${actor.role}</h2>`;
+    const label = `${view.currentPlayer + 1} 号 · ${actor.role}`;
+    const title = `<h2>${PartyUI.avatarLabel(view.currentPlayer, actor.role, label, roster)}</h2>`;
     if (view.step === 'roll') return title + (mine ? button('roll', '掷骰') : '等待掷骰');
     if (!view.card) return title + '正在查看私密卡';
     const event = view.card.type === '事件';

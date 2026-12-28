@@ -17,9 +17,10 @@
   }
 
   function name(index) {
-    if (local) return PartyUI.avatar(index, roles[index]) + roles[index];
+    if (local) return PartyUI.avatarLabel(index, roles[index], roles[index]);
     const seat = window.roomCommon?.seats.find(s => s.index === index);
-    return PartyUI.avatar(index, seat?.nickname) + (seat ? escape(seat.nickname) + ' · ' + escape(seat.label) : escape(window.getPlayerName(index)));
+    const label = seat ? escape(seat.nickname) + ' · ' + escape(seat.label) : escape(window.getPlayerName(index));
+    return PartyUI.avatarLabel(index, seat?.nickname, label);
   }
 
   function dice(tier, faces, rolling) {

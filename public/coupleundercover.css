@@ -1,5 +1,6 @@
 .cu h1, .cu h2 { font-family: Georgia, "Songti SC", SimSun, serif; }
 .cu .cu-word { background: #fff1d7; color: #462130; padding: 10px; border-radius: 10px; }
+.cu .cu-word > strong { color: inherit; }
 .cu .cu-out { opacity: .78; }
 .cu .cu-votes { display: flex; flex-wrap: wrap; justify-content: center; }
 .cu .cu-description { display: flex; flex-wrap: wrap; justify-content: center; align-items: end; }

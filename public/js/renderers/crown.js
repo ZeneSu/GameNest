@@ -51,7 +51,7 @@
   }
 
   function name(i) {
-    return PartyUI.avatar(i, names[i]) + names[i] + ' · ' + view.roles[i];
+    return PartyUI.avatarLabel(i, names[i], names[i] + ' · ' + view.roles[i]);
   }
 
   function handoff() {

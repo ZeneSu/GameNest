@@ -92,11 +92,14 @@ test('same-device setup assigns roles and the single Freeze blocks play until re
   };
   const elements = { psLocal: root, psFreeze: {}, psPaused: { showModal() {} } };
   const context = {
-    PartyUI: { avatar: () => '' },
-    document: { getElementById: id => elements[id] },
+    location: { pathname: '/peachslots.html', search: '' },
+    URLSearchParams,
+    addEventListener() {},
+    document: { addEventListener() {}, getElementById: id => elements[id] },
     fetch: async () => ({ json: () => deck }),
   };
-  for (const script of ['party-roles', 'peachslots', 'renderers/peachslots']) {
+  context.window = context;
+  for (const script of ['ui/avatar', 'party-ui', 'party-roles', 'peachslots', 'renderers/peachslots']) {
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + script), 'utf8'), context);
   }
   await new Promise(resolve => setImmediate(resolve));
@@ -105,7 +108,9 @@ test('same-device setup assigns roles and the single Freeze blocks play until re
   controls['#psCount'].onchange();
   assert.match(controls['#psSeats'].textContent, /夫妻B妻/);
   controls.button.onclick();
-  assert.match(root.innerHTML, /轮到 夫妻A夫/);
+  const title = root.innerHTML.match(/<h2>(.*?)<\/h2>/)?.[1];
+  assert.equal(title, '轮到 <span class="party-avatar-label">' +
+    '<span class="gn-av fallback " aria-hidden="true">夫</span><span>夫妻A夫</span></span>');
   elements.psFreeze.onclick();
   spinButton.onclick();
   assert.match(root.innerHTML, /转动三列/);

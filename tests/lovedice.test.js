@@ -92,7 +92,7 @@ test('local handoff, hold to peek, blur and global pause never leave dice visibl
   };
   const pause = {};
   const context = {
-    PartyUI: { avatar: () => '' },
+    PartyUI: { avatarLabel: (seat, name, label) => label },
     window: { addEventListener(type, fn) { listeners[type] = fn; } },
     document: { getElementById: id => id === 'ldLocal' ? root : pause, addEventListener() {} }
   };

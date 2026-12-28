@@ -32,8 +32,8 @@
   }
 
   function seatLabel(seat) {
-    const avatar = PartyUI.avatar(seat, local ? names[seat] : player(seat)?.name, window.gamePlayers);
-    return `${avatar}座位 ${seat + 1} · ${name(seat)}`;
+    const nickname = local ? names[seat] : player(seat)?.name;
+    return PartyUI.avatarLabel(seat, nickname, `座位 ${seat + 1} · ${name(seat)}`, window.gamePlayers);
   }
 
   function setup() {

@@ -89,7 +89,7 @@ test('same-device setup assigns roles, renders 24 sides and blocks a roll during
   };
   const elements = { pdLocal: root, pdFreeze: {}, pdPaused: { showModal() {} } };
   const context = {
-    PartyUI: { avatar: () => '' },
+    PartyUI: { avatarLabel: (seat, name, label) => label },
     document: { getElementById: id => elements[id] },
     fetch: async () => ({ json: () => deck }),
   };
