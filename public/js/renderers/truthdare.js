@@ -84,6 +84,11 @@
         var playerName = window.getPlayerName ? window.getPlayerName(card.player) : t('player') + (card.player + 1);
         deckEl.textContent = playerName + ' ' + t('td_drawn_by') + ' · ' + pickDeckName(card);
         deckEl.insertAdjacentHTML('afterbegin', PartyUI.avatar(card.player, playerName));
+      } else if (cardEl && typeEl && textEl && deckEl) {
+        cardEl.className = 'td-card';
+        typeEl.textContent = '待翻牌';
+        textEl.textContent = t('td_card_prompt');
+        deckEl.textContent = t('td_card_deck');
       }
 
       if (hintEl) {

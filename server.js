@@ -133,13 +133,14 @@ app.use(compression({
   },
   threshold: 512, // only compress responses > 512 bytes
 }));
-// Static assets: keep no-cache for HTML shells (so clients pick up new JS/CSS),
-// but allow short caching of versioned/hashed assets if added later.
+// Reuse lobby art across page navigations without revalidating every cover.
+const coverDirs = ['party', 'game-covers'].map(dir => path.join(__dirname, 'public', 'assets', dir) + path.sep);
 app.use(express.static(path.join(__dirname, 'public'), {
   etag: true,
   lastModified: true,
-  setHeaders: (res) => {
-    res.setHeader('Cache-Control', 'no-cache');
+  setHeaders: (res, file) => {
+    const cover = coverDirs.some(dir => file.startsWith(dir)) && /\.(webp|svg|png|jpe?g)$/i.test(file);
+    res.setHeader('Cache-Control', cover ? 'public, max-age=86400' : 'no-cache');
   },
 }));
 
@@ -2109,11 +2110,11 @@ wss.on('connection', (ws) => {
           !gameMod.validSettings(totalPlayers, currentRoom.common.undercoverSettings)) {
         return ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'coupleundercover_settings') }));
       }
-      // Pressing Start is the host saying they are ready; only the others must tap Ready.
+      const implicitHostReady = currentRoom.game !== 'truthdare';
       const hostInfo = currentRoom.players.get(ws);
       const allReady = Array.from(currentRoom.players.values())
-        .every(p => p === hostInfo || currentRoom.readyPlayers.has(p.index));
-      if (allReady && hostInfo) currentRoom.readyPlayers.add(hostInfo.index);
+        .every(p => (implicitHostReady && p === hostInfo) || currentRoom.readyPlayers.has(p.index));
+      if (allReady && implicitHostReady && hostInfo) currentRoom.readyPlayers.add(hostInfo.index);
       if (!allReady) {
         ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'all_ready_required') }));
         return;

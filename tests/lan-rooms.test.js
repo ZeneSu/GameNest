@@ -339,6 +339,7 @@ test('common snapshots survive resume, freeze both clients and cap Truth or Dare
     guest.send({ type: 'common:calibration', data: { color: 'red' } });
     guest.send({ type: 'player_ready' });
     await waitForMessage(guest, 'room_update');
+    host.send({ type: 'player_ready' });
     host.send({ type: 'start_game' });
     for (const peer of [host, guest]) {
       await waitForMessage(peer, 'game_started');
@@ -461,9 +462,32 @@ test('a second tab joins as an independent guest and both tabs start Truth or Da
     assert.equal(joined.players.find(p => p.isHost).index, created.playerIndex);
     assert.equal(joined.playerIndex, seat.playerIndex);
     peer.send({ type: 'player_ready' });
-    await waitForMessage(peer, 'room_update');
+    const partial = await waitForMessage(peer, 'room_update');
+    assert.equal(partial.players.filter(p => p.ready).length, 1);
+    assert.equal(partial.players.find(p => p.isHost).ready, false);
+    host.send({ type: 'start_game' });
+    assert.equal((await waitForMessage(host, 'error')).message, errors.all_ready_required);
+    peer.msgs.length = 0;
+    host.send({ type: 'player_ready' });
+    const ready = await waitForMessage(peer, 'room_update');
+    assert.equal(ready.players.filter(p => p.ready).length, 2);
     host.send({ type: 'start_game' });
     await Promise.all([host, peer].map(player => waitForMessage(player, 'game_started')));
+
+    peer.send({ type: 'game_move', data: { action: 'draw', kind: 'truth' } });
+    for (const player of [host, peer]) {
+      const { state } = await waitForMessage(player, 'game_state');
+      assert.equal(state.currentCard.player, seat.playerIndex);
+      assert.equal(state.history.length, 1);
+      player.msgs.length = 0;
+    }
+    host.send({ type: 'game_restart' });
+    for (const player of [host, peer]) {
+      const { state } = await waitForMessage(player, 'game_state');
+      assert.equal(state.currentCard, null);
+      assert.deepEqual(state.history, []);
+      assert.equal(state.drawCount, 0);
+    }
     reloaded.clear();
     assert.equal(reloaded.get(), null);
     assert.equal(primary.get().resumeToken, created.resumeToken);

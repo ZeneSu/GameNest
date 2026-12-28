@@ -146,14 +146,19 @@ function handleMove(move, state, seat) {
 function playerView(state, seat) {
   const { phase, revision, round, totalRounds, shared, level, handoff, frozenBy, winner, winners, notice } = state;
   const actor = shared ? state.currentPlayer : seat;
-  const valid = Number.isInteger(seat) && (!shared || seat === 0) && state.players[actor];
-  const visible = valid && !handoff && !valid.submitted && ['draft', 'vote'].includes(phase);
+  const viewer = Number.isInteger(seat) && (!shared || seat === 0) && state.players[actor];
+  const visible = viewer && !handoff && !viewer.submitted;
+  const revealed = phase === 'settle' || (phase === 'ended' && winners.length > 0);
   const players = state.players.map(({ seat, role, score, points, submitted }) => ({
-    seat, role, score, points, ...(valid && seat === actor ? { submitted } : {})
+    seat, score, points, ...(revealed ? { role } : {}), ...(viewer && seat === actor ? { submitted } : {})
   }));
-  const mine = visible ? { roleSecret: state.privateBySeat[actor].roleSecret,
-    text: state.card.text, hint: state.card.hint,
-    ownIndex: state.statements.findIndex(s => s.seat === actor) } : null;
+  let mine = null;
+  if (visible && phase === 'consent') mine = { role: viewer.role };
+  if (visible && (phase === 'draft' || phase === 'vote')) {
+    mine = { roleSecret: state.privateBySeat[actor].roleSecret,
+      text: state.card.text, hint: state.card.hint,
+      ownIndex: state.statements.findIndex(s => s.seat === actor) };
+  }
   return { phase, revision, round, totalRounds, players, shared, level, handoff, frozenBy, winner, winners,
     notice, mine, currentPlayer: shared || phase === 'settle' ? state.currentPlayer : -1,
     statements: phase === 'vote' && !handoff ? state.statements.map(s => s.text) : [] };

@@ -21,8 +21,8 @@
   let draftText = '';
   let freezeRevision = null;
 
-  function seatLabel(index) {
-    return PartyUI.seatLabel(index, options.shared ? [] : roster);
+  function seatLabel(index, showName = false) {
+    return PartyUI.seatLabel(index, options.shared ? [] : roster, showName);
   }
 
   function send(type, data = {}) {
@@ -67,7 +67,7 @@
     if (view.players[actor].submitted && view.phase !== 'vote') return waiting;
     const skip = button('skip', view.phase === 'consent' ? '跳过并结束本局' : '跳过本回合', false, true);
     if (view.phase === 'consent') {
-      return `<p>请本人确认已年满 18 岁，自愿参与虚构剧情，知道随时可跳过或暂停。</p>
+      return `<p>你的身份 · ${view.mine.role}。请本人确认已年满 18 岁，自愿参与虚构剧情，知道随时可跳过或暂停。</p>
         <div class="row">${button('agree', '本人同意参与')}${skip}</div>`;
     }
     if (view.phase === 'draft' && view.mine) {
@@ -97,9 +97,11 @@
     const title = { consent: '开局确认', draft: '改写供词', vote: '指认伪装者',
       settle: '回合结算', ended: '终局成绩' }[view.phase];
     const scores = view.players.map(p => {
+      if (view.phase === 'consent') return `<article>${seatLabel(p.seat, true)}</article>`;
+      const role = p.role ? ' · ' + p.role : '';
       const points = view.phase === 'settle' ? ' · 本轮 +' + p.points : '';
       const winner = view.phase === 'ended' && view.winners.includes(p.seat) ? ' · 第一名' : '';
-      return `<article>${seatLabel(p.seat)} · ${p.role}<br>${p.score} 分${points}${winner}</article>`;
+      return `<article>${seatLabel(p.seat)}${role}<br>${p.score} 分${points}${winner}</article>`;
     });
     let content;
     if (view.phase === 'ended') {
