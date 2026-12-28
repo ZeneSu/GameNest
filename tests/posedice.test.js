@@ -187,5 +187,66 @@ test('local refresh restores posedice round and task, restart keeps settings', a
 test('posedice and lovedice stay on inline results without popping up the draw overlay', () => {
   const source = fs.readFileSync(require.resolve('../public/js/room-client'), 'utf8');
   const line = source.split('\n').find(l => l.includes('Inline results include interactive rewards'));
-  assert.ok(line && line.includes("'posedice'") && line.includes("'lovedice'"));
+  assert.ok(line && line.includes("'posedice'") && line.includes("'partywheel'") && line.includes("'lovedice'"));
+});
+
+test('posedice hides pause on settlement, preserves 2p count on replay, and avoids draw copy online', async () => {
+  const data = new Map();
+  const storage = { setItem: (k, v) => data.set(k, v), getItem: k => data.get(k) };
+  const actions = ['roll', 'complete'].map(action => ({ dataset: { action } }));
+  const controls = { '#pdCount': { value: '3' }, '#pdRoles': {}, '#pdCap': { value: 'light' }, button: {}, '[data-again]': {} };
+  const root = {
+    querySelector: selector => controls[selector],
+    querySelectorAll: selector => selector === '[data-action]' ? actions : [],
+  };
+  const elements = { pdLocal: root, pdFreeze: {}, pdPaused: { showModal() {} } };
+  const context = {
+    localStorage: storage,
+    PartyUI: { avatarLabel: (seat, name, label) => label },
+    document: { getElementById: id => elements[id] },
+    fetch: async () => ({ json: () => deck }),
+    Math: Object.assign(Object.create(Math), { random: () => 0 }),
+  };
+  for (const script of ['party-roles', 'posedice', 'renderers/posedice']) {
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + script), 'utf8'), context);
+  }
+  await new Promise(resolve => setImmediate(resolve));
+  controls['#pdCount'].value = '2';
+  controls['#pdCount'].onchange();
+  controls.button.onclick();
+  assert.equal(elements.pdFreeze.hidden, false);
+  for (let i = 0; i < 6; i++) {
+    actions[0].onclick();
+    actions[1].onclick();
+  }
+  assert.match(root.innerHTML, /本局结束/);
+  assert.equal(elements.pdFreeze.hidden, true);
+  assert.equal(root.innerHTML.match(/data-again/g).length, 1);
+  controls['[data-again]'].onclick();
+  assert.equal(controls['#pdCount'].value, '2');
+  assert.match(root.innerHTML, /<option value="2" selected>2<\/option>/);
+
+  // Online syncGameActions hides the global pause button on posedice settlement.
+  const source = fs.readFileSync(require.resolve('../public/js/room-client'), 'utf8');
+  const section = (a, b) => source.slice(source.indexOf(a), source.indexOf(b));
+  const freezeBtn = { hidden: false };
+  const box = { style: {}, querySelector: () => ({ style: {} }) };
+  const ctx = {
+    game: 'posedice',
+    players: [{ isHost: true }, {}],
+    state: { winner: -1 },
+    isHost: true,
+    spectating: false,
+    el: { overlay: { style: {} }, gameActions: box },
+    document: { getElementById: () => box, querySelector: sel => sel === '#roomSafety .freeze' ? freezeBtn : null },
+    _t: k => k,
+  };
+  const { syncGameActions } = vm.runInNewContext(
+    section('function isGameFinished(', 'function showGame(') + '({ syncGameActions })', ctx);
+  syncGameActions();
+  assert.equal(freezeBtn.hidden, true);
+  ctx.state.winner = null;
+  syncGameActions();
+  assert.equal(freezeBtn.hidden, false);
+  assert.match(source, /\['posedice', 'partywheel'\]\.includes\(game\)\s*\?\s*'本局结束'/);
 });

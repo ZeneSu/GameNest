@@ -97,3 +97,32 @@ test('ready sheet names and title have readable contrast in the global light the
   }
   assert.ok((luminance(background) + 0.05) / (luminance(ink) + 0.05) >= 4.5);
 });
+
+test('host ready count, seat card badge, ready button, and waiting room info stay consistent globally', () => {
+  const source = readFileSync(require.resolve('../public/js/room-client'), 'utf8');
+  // Waiting room safety panel deduplicates effectiveCap line and hides seat roster until started.
+  const safetyBlock = source.slice(source.indexOf('function renderSafety(c)'), source.indexOf('function i18nStatic()'));
+  assert.doesNotMatch(safetyBlock, /<p>生效上限/);
+  assert.match(safetyBlock, /\$\{c\.started \? c\.seats\.map/);
+
+  // Seat card badge and seatSummary both follow countsAsReady(player), matching syncReadyProgress.
+  const waitingBlock = source.slice(source.indexOf('function updateWaitingRoom()'), source.indexOf('function setInlineHint('));
+  assert.match(waitingBlock, /else if \(countsAsReady\(player\)\)\s*\{\s*tagsHtml \+= '<span class="waiting-slot-badge ready">✓ ' \+ _t\('ready_status'\)/);
+  assert.match(waitingBlock, /const hideHostReady = isHost && game !== 'truthdare';\s*readyBtn\.style\.display = hideHostReady \? 'none' : '';/);
+  assert.match(source, /meta\.push\(countsAsReady\(player\) \? _t\('ready_status'\) : _t\('not_ready'\)\)/);
+
+  // Verify count / card / button consistency across both implicit-host-ready games and truthdare.
+  const counts = source.slice(source.indexOf('function countsAsReady('), source.indexOf('function updateWaitingRoom('));
+  for (const game of ['partyludo', 'crown', 'pairquiz', 'posedice', 'partywheel', 'peachslots', 'truthdare']) {
+    const fn = runInNewContext(counts + 'countsAsReady', { game });
+    const hostUnready = { isHost: true, ready: false };
+    const hostReady = { isHost: true, ready: true };
+    const guestUnready = { isHost: false, ready: false };
+    const guestReady = { isHost: false, ready: true };
+    const implicit = game !== 'truthdare';
+    assert.equal(fn(hostUnready), implicit, game + ' unready host');
+    assert.equal(fn(hostReady), true, game + ' ready host');
+    assert.equal(fn(guestUnready), false, game + ' unready guest');
+    assert.equal(fn(guestReady), true, game + ' ready guest');
+  }
+});

@@ -141,3 +141,85 @@ test('crown handoff removes private markup on hide, background and Freeze', () =
   assert.match(root.innerHTML, /第 2 轮已跳过/);
   assert.match(root.innerHTML, /第 3 轮/);
 });
+
+test('crown preserves typed player names across count changes and clarifies single-click completion', () => {
+  let inputs = [];
+  const namesBox = {
+    set innerHTML(html) {
+      this.html = html;
+      inputs = [...html.matchAll(/value="([^"]*)"/g)].map(([, value]) => ({ value }));
+    },
+    get innerHTML() { return this.html; },
+  };
+  const controls = { '#royalCount': { value: '2' }, '#royalCap': { value: 'light' }, '#royalNames': namesBox, button: {} };
+  const root = {
+    querySelector: key => controls[key],
+    querySelectorAll: key => key === '#royalNames input' ? inputs : [],
+  };
+  const elements = { royalLocal: root, royalFreeze: {}, royalPause: { showModal() {} } };
+  const context = {
+    PartyUI: { avatarLabel: (seat, name, label) => label },
+    document: { getElementById: id => elements[id], addEventListener() {} },
+    window: { addEventListener() {} },
+  };
+  for (const script of ['party-roles', 'party-freeze', 'crown', 'renderers/crown']) {
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + script), 'utf8'), context);
+  }
+  inputs[0].value = '小林';
+  inputs[1].value = '小叶';
+  controls['#royalCount'].value = '3';
+  controls['#royalCount'].onchange();
+  assert.equal(inputs.length, 3);
+  assert.deepEqual(inputs.map(i => i.value), ['小林', '小叶', '']);
+  inputs[2].value = '小周';
+  controls['#royalCount'].value = '4';
+  controls['#royalCount'].onchange();
+  assert.deepEqual(inputs.map(i => i.value), ['小林', '小叶', '小周', '']);
+  controls['#royalCount'].value = '2';
+  controls['#royalCount'].onchange();
+  assert.deepEqual(inputs.map(i => i.value), ['小林', '小叶']);
+  controls['#royalCount'].value = '3';
+  controls['#royalCount'].onchange();
+  assert.deepEqual(inputs.map(i => i.value), ['小林', '小叶', '小周']);
+
+  // Online execute phase explains in-person confirmation and avoids implying dual-device clicks.
+  const onlineWin = {};
+  const onlineRoot = { querySelector: () => null, querySelectorAll: () => [] };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/renderers/crown'), 'utf8'), {
+    PartyUI: { avatarLabel: (seat, name, label) => label },
+    Crown: require('../public/js/crown'),
+    document: { getElementById: () => null },
+    window: onlineWin,
+  });
+  const renderer = onlineWin.gameRenderers.get('crown');
+  renderer.render({
+    roles: ['恋人甲', '恋人乙'], cap: 'light', phase: 'execute', round: 1, revision: 1, skippedRounds: [],
+    command: { level: 'light', targets: [1, 2], text: '1号与2号互动' },
+    mine: { crowned: false, number: 1 },
+  }, onlineRoot);
+  assert.match(onlineRoot.innerHTML, /任一被点中者点击即可结束本轮/);
+  assert.match(onlineRoot.innerHTML, /确认本轮完成/);
+  assert.doesNotMatch(onlineRoot.innerHTML, /双方确认完成/);
+});
+
+test('ready progress denominator follows selected room count for crown and other party rooms', () => {
+  const source = fs.readFileSync('public/js/room-client.js', 'utf8');
+  const counts = source.slice(source.indexOf('function countsAsReady('), source.indexOf('function updateWaitingRoom('));
+  const progress = source.slice(source.indexOf('function syncReadyProgress('), source.indexOf('var startPending'));
+  const box = { classList: { toggle() {} }, style: {}, querySelector() { return this; } };
+  for (const game of ['crown', 'partyludo', 'pairquiz']) {
+    const context = {
+      game,
+      players: [{ isHost: true }],
+      document: { getElementById: () => box },
+      _t: () => '%a/%b',
+    };
+    const sync = vm.runInNewContext(counts + progress + 'syncReadyProgress', context);
+    sync(4);
+    assert.equal(box.hidden, false);
+    assert.equal(box.textContent, '1/4');
+    context.players.push({ isHost: false, ready: true });
+    sync(3);
+    assert.equal(box.textContent, '2/3');
+  }
+});

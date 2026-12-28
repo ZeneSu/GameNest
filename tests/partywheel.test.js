@@ -281,3 +281,60 @@ test('online wheel renderer synchronizes task, authoritative angle and cancel_tr
   assert.ok(guest.root.innerHTML.includes(state.task.text));
   assert.match(host.root.innerHTML, /data-action="cancel_transfer"/);
 });
+
+test('partywheel hides pause on settlement, preserves 2p count on replay, and stays inline online', async () => {
+  const data = new Map();
+  const storage = { setItem: (k, v) => data.set(k, v), getItem: k => data.get(k) };
+  const actions = ['spin', 'complete'].map(action => ({ dataset: { action } }));
+  const controls = { '#pwCount': { value: '3' }, '#pwRoles': {}, '#pwCap': { value: 'light' }, button: {}, '[data-again]': {} };
+  const root = {
+    querySelector: selector => controls[selector],
+    querySelectorAll: selector => selector === '[data-action]' ? actions : [],
+  };
+  const elements = { pwLocal: root, pwFreeze: {}, pwPaused: { showModal() {} } };
+  const context = {
+    localStorage: storage,
+    PartyUI: { avatarLabel: (seat, name, label) => label },
+    document: { getElementById: id => elements[id] },
+    fetch: async () => ({ json: () => deck }),
+    Math: Object.assign(Object.create(Math), { random: () => 0 }),
+  };
+  for (const script of ['party-roles', 'party-freeze', 'partywheel', 'renderers/partywheel']) {
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + script), 'utf8'), context);
+  }
+  await new Promise(resolve => setImmediate(resolve));
+  controls['#pwCount'].value = '2';
+  controls['#pwCount'].onchange();
+  controls.button.onclick();
+  assert.equal(elements.pwFreeze.hidden, false);
+  for (let i = 0; i < 6; i++) {
+    actions[0].onclick();
+    actions[1].onclick();
+  }
+  assert.match(root.innerHTML, /本局结束/);
+  assert.equal(elements.pwFreeze.hidden, true);
+  assert.equal(root.innerHTML.match(/data-again/g).length, 1);
+  controls['[data-again]'].onclick();
+  assert.equal(controls['#pwCount'].value, '2');
+  assert.match(root.innerHTML, /<option value="2" selected>2<\/option>/);
+
+  // Online syncGameActions hides pause on partywheel settlement without showing duplicate buttons.
+  const source = fs.readFileSync(require.resolve('../public/js/room-client'), 'utf8');
+  const section = (a, b) => source.slice(source.indexOf(a), source.indexOf(b));
+  const freezeBtn = { hidden: false };
+  const box = { style: {}, querySelector: () => ({ style: {} }) };
+  const ctx = {
+    game: 'partywheel',
+    players: [{ isHost: true }, {}],
+    state: { winner: -1 },
+    isHost: true,
+    spectating: false,
+    el: { overlay: { style: {} }, gameActions: box },
+    document: { getElementById: () => box, querySelector: sel => sel === '#roomSafety .freeze' ? freezeBtn : null },
+    _t: k => k,
+  };
+  const { syncGameActions } = vm.runInNewContext(
+    section('function isGameFinished(', 'function showGame(') + '({ syncGameActions })', ctx);
+  syncGameActions();
+  assert.equal(freezeBtn.hidden, true);
+});

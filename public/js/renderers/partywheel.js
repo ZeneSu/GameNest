@@ -98,10 +98,12 @@
   function setup() {
     state = null;
     localSkips = null;
+    const selectedCount = roles?.length || 3;
     document.getElementById('pwFreeze').hidden = true;
     root.innerHTML = `<section class="ps-panel pw-panel">
       <h1>情趣转盘</h1>${notice}${wheel()}
-      <label>同屏人数 <select id="pwCount"><option>2</option><option selected>3</option><option>4</option></select></label>
+      <label>同屏人数 <select id="pwCount">${[2, 3, 4].map(n =>
+        `<option value="${n}"${n === selectedCount ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
       <p id="pwRoles"></p>
       <label>共同上限 <select id="pwCap"><option value="light">轻松 · 口头与手势</option>
         <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲密互动</option></select></label>
@@ -166,7 +168,9 @@
     if (local) save();
     const { task, sector, currentPlayer, turns, winner, canChain } = state;
     const done = winner !== null;
-    const title = done ? '本局结束' : '轮到 ' + name(currentPlayer);
+    if (local) document.getElementById('pwFreeze').hidden = done;
+    const shortTable = !local && state.left.filter(left => !left).length < 2;
+    const title = done ? (shortTable ? '人数不足，本局结束' : '本局结束') : '轮到 ' + name(currentPlayer);
     const selected = sector !== null && deck.sectors[sector];
     const toAngle = Number.isFinite(state.angle) ? state.angle : -(sector ?? 0) * 30;
     const fromAngle = spinning && Number.isFinite(state.prevAngle) ? state.prevAngle : toAngle;

@@ -39,6 +39,12 @@
 }
 .pl-seat :is(input, select, button) { padding: 7px 4px; background: var(--bg); }
 .pl-seat button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-seat button.is-selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg));
+  color: var(--accent);
+  font-weight: 700;
+}
 .pl-dialog, #localPause {
   background: var(--fabric);
   color: var(--text);
@@ -80,8 +86,29 @@
 .pl-local .pl-setup { padding-top: 54px; }
 .pl-dialog h2 { margin: 0; color: var(--accent); }
 .pl-dialog p { margin: 4px 0 10px; font: 20px/1.65 var(--heading); }
-.pl-packs { overflow: auto; max-height: 50dvh; }
-.pl-packs label { display: flex; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.pl-packs { display: grid; gap: 8px; overflow: auto; max-height: 50dvh; padding: 2px 0; }
+.pl-packs label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color .15s, background-color .15s, box-shadow .15s;
+}
+.pl-packs label input { accent-color: var(--accent); margin-top: 3px; flex: none; }
+.pl-packs label.is-selected,
+.pl-packs label:has(input:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  box-shadow: inset 3px 0 0 var(--accent), 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.pl-packs label.is-selected > span,
+.pl-packs label:has(input:checked) > span { color: var(--accent); font-weight: 700; }
+.pl-packs label.is-selected small,
+.pl-packs label:has(input:checked) small { color: var(--text); font-weight: 400; }
 .pl-task .pl-task-actions { display: grid; grid-template-columns: 1fr 1fr; }
 .pl-task-actions button { min-height: 46px; }
 .pl-task-actions #rejectFlight { color: var(--accent); border-color: #dfc08688; background: transparent; }
@@ -109,8 +136,35 @@
   box-shadow: 0 10px 38px #0009, inset 0 0 0 3px #0c0a09;
 }
 .pl-track > * { display: grid; place-items: center; border-radius: 20%; font-size: 4cqw; min-width: 0; min-height: 0; line-height: 1; }
-.pl-tile { background: linear-gradient(145deg, #29231f, #201c19 70%); box-shadow: inset 0 0 0 1px #dfc08620; }
-.pl-star { color: #aa8957; text-shadow: 0 0 6px #dfc08665; }
+.pl-tile {
+  position: relative;
+  background: linear-gradient(145deg, #3c322b, #2d2520 75%);
+  box-shadow: inset 0 0 0 1px #dfc08655;
+}
+.pl-tile.pl-start {
+  background: radial-gradient(at 35% 28%, color-mix(in srgb, var(--seat) 58%, #26201c), color-mix(in srgb, var(--seat) 28%, #1d1815) 85%);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--seat) 82%, var(--accent));
+}
+.pl-start-tag {
+  font: 700 2.5cqw/1 system-ui, sans-serif;
+  color: #fff6e5;
+  text-shadow: 0 1px 2px #000b;
+}
+.pl-dir {
+  font: 700 2.4cqw/1 system-ui, sans-serif;
+  color: #e6cb96a8;
+  pointer-events: none;
+  user-select: none;
+}
+.pl-start .pl-dir {
+  position: absolute;
+  right: 6%;
+  bottom: 4%;
+  font-size: 2cqw;
+  color: #fff2d6;
+}
+.pl-home .pl-home-dir { color: color-mix(in srgb, var(--seat) 40%, #fff4dc); }
+.pl-star { color: #f3d494; text-shadow: 0 0 8px #dfc086aa; }
 .pl-track .pl-goal {
   font-size: 0;
   position: relative;
@@ -134,8 +188,8 @@
   clip-path: polygon(0 0, 100% 0, 88% 46%, 75% 58%, 56% 65%, 56% 86%, 87% 90%, 87% 100%, 13% 100%, 13% 90%, 44% 86%, 44% 65%, 25% 58%, 12% 46%);
 }
 .pl-camp, .pl-home {
-  background: radial-gradient(at 35% 28%, color-mix(in srgb, var(--seat) 38%, #161312), #161312 88%);
-  border: 1px solid color-mix(in srgb, var(--seat) 70%, var(--accent));
+  background: radial-gradient(at 35% 28%, color-mix(in srgb, var(--seat) 50%, #1c1715), #1a1513 88%);
+  border: 1px solid color-mix(in srgb, var(--seat) 82%, var(--accent));
 }
 .pl-track .pl-camp {
   color: color-mix(in srgb, var(--seat) 58%, #f7e7ce);

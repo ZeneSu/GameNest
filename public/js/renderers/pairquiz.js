@@ -88,7 +88,7 @@
     card(`<header>色心成双 · ${done ? '本局结束' : '第 ' + view.stage + ' 阶段'}</header>
       <h2 class="party-handoff">${done ? '请大家一起查看' : `${PartyUI.avatar(me, role)}
         <span>请 ${letter(me)} 席 · ${role || '玩家'} 接手</span>`}</h2>
-      <p>${done ? '确认全员同意后查看汇总。' : '请其他人移开视线。接手后连续作答，想略过的问题可以跳过。'}</p>
+      <p>${done ? '确认全员同意后点「查看默契」。' : '请其他人移开视线。接手后连续作答，想略过的问题可以跳过。'}</p>
       <button class="pq-primary" disabled>交接保护中…</button>`);
     const button = root.querySelector('button');
     timer = setTimeout(() => {
@@ -128,7 +128,8 @@
   function question() {
     const q = view.question;
     card(`<header>${stages[view.stage - 1]} · ${q.dimension}<span>${letter(me)} 席 · ${view.index % 12 + 1} / 12</span></header>
-      <progress value="${view.index}" max="36"></progress><h2></h2>
+      <div class="pq-progress-meta"><span>第 ${view.stage} / 3 阶段</span><span>总进度 ${view.index + 1} / 36</span></div>
+      <progress value="${view.index + 1}" max="36" aria-label="总进度 ${view.index + 1} / 36"></progress><h2></h2>
       <div class="pq-choices"></div>
       ${q.allow_free_text ? '<input maxlength="100" aria-label="私人补充" autocomplete="off" placeholder="可选补充，仅本题可见，离开即清空">' : ''}
       <div class="pq-actions"><button>跳过</button><button disabled class="pq-primary">确认答案</button></div>
@@ -190,7 +191,7 @@
   }
 
   function results() {
-    if (!view.results?.length) return card('<h2>本局已结束</h2><p>参与人数不足三人，请返回房间重新开始。</p>');
+    if (!view.results?.length) return card('<h2>本局已结束</h2><p>参与人数不足三人，请点「返回房间」重新邀请玩家。</p>');
     card(`<header>色心成双 · 三阶段完成</header><h2>我们的默契</h2>
       <table><thead><tr><th>配对</th><th>总分</th>${rules.dimensions.map(d => '<th>' + d + '</th>').join('')}</tr></thead>
       <tbody>${view.results.map(pair => `<tr><th>${letter(pair.a)} × ${letter(pair.b)}</th>

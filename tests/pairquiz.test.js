@@ -262,3 +262,61 @@ test('local refresh restores pairquiz progress behind handoff, restart keeps set
   storage.setItem('pairquiz.local.v1', '{');
   assert.match((await localPage()).root.page, /开始交接/);
 });
+
+test('pairquiz progress bar tracks total 36-question progress and settlement copy matches buttons', () => {
+  let unlock, button;
+  const root = {
+    set innerHTML(html) {
+      this.page = html;
+      button = { isConnected: true };
+    },
+    querySelector: key => ({ button, h2: {}, '.pq-choices': { children: [], append() {} } })[key],
+    querySelectorAll: () => [{}, {}],
+  };
+  const window = { PairQuiz: rules };
+  const document = {
+    getElementById: () => null,
+    createElement: () => ({ setAttribute() {} }),
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/renderers/pairquiz'), 'utf8'), {
+    PartyUI: { avatar: () => '' },
+    window, document, clearTimeout() {}, setTimeout(fn) { unlock = fn; },
+  });
+  const ui = window.gameRenderers.get('pairquiz');
+  ui.render({ phase: 'answer', stage: 2, index: 12, seat: 0, question: deck[12], remaining: 3 }, root, 0);
+  unlock();
+  button.onclick();
+  assert.match(root.page, /A 席 · 1 \/ 12/);
+  assert.match(root.page, /总进度 13 \/ 36/);
+  assert.match(root.page, /<progress value="13" max="36"/);
+
+  // Short-table settlement matches "返回房间" button and syncGameActions hides unusable restart.
+  ui.render({ phase: 'over', stage: 2, index: 12, seat: 0, results: [] }, root, 0);
+  assert.match(root.page, /点「查看默契」/);
+  unlock();
+  assert.equal(button.textContent, '查看默契');
+  button.onclick();
+  assert.match(root.page, /请点「返回房间」/);
+
+  const source = fs.readFileSync('public/js/room-client.js', 'utf8');
+  const section = (a, b) => source.slice(source.indexOf(a), source.indexOf(b));
+  const restartBtn = { style: {}, textContent: '' };
+  const toRoomBtn = { style: {} };
+  const gameActions = { style: {}, querySelector: () => restartBtn };
+  const ctx = {
+    game: 'pairquiz',
+    players: [{ isHost: true }, { isHost: false }],
+    state: { phase: 'over', results: [] },
+    isHost: false,
+    spectating: false,
+    el: { overlay: { style: {} }, gameActions },
+    document: { getElementById: id => id === 'stageToRoomBtn' ? toRoomBtn : null },
+    _t: k => k,
+  };
+  const { syncGameActions } = vm.runInNewContext(
+    section('function isGameFinished(', 'function showGame(') + '({ syncGameActions })', ctx);
+  syncGameActions();
+  assert.equal(gameActions.style.display, '');
+  assert.equal(restartBtn.style.display, 'none');
+  assert.equal(toRoomBtn.style.display, '');
+});

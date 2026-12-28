@@ -84,11 +84,13 @@
 
   function setup() {
     state = null;
+    const selectedCount = roles?.length || 3;
     document.getElementById('pdFreeze').hidden = true;
     root.innerHTML = `<section class="ps-panel pd-panel">
       <h1>姿势骰</h1>${notice}
       ${dice('light', [2, 1, 3, 4], false)}
-      <label>同屏人数 <select id="pdCount"><option>2</option><option selected>3</option><option>4</option></select></label>
+      <label>同屏人数 <select id="pdCount">${[2, 3, 4].map(n =>
+        `<option value="${n}"${n === selectedCount ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
       <p id="pdRoles"></p>
       <label>共同上限 <select id="pdCap"><option value="light">轻松 · 隔空互动</option>
         <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲吻</option></select></label>
@@ -139,6 +141,7 @@
     if (local) save();
     const { task, currentPlayer, round, winner } = state;
     const done = winner !== null;
+    if (local) document.getElementById('pdFreeze').hidden = done;
     const shortTable = !local && state.left.filter(left => !left).length < 2;
     const title = done ? (shortTable ? '人数不足，本局结束' : '本局结束') : '轮到 ' + name(currentPlayer);
     let detail = '每人三轮 · 与下一位搭档';
