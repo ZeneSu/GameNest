@@ -61,3 +61,12 @@
 .ld-die i { margin: 8%; border-radius: 50%; background: #27171a; }
 .ld-die.one i { background: #ab1133; }
 .ld-task { padding: 16px; background: #ffeacd; color: #54162b; border-radius: 14px; margin: 12px auto; }
+
+:root[data-theme="light"] .ld { background: #FFFCF7; }
+:root[data-theme="light"] .ld summary { color: #6B1829; }
+:root[data-theme="light"] .ld input { background: #F7F2EB; color: #261016; border-color: #6b182938; }
+:root[data-theme="light"] .ld input::placeholder { color: #7c6066; }
+:root[data-theme="light"] .ld-mask { background: #F7F2EB; }
+:root[data-theme="light"] .ld-scores div { background: #F7F2EB; border-color: #6b182930; color: #261016; }
+:root[data-theme="light"] .ld-scores .active { border-color: #6B1829; background: #6B1829; color: #FFFCF7; }
+:root[data-theme="light"] .ld-task { background: #F7F2EB; color: #261016; border: 1px solid #6b18292b; }

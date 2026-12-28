@@ -124,3 +124,65 @@
 .ps-result { margin: 14px 0; }
 #psPaused { background: #161312; color: #ffeacc; border: 1px solid #dfc086; border-radius: 14px; }
 #psPaused::backdrop { background: #0c0a09f5; backdrop-filter: blur(10px); }
+.ps-feedback {
+  margin: 8px auto;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #2b1a1d;
+  border: 1px solid #bd935966;
+  color: #ffe4ad;
+  font-size: 14px;
+}
+
+:root[data-theme="light"] .ps-local {
+  background: radial-gradient(ellipse at top, #ebd9c688, #F7F2EB 72%);
+  color: #261016;
+}
+:root[data-theme="light"] .ps-local nav button {
+  color: #6B1829;
+  border-color: #6b182938;
+}
+:root[data-theme="light"] .ps-local a,
+:root[data-theme="light"] .ps-panel a { color: #6B1829; }
+:root[data-theme="light"] .ps-panel {
+  background: #FFFCF7;
+  color: #261016;
+  border-color: #6b182933;
+  box-shadow: 0 10px 30px rgba(38, 16, 22, 0.1);
+}
+:root[data-theme="light"] .ps-panel :is(h1,h2),
+:root[data-theme="light"] #psPaused h2 { color: #6B1829; }
+:root[data-theme="light"] .ps-panel small { color: #6C4E54; }
+:root[data-theme="light"] .ps-panel :is(button, select),
+:root[data-theme="light"] .ps-local button {
+  color: #261016;
+  background: #F7F2EB;
+  border-color: #6b182938;
+}
+:root[data-theme="light"] .ps-panel button.ps-primary {
+  background: linear-gradient(#7E1D31, #6B1829);
+  color: #FFFCF7;
+  border-color: #6B1829;
+}
+:root[data-theme="light"] .ps-scores div {
+  background: #F7F2EB;
+  border-color: #6b18292b;
+  color: #261016;
+}
+:root[data-theme="light"] .ps-scores .ps-active {
+  color: #6B1829;
+  border-color: #6B1829;
+  box-shadow: 0 0 0 2px #6b182924;
+}
+:root[data-theme="light"] .ps-scores progress,
+:root[data-theme="light"] .ps-scores progress::-webkit-progress-bar { background: #E9DFD4; }
+:root[data-theme="light"] .ps-scores progress::-webkit-progress-value,
+:root[data-theme="light"] .ps-scores progress::-moz-progress-bar { background: #6B1829; }
+:root[data-theme="light"] .ps-effect { color: #6B1829; font-weight: 600; }
+:root[data-theme="light"] .ps-feedback {
+  background: #F7F2EB;
+  border-color: #6b182933;
+  color: #6B1829;
+}
+:root[data-theme="light"] #psPaused { background: #FFFCF7; color: #261016; border-color: #6B1829; }
+:root[data-theme="light"] #psPaused::backdrop { background: rgba(38, 16, 22, 0.5); }

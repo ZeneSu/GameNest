@@ -50,3 +50,20 @@ blockquote { margin: 12px 0; padding: 16px; border-radius: 8px; background: #ffe
 .seats { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 8px; }
 .seats article { padding: 10px; }
 .active { border-color: var(--gold); }
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  background: #F7F2EB;
+  color: #261016;
+  --gold: #6B1829;
+  --line: #6b182933;
+}
+:root[data-theme="light"] nav,
+:root[data-theme="light"] select,
+:root[data-theme="light"] input[type=number],
+:root[data-theme="light"] .secondary { background: #F7F2EB; color: #6B1829; }
+:root[data-theme="light"] section,
+:root[data-theme="light"] article { background: #FFFCF7; color: #261016; }
+:root[data-theme="light"] button { background: #6B1829; color: #FFFCF7; }
+:root[data-theme="light"] #freeze { background: #6B1829; color: #FFFCF7; }
+:root[data-theme="light"] blockquote { background: #F7F2EB; color: #261016; border: 1px solid #6b182926; }

@@ -3,6 +3,7 @@
   --fabric: radial-gradient(ellipse at 50% 0, #35221b80, transparent 72%), var(--velvet);
   --board: #161312;
   --wine: linear-gradient(145deg, #8B1E2E, #6B1422);
+  --on-wine: #f8ebd5;
   --bg: var(--velvet);
   --surface: #211b19;
   --text: #f8ebd5;
@@ -20,26 +21,72 @@
   --heading: "Songti SC", "Noto Serif CJK SC", "LXGW WenKai", serif;
 }
 
-body:has(.game-page-shell), body.lobby-page { background: var(--fabric); }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --velvet: #F7F2EB;
+  --fabric: radial-gradient(ellipse at 50% 0, #e9dac77a, transparent 72%), #F7F2EB;
+  --board: #FFFCF7;
+  --wine: linear-gradient(145deg, #7E1D31, #6B1829);
+  --on-wine: #FFFCF7;
+  --bg: #F7F2EB;
+  --surface: #FFFCF7;
+  --text: #261016;
+  --text-muted: #6C4E54;
+  --accent: #6B1829;
+  --accent-dim: #EFE4D8;
+  --accent-glow: #6b18292e;
+  --border: #6b18292b;
+  --lb-bg: #F7F2EB;
+  --lb-text: #261016;
+  --lb-text-2: #573C42;
+  --lb-text-3: #6C4E54;
+  --lb-surface: #FFFCF7;
+  --lb-surface-2: #EFE6DB;
+  --lb-surface-glass: #f7f2ebed;
+  --lb-border: #6b182926;
+  --lb-accent: #6B1829;
+  --lb-on-accent: #FFFCF7;
+  --heading: "Songti SC", "Noto Serif CJK SC", "LXGW WenKai", serif;
+}
+
+body:has(.game-page-shell), body.lobby-page { background: var(--fabric); color: var(--text); }
 :root[data-theme="dark"] body :is(select, option, optgroup),
-#roomSafety select, .pl-root .pl-seat select {
+:root[data-theme="dark"] #roomSafety select,
+:root[data-theme="dark"] .pl-root .pl-seat select {
   color-scheme: dark;
   background: var(--board);
   color: var(--text);
   border: 1px solid var(--accent);
 }
-:root[data-theme="dark"] :is(.surface-panel, .board-wrap.stage-board) { background: var(--board); }
-:root[data-theme="dark"] :is(.btn-primary, .btn-accent) { background: var(--wine); color: var(--text); }
+:root[data-theme="light"] body :is(select, option, optgroup),
+:root[data-theme="light"] #roomSafety select,
+:root[data-theme="light"] .pl-root .pl-seat select {
+  color-scheme: light;
+  background: #FFFCF7;
+  color: #261016;
+  border: 1px solid var(--border);
+}
+:root[data-theme="dark"] :is(.surface-panel, .board-wrap.stage-board),
+:root[data-theme="light"] :is(.surface-panel, .board-wrap.stage-board) { background: var(--board); }
+:root[data-theme="dark"] :is(.btn-primary, .btn-accent),
+:root[data-theme="light"] :is(.btn-primary, .btn-accent) { background: var(--wine); color: var(--on-wine); }
 body.lobby-page {
   padding-bottom: 24px;
 }
 
-#themeBtn, #langSwitchBtn, #quickCreate,
+#langSwitchBtn, #quickCreate,
 #lastGameRow, .lb-sec, #heroSection, #lanRoomsPanel {
   display: none !important;
 }
 
 .lobby-shell, .lb-top-in { max-width: 960px; }
+.lb-top-in { grid-template-columns: auto auto minmax(0, 1fr); }
+#themeBtn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--accent);
+}
+#themeBtn:hover { filter: brightness(1.06); }
 .lb-top .lb-logo, h1, h2, .party-card strong, .td-card-text { font-family: var(--heading); }
 .lb-top .lb-logo { color: var(--accent); letter-spacing: .08em; }
 .party-mode-switch {
@@ -66,7 +113,7 @@ body.lobby-page {
 .party-mode-switch button.active,
 .party-mode-switch button[aria-selected="true"] {
   background: var(--wine);
-  color: var(--text);
+  color: var(--on-wine, #FFFCF7);
 }
 .party-mode-badge {
   display: inline-block;
@@ -86,7 +133,7 @@ body.lobby-page {
 .party-intro h1 { margin: 0 0 8px; font-size: clamp(28px, 5vw, 44px); }
 .party-intro p { margin: 0; font-size: 13px; color: var(--text-muted); }
 .lb-join-section { width: min(100%, 440px); margin: 0 auto; }
-.lb-join-btn { background: var(--wine); color: var(--text); }
+.lb-join-btn { background: var(--wine); color: var(--on-wine, #FFFCF7); }
 .lb-input { border: 1px solid var(--border); }
 .lb-filters { margin: 4px 0 2px; }
 .lb-chips.lb-cat-chips {
@@ -111,7 +158,7 @@ body.lobby-page {
 }
 .lb-chips.lb-cat-chips .lb-cat-chip.selected {
   background: var(--wine);
-  color: var(--text);
+  color: var(--on-wine, #FFFCF7);
   border-color: transparent;
 }
 .party-grid {
@@ -153,15 +200,42 @@ body.lobby-page {
   padding: 12px 30px;
   border-radius: 30px;
   background: var(--wine);
-  color: var(--text);
+  color: var(--on-wine, #FFFCF7);
   font-weight: 700;
 }
 .party-feature:hover .party-cta { filter: brightness(1.18); }
 body #tdCard { background: linear-gradient(135deg, #28211e, #171311); color: var(--text); border: 1px solid var(--border); }
 #tdCard .td-card-type, #tdCard .td-card-deck { color: var(--accent); }
 body .td-btn.truth { background: var(--accent-dim); color: var(--text); }
-body .td-btn.dare { background: var(--wine); }
+body .td-btn.dare { background: var(--wine); color: var(--on-wine, #FFFCF7); }
 body .td-btn.random { background: var(--accent); color: var(--velvet); }
+
+:root[data-theme="light"] .party-card {
+  background: #FFFCF7;
+  color: #261016;
+  border-color: #6b182926;
+  outline-color: #6b182914;
+  box-shadow: 0 6px 18px rgba(38, 16, 22, 0.08);
+}
+:root[data-theme="light"] .party-feature {
+  background: linear-gradient(135deg, #FFFCF7, #F4EBDF);
+}
+:root[data-theme="light"] .party-card .mono-dice {
+  color: #6B1829;
+  text-shadow: 3px 3px #e6d4c4;
+}
+:root[data-theme="light"] body #tdCard {
+  background: #FFFCF7;
+  color: #261016;
+}
+:root[data-theme="light"] body .td-btn.random {
+  background: #6B1829;
+  color: #FFFCF7;
+}
+:root[data-theme="light"] .lb-input {
+  background: #FFFCF7;
+  color: #261016;
+}
 
 @media (min-width: 680px) {
   .party-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
@@ -175,7 +249,7 @@ body .td-btn.random { background: var(--accent); color: var(--velvet); }
   padding: 9px 16px;
   border-radius: 24px;
   background: var(--wine);
-  color: var(--text);
+  color: var(--on-wine, #FFFCF7);
   cursor: pointer;
   border: 0;
 }

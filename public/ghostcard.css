@@ -85,3 +85,69 @@
   border: 4px double;
   opacity: 1;
 }
+.gc-scoreboard, .gc-feedback {
+  background: #1b1016;
+  border: 1px solid #dfb37766;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 10px 0;
+  font-size: 14px;
+}
+.gc-scoreboard strong, .gc-delta { color: #ffda98; }
+.gc-delta {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #79243a;
+  font-size: 12px;
+  font-weight: 700;
+}
+.gc-seats .winner { background: #5a2234; border-color: #ffda98; }
+.gc-seats .loser { border-color: #b46a76; }
+.gc-scorebar { font-size: 13px; color: #e8cfa9; margin: 8px 0 4px; }
+
+:root[data-theme="light"] .gc-local {
+  background: radial-gradient(ellipse at top, #ebd9c688, #F7F2EB 75%);
+}
+:root[data-theme="light"] .gc {
+  background: #FFFCF7;
+  border-color: #6b182933;
+  box-shadow: 0 12px 32px rgba(38, 16, 22, 0.1);
+  color: #261016;
+}
+:root[data-theme="light"] .gc h1,
+:root[data-theme="light"] .gc h2,
+:root[data-theme="light"] .gc strong,
+:root[data-theme="light"] .gc a,
+:root[data-theme="light"] .gc summary { color: #6B1829; }
+:root[data-theme="light"] .gc button,
+:root[data-theme="light"] .gc select,
+:root[data-theme="light"] .gc input {
+  background: #F7F2EB;
+  border-color: #6b182938;
+  color: #261016;
+}
+:root[data-theme="light"] .gc input::placeholder { color: #7c6066; }
+:root[data-theme="light"] .gc button.gc-gold {
+  background: linear-gradient(#7E1D31, #6B1829);
+  color: #FFFCF7;
+  border-color: #6B1829;
+}
+:root[data-theme="light"] .gc-seats div,
+:root[data-theme="light"] .gc-focus,
+:root[data-theme="light"] .gc-scoreboard,
+:root[data-theme="light"] .gc-feedback {
+  background: #F7F2EB;
+  border-color: #6b182930;
+  color: #261016;
+}
+:root[data-theme="light"] .gc-seats .active,
+:root[data-theme="light"] .gc-seats .winner {
+  background: #6B1829;
+  border-color: #6B1829;
+  color: #FFFCF7;
+}
+:root[data-theme="light"] .gc-delta { background: #6B1829; color: #FFFCF7; }
+:root[data-theme="light"] .gc-scoreboard strong { color: #6B1829; }
+:root[data-theme="light"] .gc-scorebar { color: #6C4E54; }

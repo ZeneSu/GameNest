@@ -72,7 +72,8 @@ const Adventure = (() => {
       const activeCards = modeLib && modeLib.isCouple(state._mode)
         ? modeLib.filterList(cards, state._mode, c => c.text)
         : cards;
-      const pool = activeCards.filter(card => card.type === type && card.level <= state.level);
+      const exactPool = activeCards.filter(card => card.type === type && card.level === state.level);
+      const pool = exactPool.length ? exactPool : activeCards.filter(card => card.type === type && card.level <= state.level);
       const card = pool[random(pool.length)];
       const target = state.players[(state.currentPlayer + 1) % state.players.length];
       state.card = {

@@ -18,20 +18,20 @@
   const labels = { open: '明账', secret: '暗账', admit: '认账', hedge: '对冲', expose: '揭账', skip: '跳过' };
   function guideHtml() {
     const mode = view?.mode || options?.mode || activeMode;
-    if (mode === 'couple') {
-      return `<details data-rules><summary>角色和计分规则</summary>
-        <p>按人数依次顺移席位，所有人都要独立记账、表态，每轮由玩家A翻到下一页。</p>
-        <p>想象自己收到密语，想坦白就记明账，想保留就记暗账。只公开选择，密语始终保密。</p>
-        <p>认账稳得 1 分。对冲猜有人同账，揭账猜自己独一份，猜中得 2 分，猜错得 0 分。两种猜法都需要其他人参与。</p>
-        <p>余额按得分增加，猜错减 1。跳过整轮不计入猜测，分数和余额不变。最终按总分排名，同分并列。</p></details>`;
-    }
-    return `<details data-rules><summary>角色和计分规则</summary>
-      <p>按人数取前 2–4 个角色，每回合顺移一席，所有人都要独立记账、表态。</p>
+    const roleIntro = mode === 'couple'
+      ? '<p>每回合按人数顺移席位，所有人都要独立记账、表态，最后由玩家A翻到下一回合。</p>'
+      : `<p>按人数取前 2–4 个角色，每回合顺移一席，所有人都要独立记账、表态。</p>
       <p>正宫 · 守护情侣约定，负责翻到下一页。<br>暗线 · 扮演秘密邀约的来客。<br>
-      账房 · 从旁观察，猜哪笔账有人附和。<br>变量席 · 可以反着大家的心思下注。</p>
-      <p>想象自己收到密语，想坦白就记明账，想保留就记暗账。只公开选择，密语始终保密。</p>
-      <p>认账稳得 1 分。对冲猜有人同账，揭账猜自己独一份，猜中得 2 分，猜错得 0 分。两种猜法都需要其他人参与。</p>
-      <p>余额按得分增加，猜错减 1。跳过整轮不计入猜测，分数和余额不变。最终按总分排名，同分并列。</p></details>`;
+      账房 · 从旁观察，猜哪笔账有人附和。<br>变量席 · 可以反着大家的心思下注。</p>`;
+    return `<details data-rules><summary>玩法与得分说明</summary>
+      ${roleIntro}
+      <p><strong>第一步·记账：</strong>看完自己的密语卡，私下选「明账（公开坦白）」或「暗账（私下保留）」。结算时只公开选了明账还是暗账，密语内容永远保密。</p>
+      <p><strong>第二步·表态得分：</strong>猜测其他参与本轮的同伴有没有和你记了同一种账：</p>
+      <p>• <strong>认账（稳拿）</strong>：不猜同伴，直接得 <strong>+1 分</strong>（余额 +1）。<br>
+      • <strong>对冲（猜同账）</strong>：猜「至少有 1 位同伴和我选的一样」→ 猜中得 <strong>+2 分</strong>（余额 +2），猜错得 <strong>0 分</strong>（余额 −1）。<br>
+      • <strong>揭账（猜独账）</strong>：猜「没有同伴和我选的一样，我是独一份」→ 猜中得 <strong>+2 分</strong>（余额 +2），猜错得 <strong>0 分</strong>（余额 −1）。<br>
+      • <strong>跳过</strong>：本轮不参与比对，得分与余额都不变；若其他人都跳过，对冲和揭账都无法猜中。</p>
+      <p><strong>总分与余额的区别：</strong>总分只加不减（每轮 0 / +1 / +2），<strong>终局只按总分排名</strong>（同分并列）；余额记录猜中加分、猜错 −1 的盈亏走势，仅供复盘参考，不影响名次。</p></details>`;
   }
   let room = new URLSearchParams(location.search).get('room');
   let socket;
@@ -82,9 +82,12 @@
   function page({ round, entries }) {
     const roles = roleNames();
     const rows = entries.map(entry => {
-      const choice = entry.draft ? labels[entry.draft] + ' · ' + labels[entry.call] : '已跳过';
-      return `<p>${seatLabel(entry.seat)} ${roles[entry.role]} · ${choice} · +${entry.points} 分
-        · 余额 ${entry.delta >= 0 ? '+' : ''}${entry.delta} → ${entry.balance}</p>`;
+      if (!entry.draft) {
+        return `<p>${seatLabel(entry.seat)} ${roles[entry.role]} · 已跳过 · 得分 +0 · 余额不变（${entry.balance}）</p>`;
+      }
+      const outcome = entry.call === 'admit' ? '稳拿' : entry.points > 0 ? '猜中' : '猜错';
+      const choice = `${labels[entry.draft]} · ${labels[entry.call]}（${outcome}）`;
+      return `<p>${seatLabel(entry.seat)} ${roles[entry.role]} · ${choice} · 得分 +${entry.points} · 余额 ${entry.delta >= 0 ? '+' : ''}${entry.delta} → ${entry.balance}</p>`;
     });
     return `<article><h2>第 ${round} 回合</h2>${rows.join('')}</article>`;
   }
@@ -93,9 +96,11 @@
     const ranking = [...view.players].sort((a, b) => b.score - a.score);
     const scores = ranking.map(player => {
       const rank = ranking.findIndex(p => p.score === player.score) + 1;
-      return `<p>第 ${rank} 名 · ${seatLabel(player.seat)} · ${player.score} 分 · 余额 ${player.balance}</p>`;
+      return `<p>第 ${rank} 名 · ${seatLabel(player.seat)} · 总分 ${player.score} 分 · 余额 ${player.balance}</p>`;
     }).join('');
-    return `<section><h1>终局排名 · ${view.notice}</h1>${scores}
+    return `<section><h1>终局排名 · ${view.notice}</h1>
+      <p>按总分从高到低排名（同分并列）；余额记录每轮猜中加分、猜错 −1 的盈亏走势，不影响名次。</p>
+      ${scores}
       ${me.isHost ? button('restart', '再来一局 · 返回房间') : '等待房主返回房间'}
       <h2>账本总览</h2>${view.ledger.map(page).join('')}</section>`;
   }
@@ -115,11 +120,11 @@
     }
     const drafting = view.phase === 'LEDGER_DRAFT';
     const options = drafting
-      ? button('open', '记明账 · 坦白') + button('secret', '记暗账 · 保留')
-      : button('admit', '认账 · 稳得 1 分') + button('hedge', '对冲 · 有人同账') + button('expose', '揭账 · 只有我选');
-    return `<p>${who}，${drafting ? '请私下选一种记账方式。' : '你记了' + labels[view.mine.draft] + '，请独立表态。'}</p>
+      ? button('open', '记明账 · 公开坦白') + button('secret', '记暗账 · 私下保留')
+      : button('admit', '认账（稳拿 +1 分）') + button('hedge', '对冲（猜有同伴同选 → +2 分）') + button('expose', '揭账（猜没人同选 → +2 分）');
+    return `<p>${who}，${drafting ? '看完密语后，请私下选一种记账方式（密语不公开）。' : '你刚才记了「' + labels[view.mine.draft] + '」，请选择本轮表态：'}</p>
       <blockquote>${levels[view.level - 1]} · ${view.mine.card.text}</blockquote>
-      ${drafting ? '' : '<p>对冲或揭账猜中得 2 分，猜错余额减 1。至少需另一人参与才能猜中。</p>'}
+      ${drafting ? '' : '<p>认账稳得 +1 分（余额 +1）；对冲/揭账猜中得 +2 分（余额 +2），猜错得 0 分（余额 −1），且至少需 1 位同伴未跳过。终局只按总分排名。</p>'}
       <div class="row">${options}${button('skip', '跳过本回合', false, true)}</div>`;
   }
 

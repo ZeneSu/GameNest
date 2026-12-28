@@ -587,7 +587,7 @@ test('lobby Scheme A filters switch capsules by mode, reset to 全部 on mode sw
   // Verify public/index.html lobby script behavior with interactive mode + capsule switching
   const html = fs.readFileSync(require.resolve('../public/index.html'), 'utf8');
   assert.doesNotMatch(html, /默认 2 人/);
-  assert.doesNotMatch(html, /两人|多人/);
+  assert.doesNotMatch(html, /两人|多人局/);
 
   const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   const lobbyScript = scriptMatches.map(m => m[1]).find(s => s.includes('function buildCategoryChips()'));

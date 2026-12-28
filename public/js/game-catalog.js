@@ -431,7 +431,7 @@
       category: '派对同乐',
       tags: ['情侣', '传机'],
       supportsAI: false,
-      cover: ''
+      cover: '/assets/party/greenhat.webp'
     },
     redline: {
       name: '红线供词',
@@ -442,7 +442,7 @@
       category: '派对同乐',
       tags: ['情侣', '推理', '传机'],
       supportsAI: false,
-      cover: ''
+      cover: '/assets/party/redline.webp'
     },
     ledgeraffair: {
       name: '密室账本',
@@ -453,7 +453,7 @@
       category: '派对同乐',
       tags: ['情侣', '双盲', '传机'],
       supportsAI: false,
-      cover: ''
+      cover: '/assets/party/ledgeraffair.webp'
     },
     permission: {
       name: '许可指令',
@@ -464,7 +464,7 @@
       category: '派对同乐',
       tags: ['指令', '授权', '传机'],
       supportsAI: false,
-      cover: ''
+      cover: '/assets/party/permission.webp'
     },
     desireauction: {
       name: '欲望拍卖 · 绿帽/情侣版',
@@ -486,7 +486,7 @@
       category: '派对同乐',
       tags: ['情侣', '棋盘', '传机'],
       supportsAI: false,
-      cover: ''
+      cover: '/assets/party/adventure.webp'
     },
     couplemono: {
       name: '绿帽大富翁 · 情侣版',
@@ -620,7 +620,7 @@
       category: '派对同乐',
       tags: ['社交', '骰子'],
       supportsAI: false,
-      cover: '/assets/party/plane.webp'
+      cover: '/assets/party/partyludo-gemini.webp'
     },
     truthdare: {
       name: '真心话大冒险',

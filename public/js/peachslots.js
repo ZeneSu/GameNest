@@ -2,8 +2,15 @@
 const PeachSlots = (() => {
   const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
   const levels = ['light', 'medium', 'heavy'];
+  const WIN_SCORE = 100;
+  const BASE_POINTS = 10;
+  const DOUBLE_POINTS = 20;
   const specials = { wild: '万能', swap: '换搭档', double: '双倍', hold: '定格' };
   const coupleSpecials = { wild: '万能', swap: '换位', double: '双倍', hold: '定格' };
+
+  function pointsFor(task) {
+    return task?.special === 'double' ? DOUBLE_POINTS : BASE_POINTS;
+  }
 
   function filterDeck(deck, mode) {
     if (!modeLib || !modeLib.isCouple(mode)) return deck;
@@ -19,7 +26,7 @@ const PeachSlots = (() => {
   }
 
   function createState() {
-    return { scores: [], left: [], currentPlayer: 0, winner: null, task: null, revision: 0 };
+    return { scores: [], left: [], currentPlayer: 0, winner: null, task: null, lastScore: null, revision: 0 };
   }
 
   function initGame(state, count) {
@@ -73,6 +80,7 @@ const PeachSlots = (() => {
     const activeDeck = filterDeck(deck, state._mode);
     if (!task) {
       if (move.action !== 'spin') return 'g_invalid_action';
+      state.lastScore = null;
       const tier = pick(levels.slice(0, levels.indexOf(cap) + 1), random);
       const words = activeDeck[tier].map(column => pick(column, random));
       const special = random() < 0.4 ? pick(Object.keys(specials), random) : null;
@@ -102,8 +110,28 @@ const PeachSlots = (() => {
       task.used = true;
     } else if (move.action === 'complete' || move.action === 'skip') {
       if (move.action === 'complete') {
-        state.scores[seat] = Math.min(100, state.scores[seat] + (task.special === 'double' ? 20 : 10));
-        if (state.scores[seat] === 100) state.winner = seat;
+        const gain = pointsFor(task);
+        const before = state.scores[seat];
+        state.scores[seat] = Math.min(WIN_SCORE, before + gain);
+        state.lastScore = {
+          seat,
+          action: 'complete',
+          delta: state.scores[seat] - before,
+          planned: gain,
+          total: state.scores[seat],
+          double: task.special === 'double',
+        };
+        if (state.scores[seat] === WIN_SCORE) state.winner = seat;
+      } else {
+        state.lastScore = {
+          seat: state.currentPlayer,
+          by: seat,
+          action: 'skip',
+          delta: 0,
+          planned: 0,
+          total: state.scores[state.currentPlayer],
+          double: false,
+        };
       }
       state.task = null;
       if (state.winner === null) state.currentPlayer = next(state, state.currentPlayer);
@@ -112,6 +140,9 @@ const PeachSlots = (() => {
     return null;
   }
 
-  return { levels, specials, specialLabel, filterDeck, createState, initGame, handleMove, participates, limit, leave };
+  return {
+    levels, WIN_SCORE, BASE_POINTS, DOUBLE_POINTS, pointsFor,
+    specials, specialLabel, filterDeck, createState, initGame, handleMove, participates, limit, leave
+  };
 })();
 if (typeof module === 'object') module.exports = PeachSlots;

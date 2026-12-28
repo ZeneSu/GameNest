@@ -6,7 +6,8 @@
 <title>烛光小聚 — 房间</title>
 <link rel="icon" href="/assets/party/crown.webp" type="image/webp">
 <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } } /* here, not in style.css: the browser decides before that has loaded */</style>
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
+<script src="/js/theme.js"></script>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/party.css">
 <!-- 字体已内嵌到 assets/fonts(离线可用),不再依赖 Google Fonts -->
@@ -48,6 +49,15 @@
   #roomSafety small { display: inline-block; background: #29231f; border-radius: 8px; padding: 5px; margin: 3px; }
   #pausedRoom { margin: auto; border: 1px solid var(--accent); border-radius: 18px; padding: 24px; background: var(--board); color: var(--text); text-align: center; }
   #pausedRoom::backdrop { background: #1b0f10fa; }
+  :root[data-theme="light"] #roomSafety { background: #FFFCF7; color: #261016; border-color: #6b182930; }
+  :root[data-theme="light"] #roomSafety button,
+  :root[data-theme="light"] #roomSafety select,
+  :root[data-theme="light"] #pausedRoom button { background: #F7F2EB; color: #261016; border-color: #6b182938; }
+  :root[data-theme="light"] #roomSafety button[aria-pressed=true] { background: #6B1829; color: #FFFCF7; border-color: #6B1829; }
+  :root[data-theme="light"] #roomSafety .freeze { background: transparent; color: #6C4E54; border-color: #6b182938; }
+  :root[data-theme="light"] #roomSafety small { background: #F7F2EB; color: #261016; }
+  :root[data-theme="light"] #pausedRoom { background: #FFFCF7; color: #261016; border-color: #6B1829; }
+  :root[data-theme="light"] #pausedRoom::backdrop { background: rgba(38, 16, 22, 0.55); }
   body.gn-fs #roomSafety { position: fixed; top: 0; right: 0; z-index: 20; }
 </style>
   <link rel="stylesheet" href="/party-ludo.css">
@@ -82,6 +92,7 @@
       </div>
       <div class="topbar-right">
         <button type="button" class="mute-btn fs-enter-btn" id="fsEnterBtn" aria-label="全屏横屏" style="display:none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
+        <button type="button" class="mute-btn" id="roomThemeBtn" aria-label="切换主题" onclick="window.GNTheme&&window.GNTheme.toggle()">☀</button>
         <button type="button" class="mute-btn" id="gameMenuBtn" aria-label="菜单">☰</button>
         <button type="button" class="mute-btn" id="muteBtn">🔊</button>
         <div class="room-id-badge" id="roomBadge">----</div>
