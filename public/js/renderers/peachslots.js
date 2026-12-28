@@ -55,9 +55,27 @@
     return Object.values(ROLE_PRESETS['3p_hwb']).slice(0, count);
   }
 
+  function snapshot() {
+    return JSON.stringify({ count: roles.length, cap, state });
+  }
+
+  // Discard a stale click instead of applying it to another tab's turn.
+  function refreshIfChanged() {
+    let stored;
+    try {
+      stored = localStorage.getItem(saveKey);
+    } catch {
+      return false;
+    }
+    if (!stored || stored === snapshot()) return false;
+    document.getElementById('psFreeze').hidden = true;
+    restore();
+    return true;
+  }
+
   function save() {
     try {
-      localStorage.setItem(saveKey, JSON.stringify({ count: roles.length, cap, state }));
+      localStorage.setItem(saveKey, snapshot());
     } catch {
       // Storage can be disabled in private browsing.
     }
@@ -115,14 +133,18 @@
     const intensity = root.querySelector('#psCap');
     if (roles) count.value = String(roles.length);
     if (cap) intensity.value = cap;
-    count.onchange = intensity.onchange = () => {
+    function updateSettings() {
       roles = localRoles(Number(count.value));
       cap = intensity.value;
       save();
       root.querySelector('#psSeats').textContent = roles.join(' · ');
+    }
+    count.onchange = intensity.onchange = () => {
+      if (!refreshIfChanged()) updateSettings();
     };
-    count.onchange();
+    updateSettings();
     root.querySelector('button').onclick = () => {
+      if (refreshIfChanged()) return;
       cap = intensity.value;
       state = rules.createState();
       state._mode = currentMode();
@@ -149,6 +171,7 @@
     if (frozen || animations.length) return;
     const request = { action, revision: state.revision, ...extra };
     if (!local) return window.makeGameMove(request);
+    if (refreshIfChanged()) return;
     const previous = state.task?.words.slice();
     if (!rules.handleMove(request, state, state.currentPlayer, deck, cap)) draw(previous);
   }
@@ -246,7 +269,8 @@
         ${task ? `<small>${tiers[task.tier]} · ${name(task.actor, false)} → ${name(task.partner, false)}</small>
           <p>${escape(task.words.join(' · '))}</p>
           ${task.special ? `<p class="ps-effect">✦ ${specialName} · ${task.used ? '已使用' : effect}</p>` : ''}` : ''}
-        ${done ? (local ? '<button data-again>重新开局</button>' : '') : active ? action : waiting}
+        ${done ? '' : active ? action : waiting}
+        ${local ? '<button data-again>重新开局</button>' : ''}
       </div>
       <small>18+ · 双方自愿，随时暂停。完成加 10，跳过不扣分。</small>
       ${credit}</section>`;
@@ -270,9 +294,15 @@
       });
     };
     const again = root.querySelector('[data-again]');
-    if (again) again.onclick = () => {
+    function restart() {
+      if (refreshIfChanged()) return;
       document.getElementById('psFreeze').hidden = true;
       setup();
+    }
+    if (again) again.onclick = () => {
+      if (frozen || animations.length) return;
+      if (done) return restart();
+      PartyUI.dialog('重新开局', '将清空本局比分和任务，返回人数和强度设置。', restart);
     };
     if (task && previous !== null) spin(previous);
   }
