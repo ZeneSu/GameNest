@@ -31,7 +31,7 @@ const PartyUI = (() => {
     return node;
   }
 
-  function notice(text) {
+  function notice(text, persistent = false) {
     clearTimeout(dismiss);
     banner?.remove();
     banner = message(text);
@@ -40,7 +40,7 @@ const PartyUI = (() => {
     close.textContent = '关闭';
     close.onclick = () => banner.remove();
     banner.append(close);
-    dismiss = setTimeout(() => banner.remove(), 4000);
+    if (!persistent) dismiss = setTimeout(() => banner.remove(), 4000);
   }
 
   let entry, entryTimer;

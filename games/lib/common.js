@@ -136,6 +136,7 @@ function update(room, ws, type, data = {}, now = Date.now()) {
       c.manual = true;
       break;
     case 'common:set_intensity':
+      if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (!tiers.includes(data.intensity)) return 'ERR_INTENSITY';
       if (c.started && tiers.indexOf(data.intensity) > tiers.indexOf(c.intensity)) return 'ERR_CAP_LOCKED';
       c.intensity = data.intensity;

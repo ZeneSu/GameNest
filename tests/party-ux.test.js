@@ -83,3 +83,17 @@ test('skipping a crown order redeals once without disclosing private identities'
   assert.equal(view.mine, null);
   assert.deepEqual(view.skippedRounds, [1]);
 });
+
+test('ready sheet names and title have readable contrast in the global light theme', () => {
+  const css = readFileSync(require.resolve('../public/style.css'), 'utf8');
+  const [, background] = css.match(/html\[data-theme="light"\] #readySheet \.ui-sheet \{ background: (#[0-9a-f]{6});/);
+  const [, ink] = css.match(/html\[data-theme="light"\] #readySheet :is\(\.ready-missing-names, \.ui-sheet-title\) \{ color: (#[0-9a-f]{6});/);
+  function luminance(hex) {
+    const channels = hex.slice(1).match(/../g).map(channel => {
+      const srgb = parseInt(channel, 16) / 255;
+      return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+    });
+    return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+  }
+  assert.ok((luminance(background) + 0.05) / (luminance(ink) + 0.05) >= 4.5);
+});
