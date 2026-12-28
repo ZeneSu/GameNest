@@ -382,7 +382,7 @@
       if (accentBtn) accentBtn.textContent = _t('play_again');
     }
     var restartBtns = document.querySelectorAll('#gameActions .btn-outline');
-    if (restartBtns.length > 0) restartBtns[0].textContent = _t('restart');
+    if (restartBtns.length > 0) restartBtns[0].textContent = restartLabel();
     if (restartBtns.length > 1) restartBtns[1].textContent = _t('return_to_room');
     if (el.gameMenuBtn) el.gameMenuBtn.setAttribute('aria-label', _t('ui_menu'));
     if (el.fsEnterBtn) {
@@ -428,6 +428,7 @@
         if (state && state.winner != null && msg.state &&
             (msg.state.winner === null || msg.state.winner === undefined)) {
           wasRestart = true;
+          if (game === 'crown') clearRestartRequest();
           if (typeof unregisterAllActions === 'function') unregisterAllActions();
           currentRenderer = null;
           currentRendererKey = null;
@@ -458,6 +459,7 @@
         showTurnBanner();
       },
       game_started(msg) {
+        if (game === 'crown') clearRestartRequest();
         var fromRoom = el.waitingRoom.style.display !== 'none';
         var sb = fromRoom && endStart() ? el.startGameBtn.getBoundingClientRect() : null;
         resultHapticPlayed = false;
@@ -485,6 +487,7 @@
       // Host started a new game: non-hosts should drop their result overlay
       // and see "continue" instead of "play again".
       game_restart(msg) {
+        if (game === 'crown') clearRestartRequest();
         resetResultWaitState();
         if (!isHost) {
           if (typeof window._updateOverlayForNewGame === 'function') {
@@ -523,7 +526,8 @@
         (players || []).forEach(function(p) { p.isHost = !p.isBot && p.index === msg.hostIndex; });
         syncHost();
         syncGameActions();
-        showToast(msg.hostIndex === playerIndex ? _t('host_you') : tf('host_changed', msg.name || 'Player'));
+        const takeover = game === 'crown' ? '你已接任房主，可以管理房间和开局' : _t('host_you');
+        showToast(msg.hostIndex === playerIndex ? takeover : tf('host_changed', msg.name || 'Player'));
       },
       room_update(msg) {
         players = msg.players || players;
@@ -725,7 +729,7 @@
         if (latest && latest.index !== playerIndex) {
           notify('👋 ' + latest.name + ' ' + _t('joined_room'));
         }
-      } else if (type === 'player_left' && newCount < prevPlayerCount) {
+      } else if (type === 'player_left' && !msg.hostChanged && newCount < prevPlayerCount) {
         notify('🚪 ' + _t('left_room'));
       }
       prevPlayerCount = newCount;
@@ -916,7 +920,7 @@
         }
 
         if (roomPhase === 'playing') {
-          addItem(_t('restart'), function() {
+          addItem(restartLabel(), function() {
             sheet.close();
             window.doRestart();
           });
@@ -1260,9 +1264,16 @@
     return !!state && ((state.winner !== null && state.winner !== undefined) || state.phase === 'over');
   }
 
+  function restartLabel() {
+    if (game !== 'crown' || isHost) return _t('restart');
+    return pendingRestart ? '等待房主重新开始' : '请求房主重新开始';
+  }
+
   // The restart bar sits under the board. With other players it only shows once the game is over
   // (mid-game it lives in the menu, so the board gets the space); playing alone it stays.
   function syncGameActions() {
+    const restart = el.gameActions.querySelector('.btn-outline');
+    if (restart) restart.textContent = restartLabel();
     var alone = (players || []).length <= 1;
     el.gameActions.style.display = !spectating && (alone || isGameFinished()) ? '' : 'none';
     var toRoom = document.getElementById('stageToRoomBtn');
@@ -2228,6 +2239,10 @@
     const defaultSlots = settings?.limits?.max || gameInfo.maxPlayers || 4;
     const selectedSeats = settings?.target || (game === 'coupleundercover' && !settings?.autoCount && settings?.count === 'many' ? 5 : 0);
     const needSeats = selectedSeats || roomMinPlayers || (SOLO_GAMES.indexOf(game) >= 0 ? 1 : 2);
+    const chooseCount = game === 'crown' && !selectedSeats;
+    const enoughSeats = game === 'crown'
+      ? !chooseCount && players.length === selectedSeats
+      : players && players.length >= needSeats;
     let maxSlots = defaultSlots;
     if (players && players.length > 0) {
       maxSlots = Math.min(defaultSlots, Math.max(players.length + 1, needSeats, 2));
@@ -2323,7 +2338,7 @@
     }
     slots.innerHTML = html;
     prevSeatKeys = seatKeys;
-    syncReadyProgress();
+    syncReadyProgress(game === 'crown' ? selectedSeats : 0);
 
     // Tapping the chip steps the room's AI difficulty; tapping the card adds the AI.
     slots.querySelectorAll('[data-cycle-diff]').forEach(function(chip) {
@@ -2421,11 +2436,12 @@
     if (startBtn) {
       startBtn.style.display = isHost ? '' : 'none';
       if (isHost) {
-        const enoughSeats = players && players.length >= needSeats;
         const canStart = enoughSeats && (game !== 'truthdare' || waiting.length === 0);
         startBtn.disabled = !canStart;
         startBtn.classList.toggle('disabled', !canStart);
-        setInlineHint(startBtn, 'startHint', enoughSeats ? '' : _t(gameInfo.supportsAI === false ? 'need_more_humans' : 'need_more_players').replace('%s', needSeats));
+        const hint = chooseCount ? '请先选择人数' :
+          _t(gameInfo.supportsAI === false ? 'need_more_humans' : 'need_more_players').replace('%s', needSeats);
+        setInlineHint(startBtn, 'startHint', enoughSeats ? '' : hint);
       } else {
         setInlineHint(startBtn, 'startHint', '');
       }
@@ -2448,9 +2464,13 @@
 
     // Status text
     if (waitingStatus) {
-      const totalPlayers = players ? players.length : 0;
-      if (waiting.length === 0 && totalPlayers >= needSeats) {
+      if (chooseCount) {
+        waitingStatus.textContent = isHost ? '请先选择人数' : '等待房主选择人数';
+      } else if (game === 'crown' && !enoughSeats) {
+        waitingStatus.textContent = '已到 ' + players.length + '/' + needSeats + ' 人，等待玩家加入';
+      } else if (waiting.length === 0 && enoughSeats) {
         waitingStatus.textContent = isHost ? _t('all_ready_start') : _t('waiting_host_start');
+        if (game === 'crown') waitingStatus.textContent = needSeats + ' 人已到齐，' + waitingStatus.textContent;
       } else if (isHost && waiting.length > 0) {
         waitingStatus.textContent = waiting.map(function(p) { return p.name; }).join(_t('list_sep')) + ' ' + _t('not_ready');
       } else if (isHost) {
@@ -2800,10 +2820,11 @@
   var prevSeatKeys = null;
 
   // "2/3 ready" bar. The element is kept between renders so the bar slides instead of jumping.
-  function syncReadyProgress() {
+  function syncReadyProgress(target) {
     var humans = (players || []).filter(function(p) { return !p.isBot; });
+    const total = target || humans.length;
     var box = document.getElementById('readyProgress');
-    if (humans.length < 2) {
+    if (total < 2) {
       if (box) box.hidden = true;
       return;
     }
@@ -2816,9 +2837,9 @@
       el.waitingSlots.parentNode.insertBefore(box, el.waitingSlots.nextSibling);
     }
     box.hidden = false;
-    box.classList.toggle('is-full', ready === humans.length);
-    box.querySelector('i').style.transform = 'scaleX(' + (ready / humans.length) + ')';
-    box.querySelector('.ready-progress-text').textContent = _t('ready_progress').replace('%a', ready).replace('%b', humans.length);
+    box.classList.toggle('is-full', ready === total);
+    box.querySelector('i').style.transform = 'scaleX(' + (ready / total) + ')';
+    box.querySelector('.ready-progress-text').textContent = _t('ready_progress').replace('%a', ready).replace('%b', total);
   }
 
   // Start button: idle -> pending -> (game opens | error). "Starting" only shows if the server takes
@@ -3471,6 +3492,22 @@
   };
 
   var pendingRestart = false; // non-host clicked "play again", waiting for host
+  let restartTimer;
+  function clearRestartRequest() {
+    clearTimeout(restartTimer);
+    pendingRestart = false;
+    if (game === 'crown') syncGameActions();
+  }
+
+  function requestRestart() {
+    if (pendingRestart) return;
+    pendingRestart = true;
+    if (game === 'crown') syncGameActions();
+    showToast(_t('restart_wait_host'));
+    send('request_restart', {});
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(clearRestartRequest, 10000);
+  }
 
   window.doRestart = function() {
     // Host: confirm before restarting. Non-host: request host to restart.
@@ -3480,12 +3517,7 @@
       if (!finished) return PartyUI.dialog('重新开局', _t('restart_confirm'), window.doNextRound);
       return window.doNextRound();
     } else {
-      if (pendingRestart) return;
-      pendingRestart = true;
-      showToast(_t('restart_wait_host'));
-      send('request_restart', {});
-      // Reset the flag after 10s so they can re-request.
-      setTimeout(function() { pendingRestart = false; }, 10000);
+      requestRestart();
     }
   };
 
@@ -3498,11 +3530,7 @@
       if (typeof window._beforeGameRestart === 'function') window._beforeGameRestart();
       send('game_restart');
     } else {
-      if (pendingRestart) return;
-      pendingRestart = true;
-      showToast(_t('restart_wait_host'));
-      send('request_restart', {});
-      setTimeout(function() { pendingRestart = false; }, 10000);
+      requestRestart();
     }
   };
 

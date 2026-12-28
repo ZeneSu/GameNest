@@ -764,6 +764,60 @@ test('lovedice only sends own cup until reveal, resumes and enforces room Freeze
   });
 });
 
+test('crown shrinks four seats to three after host departure without losing ready players', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const { roomId } = await requestRoom(host, 'crown');
+    host.send({ type: 'common:set_count', data: { count: '4' } });
+    const peers = [];
+    for (const name of ['甲', '乙', '丙']) {
+      const peer = await client();
+      peers.push(peer);
+      peer.send({ type: 'join_room', data: { roomId, name } });
+      await waitForMessage(peer, 'room_joined');
+    }
+    const last = peers[2];
+    last.msgs.length = 0;
+    last.send({ type: 'player_ready' });
+    const before = (await waitForMessage(last, 'room_update')).players.slice(1);
+    assert.equal(before[2].ready, true);
+    host.send({ type: 'leave_room', data: { release: true } });
+    const { hostIndex } = await waitForMessage(last, 'host_changed');
+    const successor = peers[hostIndex - 1];
+    for (const peer of peers) {
+      assert.equal((await waitForMessage(peer, 'player_left')).hostChanged, true);
+    }
+    successor.send({ type: 'start_game' });
+    assert.equal((await waitForMessage(successor, 'error')).message, errors.lovedice_count);
+    successor.send({ type: 'common:set_count', data: { count: '3' } });
+    for (const [index, peer] of peers.entries()) {
+      assert.equal((await waitForMessage(peer, 'player_index_updated')).playerIndex, index);
+      const signal = AbortSignal.timeout(3000);
+      while (!peer.msgs.some(m => m.common?.target === 3)) await once(peer.ws, 'message', { signal });
+      const { players, common } = peer.msgs.find(m => m.common?.target === 3);
+      assert.equal(common.host, peer === successor);
+      assert.deepEqual(common.seats.map(p => p.index), [0, 1, 2]);
+      assert.deepEqual(players, before.map((p, i) => ({ ...p, index: i, isHost: peers[i] === successor })));
+    }
+    successor.msgs.length = 0;
+    successor.send({ type: 'start_game' });
+    assert.equal((await waitForMessage(successor, 'error')).message, errors.all_ready_required);
+    for (const peer of peers) {
+      if (peer === successor || peer === last) continue;
+      peer.msgs.length = 0;
+      peer.send({ type: 'player_ready' });
+      await waitForMessage(peer, 'room_update');
+    }
+    successor.send({ type: 'start_game' });
+    for (const peer of peers) {
+      const { state } = await waitForMessage(peer, 'game_started');
+      assert.equal(state.roles.length, 3);
+      assert.ok(state.mine);
+    }
+    for (const peer of [host, ...peers]) peer.ws.close();
+  });
+});
+
 test('crown six-digit rooms keep draws private across moves, Freeze and reconnect', async () => {
   await withServer('server.js', async () => {
     const host = await client();

@@ -1468,12 +1468,12 @@ function removeSeat(room, roomId, ws, info) {
 
 // Someone dropped or their seat expired. A spectator leaving changes nobody's game: only the
 // watcher list is refreshed (player_left would close result overlays and say "opponent left").
-function broadcastSeatChange(room, info) {
+function broadcastSeatChange(room, info, hostChanged = false) {
   if (info && info.spectator) {
     broadcastRoom(room, { type: 'spectators_update', spectators: roomSpectatorsList(room) });
     return;
   }
-  broadcastRoom(room, { type: 'player_left', players: roomPlayersList(room), phase: room.phase });
+  broadcastRoom(room, { type: 'player_left', players: roomPlayersList(room), phase: room.phase, ...(hostChanged && { hostChanged }) });
   announceAbsentSeats(room);
 }
 
@@ -1542,6 +1542,7 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
   try {
     if (!info.disconnectedAt || room.players.get(ws) !== info) return;
     const wasRunning = isGameRunning(room) && !info.spectator;
+    const hostLeft = room.hostWS === ws;
     if (!removeSeat(room, roomId, ws, info)) return;
     if (room.game === 'couplemono') return gameRegistry[room.game].syncRoom(room, broadcastGameView);
     if (LAUNCHED_GAMES.has(room.game)) broadcastCommon(room);
@@ -1563,7 +1564,7 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
       gameMod.onPlayerLeft(room.state, info.index);
     }
     const skipped = room.phase === 'playing' && skipDisconnectedTurn(room);
-    broadcastSeatChange(room, info);
+    broadcastSeatChange(room, info, hostLeft && room.game === 'crown');
     if (room.phase === 'playing' && room.state && (skipped || dropped)) broadcastGameView(room);
     scheduleBotMove(room);
   } catch (e) {
@@ -1630,6 +1631,8 @@ wss.on('connection', (ws) => {
       if (!currentRoom) return;
       const code = common.update(currentRoom, ws, type, data || {});
       if (code) return ws.send(JSON.stringify({ type: 'common:error', code }));
+      // A vacant low seat can leave a player outside the newly selected table.
+      if (currentRoom.game === 'crown' && type === 'common:set_count') compactSeats(currentRoom);
       if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(currentRoom.game) && currentRoom.phase === 'playing' &&
           gameRegistry[currentRoom.game].limit(currentRoom.state, common.effectiveCap(currentRoom))) {
         broadcastGameView(currentRoom, 'game_state');
