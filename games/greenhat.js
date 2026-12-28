@@ -19,7 +19,7 @@ function createState(shared = false) {
     settings: { level: 1, blocked: [] }, consent: [null, null], level: null,
     round: 0, scores: [20, 20, 50], history: [], outcome: null, gameOver: false,
     decks: {}, wishes: [null, null], scene: null, reply: null, task: null,
-    responses: [null, null], currentPlayer: -1, handoff: false
+    responses: [null, null], currentPlayer: -1, handoff: false, frozenBy: null
   };
 }
 
@@ -158,6 +158,18 @@ function handleMove(move, s, seat, host = false, together = true) {
     Object.assign(s, createState(s.shared));
     return null;
   }
+  if (s.frozenBy !== null) {
+    if (action !== 'resume' || seat !== s.frozenBy) return invalid;
+    s.frozenBy = null;
+    if (s.shared && s.currentPlayer >= 0) s.handoff = true;
+    s.revision++;
+    return null;
+  }
+  if (action === 'freeze') {
+    s.frozenBy = seat;
+    s.revision++;
+    return null;
+  }
   const actor = s.shared ? s.currentPlayer : seat;
   const phase = s.phase;
   let error;
@@ -178,6 +190,9 @@ function handleMove(move, s, seat, host = false, together = true) {
 function playerView(s, seat) {
   const { session, revision, shared, phase, configured, settings, level, round, scores, history,
     outcome, currentPlayer, handoff, scene, reply, task } = s;
+  if (s.frozenBy !== null) {
+    return { session, revision, shared, phase: 'frozen', canResume: seat === s.frozenBy };
+  }
   const actor = shared ? currentPlayer : seat;
   return { session, revision, shared, phase, configured, settings, level, round, scores, history,
     outcome, currentPlayer, handoff, scene, reply, task, tags: cards.tags, replies, reactions,

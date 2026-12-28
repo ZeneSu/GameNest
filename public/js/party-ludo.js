@@ -34,7 +34,7 @@ const PartyLudo = (() => {
 
   function createState() {
     return { phase: 'setup', players: [], currentPlayer: null, winner: null,
-      card: null, roll: null, bags: {}, packs: [] };
+      card: null, roll: null, rollCount: 0, bags: {}, packs: [] };
   }
 
   function initGame(state, count) {
@@ -60,6 +60,8 @@ const PartyLudo = (() => {
   }
 
   function advanceTurn(state) {
+    state.rollCount = state.roll?.number ?? state.rollCount ?? 0;
+    state.roll = null;
     state.card = null;
     for (let distance = 1; distance <= state.players.length; distance++) {
       const seat = (state.currentPlayer + distance) % state.players.length;
@@ -107,7 +109,7 @@ const PartyLudo = (() => {
   function roll(state, seat, random) {
     const player = state.players[seat];
     const face = Math.floor(random() * 6) + 1;
-    state.roll = { seat, face, from: player.step, number: (state.roll?.number || 0) + 1 };
+    state.roll = { seat, face, from: player.step, number: (state.rollCount || 0) + 1 };
     player.step = Math.min(52, player.step + face);
     if (player.step === 52) {
       state.winner = seat;

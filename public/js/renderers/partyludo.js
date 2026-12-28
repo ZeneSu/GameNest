@@ -16,7 +16,7 @@
     try {
       localStorage.setItem(key, JSON.stringify({ ...settings, state }));
     } catch {
-      alert('本机无法保存，请检查浏览器存储空间。');
+      PartyUI.dialog('飞行棋', '本机无法保存，请检查浏览器存储空间。');
     }
   }
 
@@ -109,7 +109,7 @@
     modal.querySelector('button').onclick = () => modal.close();
     modal.querySelector('.primary').onclick = () => {
       const name = modal.querySelector('input').value.trim();
-      if (!name) return alert('请输入主题名称');
+      if (!name) return PartyUI.dialog('飞行棋', '请输入主题名称');
       const tasks = modal.querySelector('textarea').value.split('\n').map(line => line.trim()).filter(Boolean);
       const pack = { ...theme, name, tasks, audience: audience.value, id: theme.id || 'custom-' + Date.now() };
       settings.edits = settings.edits.filter(t => t.id !== pack.id).concat(pack);
@@ -128,10 +128,10 @@
     const indexes = local ? Array.from({ length: settings.count }, (_, i) => i) : me >= 0 ? [me] : [];
     for (const index of indexes) settings.seats[index] ??= defaults(index);
     root.innerHTML = `<section class="pl-setup">
-      <header><h2>飞行棋</h2>${local ? '<a href="/">大厅</a><button id="library">主题库</button>' : '联机选题'}</header>
+      <header><h2>飞行棋</h2>${local ? '<a href="/">返回大厅</a><button id="library">主题库</button>' : '联机选题'}</header>
       <p>18+ 仅限成年人。1 聊天破冰 · 2 浪漫互动 · 3 亲密接触 · 4 高亲密 · 5 成人挑战。情境包可能含露骨内容。先约定边界，任何人随时可以叫停。</p>
       ${local ? `<nav>同屏人数 ${[2,3,4].map(n => `<button data-count="${n}" class="${settings.count === n ? 'primary' : ''}">${n}</button>`).join('')}</nav>` :
-        state.players.map((p, i) => `<small>${escape(p.config?.name || window.getPlayerName(i))} · ${p.left ? '已离席' : p.config ? '已确认' : '选题中'}</small>`).join(' ')}
+        state.players.map((p, i) => `<small>${PartyUI.avatar(i, p.config?.name)} ${escape(p.config?.name || window.getPlayerName(i))} · ${p.left ? '已离席' : p.config ? '已确认' : '选题中'}</small>`).join(' ')}
       ${indexes.map(i => {
         const seat = settings.seats[i];
         const names = library.filter(t => seat.ids.includes(t.id)).map(t => t.name);
@@ -176,7 +176,7 @@
     if (!indexes.length) return;
     root.querySelector('#confirmFlight').onclick = () => {
       const invalid = indexes.find(i => !rules.valid(settings.seats[i], library));
-      if (invalid !== undefined) return alert('请为玩家 ' + (invalid + 1) + ' 填写昵称并选择主题，混合模式需选两包。');
+      if (invalid !== undefined) return PartyUI.dialog('飞行棋', '请为玩家 ' + (invalid + 1) + ' 填写昵称并选择主题，混合模式需选两包。');
       if (!local) return window.makeGameMove({ action: 'configure', config: settings.seats[me] });
       rules.initGame(state, settings.count);
       indexes.forEach(i => rules.handleMove({ action: 'configure', config: settings.seats[i] }, state, i, library));
@@ -211,12 +211,14 @@
 
   function board() {
     clearTimeout(animation);
-    const { players, currentPlayer, roll, card, winner } = state;
-    const name = i => escape(players[i].config.name);
+    const { players, currentPlayer, card, winner } = state;
+    // Older saved boards retained the last roll between tasks.
+    const roll = card || winner !== null ? state.roll : null;
+    const name = i => PartyUI.avatar(i, players[i].config.name) + escape(players[i].config.name);
     const active = winner === null ? (card?.executor ?? currentPlayer) : null;
     const canAct = local || me === active;
     const animate = roll && lastRoll !== undefined && roll.number !== lastRoll && (card || winner !== null);
-    const face = roll?.face ?? 5;
+    const face = roll?.face;
     const action = card ? '查看任务' : '掷骰';
     lastRoll = roll?.number ?? 0;
     root.innerHTML = `<section class="pl-board">
@@ -225,10 +227,10 @@
           style="--seat:${colors[i]};${place(rules.paths[i][animate && i === roll.seat ? roll.from : player.step])}">${i+1}</b>`).join('')}</div>
       <aside class="pl-tower">
         <div class="pl-dock">
-          <strong aria-live="polite">${winner !== null ? name(winner) + ' 获胜' : card ? '执行 · ' + name(active) : (roll ? '轮到 ' : '先手 · ') + name(currentPlayer)}</strong>
+          <strong aria-live="polite">${winner !== null ? name(winner) + ' 获胜' : card ? '执行 · ' + name(active) : (roll || state.rollCount ? '轮到 ' : '先手 · ') + name(currentPlayer)}</strong>
           ${local ? '<button id="stopFlight">返回配置</button>' : ''}
           <button id="rollFlight" aria-label="${action}${roll ? ' · ' + face + ' 点' : ''}" ${(card ? animate : !canAct || winner !== null) ? 'disabled' : ''}>
-            <span class="pl-die" aria-hidden="true" style="--roll-duration:${rollDuration}ms">${pips[face - 1].map(pos =>
+            <span class="pl-die" aria-hidden="true" style="--roll-duration:${rollDuration}ms">${(face ? pips[face - 1] : []).map(pos =>
               `<i style="grid-area:${Math.ceil(pos / 3)}/${(pos - 1) % 3 + 1}"></i>`).join('')}</span>${action}</button>
         </div>
         <footer>${players.map((p, i) => p.left ? '' :
@@ -307,7 +309,10 @@
         if (root) render(state, root, me);
       }).catch(() => {
         loading = false;
-        if (root) root.textContent = '主题加载失败，请刷新重试';
+        if (root) {
+          root.textContent = '主题加载失败，请刷新重试';
+          PartyUI.notice(root.textContent);
+        }
       });
       return;
     }

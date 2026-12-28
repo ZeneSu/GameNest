@@ -77,6 +77,7 @@ test('crown handoff removes private markup on hide, background and Freeze', () =
   };
   const elements = { royalLocal: root, royalFreeze: {}, royalPause: { showModal() {} } };
   const context = {
+    PartyUI: { avatar: () => '' },
     document: { getElementById: id => elements[id], addEventListener() {} },
     window: { addEventListener(event, fn) { listeners[event] = fn; } }
   };
@@ -110,5 +111,6 @@ test('crown handoff removes private markup on hide, background and Freeze', () =
   click('next');
   assert.match(root.innerHTML, /第 2 轮/);
   click('skip');
-  assert.match(root.innerHTML, /本轮已跳过/);
+  assert.match(root.innerHTML, /第 2 轮已跳过/);
+  assert.match(root.innerHTML, /第 3 轮/);
 });

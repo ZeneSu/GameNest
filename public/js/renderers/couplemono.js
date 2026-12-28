@@ -35,7 +35,7 @@
     return view.players.map(p => {
       const controls = roomId && seat === view.host && seat !== p.index && view.phase !== 'moving';
       return `<div class="player ${p.index === view.currentPlayer ? 'active' : ''}">
-        <span>${marker(p)} ${escape(p.name)}${seat === p.index && roomId ? ' · 我' : ''}
+        <span>${PartyUI.avatar(p.index, p.name)} ${marker(p)} ${escape(p.name)}${seat === p.index && roomId ? ' · 我' : ''}
           ${view.host === p.index ? ' · 房主' : ''}${p.connected ? '' : ' · 重连中'}</span>
         <strong>${lobby ? (p.ready ? '已确认' : '待确认') :
           `${p.focus ? '焦点 · ' : ''}筹码 ${p.chips}　♥ ${p.points}　地 ${game.properties(view, p.index).length}`}</strong>
@@ -80,7 +80,7 @@
   function lobby() {
     const me = game.player(view, seat);
     const ready = view.players.length >= 2 && view.players.every(p => p.ready && p.connected);
-    return `<section><h1>${roomId ? '房间 ' + escape(roomId) : '同屏传机'}</h1>
+    return `<section><h1>${roomId ? '房间 ' + escape(roomId) + ' · ' + PartyUI.range('couplemono') : '同屏传机'}</h1>
       ${roomId ? `<div class="row">${button('invite', '复制邀请链接')}
         ${seat === view.host ? button('lock', view.locked ? '解锁房间' : '锁定房间') : ''}</div>` : ''}
       <p>每人 1000 筹码，绕行起点 +200。同组集齐三处，心动 +30，租金翻倍。互动先征得同意。</p>
@@ -152,7 +152,7 @@
     else controls = button('roll', mine ? phase : '等待 ' + escape(p.name) + ' · ' + phase, !mine || view.phase !== 'rolling');
     return `<div class="ring">${game.board.map(tileAt).join('')}
       <div class="center"><small>第 ${view.round} / ${view.rounds} 轮</small>
-        <strong>${marker(p)} ${escape(p.name)} 的回合</strong>
+        <strong>${PartyUI.avatar(p.index, p.name)} ${marker(p)} ${escape(p.name)} 的回合</strong>
         <div class="die">${view.die ? '⚀⚁⚂⚃⚄⚅'[view.die - 1] : '♜'}</div>
         <b>${p.connected ? (mine ? '' : '等待对方') + phase : '等待重连'}</b>
         <small>${escape(view.notice)}</small></div></div>
@@ -161,7 +161,7 @@
 
   function results() {
     return `<h1>今晚的心动收藏</h1><p>感谢彼此陪伴。总分 = 心动值 + 筹码每 10 折 1 分 + 地产原价</p>
-      ${game.ranking(view).map((p, i) => `<section><h2>第 ${i + 1} 名 · ${escape(p.name)} · ${p.score} 分</h2>
+      ${game.ranking(view).map((p, i) => `<section><h2>第 ${i + 1} 名 · ${PartyUI.avatar(p.index, p.name)} ${escape(p.name)} · ${p.score} 分</h2>
         <strong>${p.title}</strong><p>心动 ${p.points} · 筹码 ${p.chips} · 地产 ${p.value}</p>
         ${p.sites.map(pos => game.board[pos].name).join(' · ') || '轻装旅行'}</section>`).join('')}`;
   }
@@ -174,7 +174,7 @@
     if (frozen) {
       revealed = false;
       draft = null;
-      root.innerHTML = `<section><h1>Freeze 中</h1><p>请先确认大家愿意继续。由触发者或房主恢复。</p>
+      root.innerHTML = `<section><h1>已暂停</h1><p>请先确认大家愿意继续。由触发者或房主恢复。</p>
         ${button('resume', '恢复', roomId && seat !== view.by && seat !== view.host)}
         ${button('end', '结束本局')}</section>`;
     } else if (view.phase === 'finished') root.innerHTML = results();
@@ -267,6 +267,7 @@
       if (action === 'adjust') return send(action, { level: values.level, disabled: values.disabled });
       return send(action, values);
     }
+    if (roomId && action === 'start' && !PartyUI.begin('正在开局')) return;
     if (action === 'start') return send(action, { rounds: selectedRounds });
     if (action === 'cede') return send(action, { site: +target });
     if (action === 'review' && roomId) return send(action);
@@ -294,6 +295,7 @@
     const protocol = location.protocol === 'https:' ? 'wss://' : 'ws://';
     socket = new WebSocket(protocol + location.host);
     let joined = false;
+    PartyUI.bindBoard(socket, 'couplemono', roomId);
     socket.onopen = () => socket.send(JSON.stringify({ type: 'join_room', data: { roomId, resumeToken, game: 'couplemono' } }));
     socket.onmessage = event => {
       const msg = JSON.parse(event.data);

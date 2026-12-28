@@ -20,7 +20,7 @@ function roll(state, face) {
 }
 
 test('only the party variant joins the launch list and all four routes finish in 52 steps', () => {
-  assert.deepEqual([...LAUNCHED_GAMES].sort(), ['adventure', 'couplebomb', 'couplemono', 'couplequiz', 'crown', 'desireauction', 'ghostcard', 'heartcards', 'ledgeraffair', 'lovedice', 'pairquiz', 'partyludo', 'partywheel', 'peachslots', 'permission', 'posedice', 'truthdare']);
+  assert.deepEqual([...LAUNCHED_GAMES].sort(), ['adventure', 'couplebomb', 'couplemono', 'couplequiz', 'coupleundercover', 'crown', 'desireauction', 'ghostcard', 'heartcards', 'ledgeraffair', 'lovedice', 'pairquiz', 'partyludo', 'partywheel', 'peachslots', 'permission', 'posedice', 'redline', 'truthdare']);
   assert.equal(new Set(rules.ring.map(String)).size, 48);
   rules.paths.forEach((path, seat) => {
     assert.equal(path.length, 53);
@@ -63,6 +63,7 @@ test('roll, resolve and reject are turn gated, rejection moves back two with a f
   assert.equal(roll(state, 2), 'g_invalid_action');
   game.handleMove({ action: 'reject' }, state, 0);
   assert.equal(state.players[0].step, 3);
+  assert.equal(state.roll, null);
   assert.equal(state.currentPlayer, 1);
   roll(state, 1);
   game.handleMove({ action: 'reject' }, state, 1);
@@ -142,6 +143,7 @@ test('same-device renderer returns to saved setup and can resume the board after
       runAnimation() { while (timers.length) timers.shift()(); },
     };
     vm.runInNewContext(renderer, {
+    PartyUI: { avatar: () => '' },
       PartyLudo: rules,
       window: {},
       document: {
@@ -202,6 +204,7 @@ test('returning to the lobby clears an open online task before the next setup', 
   };
   const script = require('node:fs').readFileSync(require.resolve('../public/js/renderers/partyludo'), 'utf8');
   require('node:vm').runInNewContext(script, {
+    PartyUI: { avatar: () => '' },
     PartyLudo: rules, window, document, clearTimeout, fetch: async () => ({ json: async () => themes }),
   });
   const renderer = window.gameRenderers.get('partyludo');

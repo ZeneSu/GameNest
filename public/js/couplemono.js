@@ -111,6 +111,7 @@ const CoupleMono = (() => {
     state.card = null;
     state.steps = 0;
     state.die = 0;
+    if (/ 掷出 [1-6]$/.test(state.notice)) state.notice = '';
     state.phase = 'rolling';
     // A full table of focused players may each sit out once.
     while (true) {

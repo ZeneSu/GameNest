@@ -51,7 +51,7 @@
   }
 
   function name(i) {
-    return names[i] + ' · ' + view.roles[i];
+    return PartyUI.avatar(i, names[i]) + names[i] + ' · ' + view.roles[i];
   }
 
   function handoff() {
@@ -109,7 +109,10 @@
     root.innerHTML = `<section class="royal">
       ${art}<small>第 ${view.round} 轮 · ${view.roles.length === 2 ? '情侣' : '绿帽'}版 · ${levels[view.cap]}上限</small>
       ${active ? '<button class="royal-skip" data-action="skip">跳过本轮</button>' : ''}
-      ${stage()}${consent}</section>`;
+      ${stage()}
+      ${view.skippedRounds.length ? `<details><summary>跳过日志</summary>
+        ${view.skippedRounds.map(round => `<p>第 ${round} 轮已跳过</p>`).join('')}</details>` : ''}
+      ${consent}</section>`;
     root.querySelectorAll('[data-action]').forEach(button => {
       button.onclick = () => {
         if (!frozen && button.isConnected) act(button.dataset);
@@ -147,7 +150,7 @@
     if (action === 'issue') seat = king;
     if (action === 'complete') seat = seatFor(view.command.targets[0]);
     if (Crown.handleMove(move, table, seat)) return;
-    if (action === 'next') startDraw();
+    if (action === 'next' || action === 'skip') startDraw();
     else conceal();
   }
 

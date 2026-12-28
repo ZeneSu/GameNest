@@ -1,7 +1,7 @@
 (() => {
   const local = document.getElementById('ldLocal');
   const pause = document.getElementById('ldFreeze');
-  const rules = '<details><summary>玩法与边界</summary><p>每人五骰，猜全桌至少有多少颗指定点数。数量增加可任选点，同数量按 2 → 3 → 4 → 5 → 6 → 1 递增。1 万能，叫 1 只数 1，不改变后续规则。</p><p>开盅达到上一叫，质疑者输，否则叫数者输。输家抽任务，可换或跳过。每轮重摇，输家先叫。三人起为绿帽剧场，旁白也参与叫数。只演虚构剧情，无需联系他人。</p></details>';
+  const rules = '<details data-rules><summary>玩法与边界</summary><p>每人五骰，猜全桌至少有多少颗指定点数。数量增加可任选点，同数量按 2 → 3 → 4 → 5 → 6 → 1 递增。1 万能，叫 1 只数 1，不改变后续规则。</p><p>开盅达到上一叫，质疑者输，否则叫数者输。输家抽任务，可换或跳过。每轮重摇，输家先叫。三人起为绿帽剧场，旁白也参与叫数。只演虚构剧情，无需联系他人。</p></details>';
   const consent = '<small>18+ · 全部角色均为虚构成年人。互动先征得同意，随时可停。</small>';
   let root = local;
   let state, me, names, cap;
@@ -9,7 +9,7 @@
 
   function name(i) {
     const value = local ? names[i] : window.getPlayerName(i);
-    return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    return PartyUI.avatar(i, value) + String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   }
 
   function setup() {
@@ -40,11 +40,11 @@
   function handoff() {
     me = state.currentPlayer;
     root.innerHTML = `<section class="ld-mask"><div class="ps-panel ld">
-      <div class="ld-cup"></div><h2>${frozen ? 'Freeze · 全桌已暂停' : '请把设备交给 ' + name(me)}</h2>
+      <div class="ld-cup"></div><h2>${frozen ? '全桌已暂停' : '请把设备交给 ' + name(me)}</h2>
       <p>${state.roles[me]} · 第 ${state.round} 轮</p>
       <button class="ps-primary">${frozen ? '全员同意解除暂停' : '已接手'}</button>
-      ${frozen ? '' : '<button id="ldStop">Freeze 暂停</button>'}
-      <p><a href="/">停止并返回大厅</a></p></div></section>`;
+      ${frozen ? '' : '<button id="ldStop">暂停一下</button>'}
+      <p><a href="/">离开房间</a></p></div></section>`;
     root.querySelector('button').onclick = () => {
       if (frozen) { frozen = false; handoff(); }
       else draw();
@@ -106,7 +106,7 @@
     const { result, task, bid } = state;
     const rows = result.hands.map((hand, i) => `<div>${name(i)} · ${dice(hand, bid.face)} = ${result.counts[i]}</div>`);
     return `<p>${name(result.challenger)} 开盅 · ${result.total >= bid.qty ? '叫数成立' : '叫数不成立'}</p>
-      ${rows.join('')}<p>${result.counts.join(' + ')} = ${result.total} 个 ${bid.face} 点</p>
+      ${rows.join('')}<p>合计 ${result.total} 个 ${bid.face} 点</p>
       <div class="ld-task">${task ? LoveDice.levels[task.level] + ' · ' + task.text : '上限已降低，原任务取消。'}</div>
       ${me === result.loser || local ? '<button data-action="skip">跳过并重摇</button><button data-action="redraw">换一张</button><button class="ps-primary" data-action="next">下一轮</button>' : '等待输家选择'}`;
   }
@@ -117,12 +117,11 @@
       ${name(i)}${!local && i === me ? '（我）' : ''}<small>${role} · 输 ${state.losses[i]} 局</small></div>`);
     root.innerHTML = `<section class="ps-panel ld">
       <small>吹牛骰 · 第 ${state.round} 轮 · ${roles.length} 人 · ${frozen ? '已暂停' : '进行中'}</small>
-      <div class="ld-scores">${scores.join('')}</div>
+      <details><summary>查看战绩</summary><div class="ld-scores">${scores.join('')}</div></details>
       <h2>${currentPlayer < 0 ? '玩家已离开，本局结束' : (result ? '输家 · ' : '轮到 ') + name(currentPlayer)}</h2>
       <p>${bid ? '上一叫 · ' + name(bid.seat) + ' 叫 ' + bid.qty + ' 个 ' + bid.face + ' 点' : '首叫 · 全桌共 ' + roles.length * 5 + ' 颗骰子'}</p>
-      <small>1 万能 · 叫 1 只算 1 · 同量按 2 至 6 再到 1</small>
       ${currentPlayer < 0 ? '' : result ? reveal() : bidding()}
-      ${rules}${consent}${local ? '' : '<button id="ldLeave">停止并返回大厅</button>'}</section>`;
+      ${rules}${consent}${local ? '' : '<button id="ldLeave">离开房间</button>'}</section>`;
     if (!local) root.querySelector('#ldLeave').onclick = window.doLeaveRoom;
     const cup = root.querySelector('.ld-hold');
     if (cup) bindCup(cup);

@@ -2,6 +2,7 @@
   const board = document.getElementById('board');
   const status = document.getElementById('status');
   const error = document.getElementById('error');
+  const freeze = document.getElementById('freeze');
   const stop = document.getElementById('stop');
   const levels = ['轻松', '进阶', '挑战'];
   const meters = ['嫉妒', '心动', '信任'];
@@ -101,6 +102,9 @@
   function content(host) {
     const { phase, outcome, round, scores, shared, handoff, currentPlayer, level } = view;
     const actor = shared ? currentPlayer : seat;
+    if (phase === 'frozen') {
+      return '<h1>已安全暂停</h1>' + (view.canResume ? button('resume', '确认安全，继续') : '等待发起者继续');
+    }
     if (phase === 'ending') {
       return `<h1>${outcome}</h1>${host ? button('restart', '重开并重新确认') : '等待房主重开'}
         ${round ? '<p>' + values(scores) + '</p>' + view.history.map(record).join('') : ''}`;
@@ -119,6 +123,7 @@
   function render() {
     const me = roster.find(p => p.index === seat);
     if (!view || !me || leaving || pendingStop) return;
+    freeze.hidden = ['frozen', 'ending'].includes(view.phase);
     stop.hidden = view.phase === 'ending';
     // Keep an online player's unfinished form when the partner confirms first.
     const form = board.querySelector('#adult') && !view.shared && board.dataset.session === view.session &&
@@ -176,11 +181,17 @@
   };
 
   document.getElementById('rules').onclick = () => showGameTutorial('greenhat');
+  freeze.onclick = () => {
+    if (!view || pendingStop) return;
+    closeGameTutorial();
+    freeze.hidden = true;
+    submit('freeze');
+  };
   stop.onclick = () => {
     if (!view || pendingStop) return;
     closeGameTutorial();
     pendingStop = view.session;
-    stop.hidden = true;
+    freeze.hidden = stop.hidden = true;
     submit('stop');
     view = null;
   };
@@ -206,7 +217,7 @@
     forget();
     view = null;
     board.replaceChildren();
-    stop.hidden = true;
+    freeze.hidden = stop.hidden = true;
     socket.onclose = null;
     send('leave_room');
     socket.close();
@@ -215,7 +226,7 @@
 
   function fail(message) {
     board.replaceChildren();
-    stop.hidden = true;
+    freeze.hidden = stop.hidden = true;
     view = null;
     status.textContent = '';
     error.textContent = message;
@@ -274,7 +285,7 @@
         pendingStop = null;
         busy = false;
         view = msg.state;
-        if (view.phase === 'ending') closeGameTutorial();
+        if (['ending', 'frozen'].includes(view.phase)) closeGameTutorial();
         if (document.hidden) concealed = true;
         status.textContent = error.textContent = '';
       }

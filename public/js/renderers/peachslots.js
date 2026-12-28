@@ -20,13 +20,16 @@
   function load() {
     if (loading) return;
     loading = true;
+    if (root) root.textContent = '正在加载词库…';
     fetch('/peachslots.json').then(response => response.json()).then(data => {
+      loading = false;
       deck = data;
       if (local) setup();
       else if (root) draw();
     }).catch(() => {
       loading = false;
       if (!root) return;
+      PartyUI.notice('词库加载失败');
       root.innerHTML = '<button>词库加载失败，点此重试</button>';
       root.querySelector('button').onclick = load;
     });
@@ -60,9 +63,9 @@
   }
 
   function name(index) {
-    if (local) return roles[index];
+    if (local) return PartyUI.avatar(index, roles[index]) + roles[index];
     const seat = window.roomCommon?.seats.find(s => s.index === index);
-    return seat ? escape(seat.nickname) + ' · ' + escape(seat.label) : escape(window.getPlayerName(index));
+    return PartyUI.avatar(index, seat?.nickname) + (seat ? escape(seat.nickname) + ' · ' + escape(seat.label) : escape(window.getPlayerName(index)));
   }
 
   function move(action, extra = {}) {
@@ -102,10 +105,22 @@
       running.push(animation);
     });
     animations = running;
+    if (!running.length) return;
     controls.hidden = true;
-    Promise.allSettled(running.map(animation => animation.finished)).then(() => {
+    const progress = root.querySelector('.ps-progress');
+    let stopped = reels.length - running.length;
+    function update() {
+      progress.textContent = `转动中 · 已停 ${stopped} / ${reels.length} 列`;
+    }
+    update();
+    Promise.allSettled(running.map(animation => animation.finished.then(() => {
+      if (animations !== running) return;
+      stopped++;
+      update();
+    }))).then(() => {
       if (animations !== running) return;
       animations = [];
+      progress.textContent = '';
       controls.hidden = false;
     });
   }
@@ -127,10 +142,15 @@
     const done = winner !== null;
     const waiting = rules.participates(task, me)
       ? '<button data-action="skip">跳过</button>' : '等待当前玩家操作';
-    const action = task ? `<div>${specialControls(task)}</div>
+    const action = task?.swap
+      ? '<button data-action="skip">跳过</button><button data-action="confirm_swap">确认换搭档</button>'
+      : task ? `<div>${specialControls(task)}</div>
       <button data-action="skip">跳过</button>
       <button class="ps-primary" data-action="complete">双方已完成 +${task.special === 'double' ? 20 : 10}</button>`
       : '<button class="ps-primary" data-action="spin">转动三列</button>';
+    const effect = task?.swap
+      ? `待确认：本轮改由 ${name(task.swap.actor)} 执行，搭档为 ${name(task.swap.partner)}。`
+      : effects[task?.special];
     root.innerHTML = `<section class="ps-panel">
       <small>桃色老虎机 · 欲望值先到 100 获胜</small>
       <h2>${done ? (winner === -1 ? '本局结束' : name(winner) + ' 获胜') : '轮到 ' + name(currentPlayer)}</h2>
@@ -139,16 +159,22 @@
           <progress value="${score}" max="100" aria-label="欲望值"></progress></div>`).join('')}</div>
       <div class="ps-machine">${columns.map((label, i) => `<div><small>${label}</small>
         <div class="ps-reel"><div class="ps-strip"><span>${task ? escape(task.words[i]) : '✦'}</span></div></div></div>`).join('')}</div>
+      <div class="ps-progress" role="status"></div>
       <div class="ps-result" aria-live="polite">
         ${task ? `<small>${tiers[task.tier]} · ${name(task.actor)} → ${name(task.partner)}</small>
           <p>${escape(task.words.join(' · '))}</p>
-          ${task.special ? `<p class="ps-effect">✦ ${rules.specials[task.special]} · ${task.used ? '已使用' : effects[task.special]}</p>` : ''}` : ''}
+          ${task.special ? `<p class="ps-effect">✦ ${rules.specials[task.special]} · ${task.used ? '已使用' : effect}</p>` : ''}` : ''}
         ${done ? (local ? '<button data-again>重新开局</button>' : '') : active ? action : waiting}
       </div>
       <small>18+ · 双方自愿，随时暂停。完成加 10，跳过不扣分。</small>
       ${credit}</section>`;
     root.querySelectorAll('[data-action]').forEach(button => {
-      button.onclick = () => move(button.dataset.action);
+      button.onclick = () => {
+        if (button.dataset.action !== 'confirm_swap') return move(button.dataset.action);
+        PartyUI.dialog('确认换搭档', root.querySelector('.ps-effect').textContent, () => {
+          if (button.isConnected) move('confirm_swap');
+        });
+      };
     });
     root.querySelectorAll('[data-hold]').forEach(button => {
       button.onclick = () => move('hold', { column: Number(button.dataset.hold) });
@@ -156,7 +182,10 @@
     const wild = root.querySelector('[data-wild]');
     if (wild) wild.onclick = () => {
       const [column, index] = root.querySelector('select').value.split('-').map(Number);
-      move('wild', { column, word: deck[task.tier][column][index] });
+      const word = deck[task.tier][column][index];
+      PartyUI.dialog('确认换词', `将本轮${columns[column]}从「${task.words[column]}」换为「${word}」？`, () => {
+        if (wild.isConnected) move('wild', { column, word });
+      });
     };
     const again = root.querySelector('[data-again]');
     if (again) again.onclick = () => {
@@ -186,6 +215,7 @@
     window.gameRenderers = window.gameRenderers || new Map();
     window.gameRenderers.set('peachslots', {
       render(next, container, index) {
+        if (animations.length && root === container && state?.revision === next.revision && next.task) return;
         const previous = state && next.revision !== state.revision ? state.task?.words : null;
         reset();
         root = container;

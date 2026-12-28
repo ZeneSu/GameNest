@@ -125,12 +125,14 @@ test('the leave link stays available to both seats during Freeze', () => {
   const { state, move } = table();
   move('freeze', 0);
   for (const seat of [0, 1]) {
+    let confirmLeave;
     const elements = { board: {}, status: {}, freeze: {}, leave: { hidden: false } };
     const sent = [];
-    const socket = { readyState: 1, send: raw => sent.push(JSON.parse(raw)) };
+    const socket = { readyState: 1, close() {}, send: raw => sent.push(JSON.parse(raw)) };
     require('node:vm').runInNewContext(renderer, {
+      PartyUI: { begin: () => true, end() {}, seatLabel: i => (i + 1) + ' 号', dialog(title, hint, accept) { confirmLeave = accept; } },
       document: { getElementById: id => elements[id], addEventListener() {} },
-      window: { addEventListener() {} }, location: { search: '?room=123456' },
+      window: { addEventListener() {} }, location: { search: '?room=123456', replace() {} },
       sessionStorage: { getItem: () => 'token', removeItem() {} },
       WebSocket: class { static OPEN = 1; constructor() { return socket; } },
       URLSearchParams, performance, setInterval() {}
@@ -141,7 +143,9 @@ test('the leave link stays available to both seats during Freeze', () => {
     }) });
     assert.equal(elements.freeze.disabled, true);
     assert.equal(elements.leave.hidden, false);
-    elements.leave.onclick();
+    elements.leave.onclick({ preventDefault() {} });
+    assert.equal(sent.length, 0);
+    confirmLeave();
     assert.equal(sent.at(-1).type, 'leave_room');
   }
 });

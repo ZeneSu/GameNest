@@ -188,3 +188,23 @@ test('同屏逐人确认，传机期间隐藏心愿并锁住选择', () => {
   move(s, 0, 'stop');
   assert.equal(s.phase, 'ending');
 });
+
+test('全局安全暂停遮蔽双方，仅发起人能继续，任一方可立即停止', () => {
+  const s = table();
+  scene(s);
+  move(s, 1, 'freeze');
+  for (const seat of [0, 1]) {
+    const view = game.playerView(s, seat);
+    assert.equal(view.phase, 'frozen');
+    assert.equal(view.canResume, seat === 1);
+    assert.equal(view.scene, undefined);
+    reject(s, seat, 'skip');
+  }
+  reject(s, 0, 'resume');
+  move(s, 1, 'resume');
+  move(s, 0, 'read');
+  move(s, 0, 'freeze');
+  move(s, 1, 'stop');
+  assert.equal(s.outcome, '已安全停止');
+  assert.equal(s.frozenBy, null);
+});

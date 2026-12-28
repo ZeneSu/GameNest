@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>红线供词 | 烛光小聚</title>
+  <link rel="stylesheet" href="/css/desireauction.css">
+  <style>
+    :root { --gold: #f6d28b; --line: #76613d; background: #100f0d; color: #fff7e6; font-size: 17px; }
+    nav, select, .secondary { background: #100f0d; }
+    section, article { background: linear-gradient(135deg, #282318, #171613); }
+    h1, h2, strong { font-family: Georgia, "Songti SC", serif; color: var(--gold); }
+    blockquote { background: #fff1d3; color: #211906; }
+    .row, details, summary { margin-top: 12px; }
+    summary { cursor: pointer; color: var(--gold); }
+    article p { margin: 4px 0; }
+    textarea { display: block; width: 100%; margin-top: 6px; padding: 10px; border: 1px solid var(--line);
+      border-radius: 8px; background: #100f0d; color: inherit; font: inherit; resize: vertical; }
+    blockquote { overflow-wrap: anywhere; white-space: pre-wrap; }
+    label[for="draft"] { display: block; }
+  </style>
+  <link rel="stylesheet" href="/party-ui.css">
+</head>
+<body>
+  <nav>
+    <a id="leave" href="/">离开房间</a>
+    <strong>红线供词</strong>
+    <button id="freeze" hidden>暂停一下</button>
+  </nav>
+  <p id="status" role="status"></p>
+  <main id="board"></main>
+  <p>18+ · 仅限自愿参与，均为虚构角色。互动前请先征得同意，随时可跳过或暂停。</p>
+  <script src="/party-limits.js"></script>
+  <script src="/js/ui/avatar.js"></script>
+  <script src="/js/party-ui.js"></script>
+  <script src="/js/renderers/redline.js"></script>
+</body>
+</html>
