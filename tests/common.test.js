@@ -64,9 +64,11 @@ test('lowest cap and source are shared without individual colors and cannot rise
   send('guest', 'calibration', { color: 'green' });
   assert.equal(view('host').capSource, 'locked');
   assert.equal(common.effectiveCap(room), 'medium');
-  send('guest', 'set_intensity', { intensity: 'medium' });
-  assert.equal(send('guest', 'set_intensity', { intensity: 'heavy' }), 'ERR_CAP_LOCKED');
-  assert.equal(send('guest', 'set_intensity', { intensity: 'light' }), undefined);
+  assert.equal(send('guest', 'set_intensity', { intensity: 'light' }), 'ERR_HOST_ONLY');
+  assert.equal(view('guest').intensity, 'heavy');
+  send('host', 'set_intensity', { intensity: 'medium' });
+  assert.equal(send('host', 'set_intensity', { intensity: 'heavy' }), 'ERR_CAP_LOCKED');
+  assert.equal(send('host', 'set_intensity', { intensity: 'light' }), undefined);
   send('guest', 'calibration', { color: 'green' });
   assert.equal(common.effectiveCap(room), 'light');
   assert.equal(view('guest').capSource, 'room');

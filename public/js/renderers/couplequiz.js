@@ -13,9 +13,17 @@
     return PartyUI.avatarLabel(seat, name, safe + ' · ' + view.roles[seat]);
   }
 
+  function currentMode() {
+    const online = !local && window.roomCommon?.mode;
+    if (online === 'couple' || online === 'swap') return online;
+    return typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
+  }
+
   function setup() {
+    const mode = currentMode();
+    const backHref = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', mode) : '/';
     root.innerHTML = `<section class="gc gc-setup">
-      <a href="/">返回大厅</a><h1>情侣默契问答</h1>
+      <a href="${backHref}">返回大厅</a><h1>情侣默契问答</h1>
       <p>18+ · 同屏传机 · 自愿作答，随时可跳过</p>
       <label>人数<select id="cqCount"><option>2</option><option>3</option><option>4</option></select></label>
       <label>题数<select id="cqTotal"><option>5</option><option selected>10</option><option>15</option></select></label>
@@ -26,7 +34,7 @@
     </section>`;
     const count = root.querySelector('#cqCount');
     count.onchange = () => {
-      root.querySelector('#cqNames').innerHTML = OldMaid.roles(Number(count.value)).map((role, i) =>
+      root.querySelector('#cqNames').innerHTML = OldMaid.roles(Number(count.value), mode).map((role, i) =>
         `<label>${role}<input maxlength="12" placeholder="玩家${i + 1}"></label>`).join('');
     };
     count.onchange();
@@ -37,8 +45,8 @@
   }
 
   function start(cap, total) {
-    table = {};
-    CoupleQuiz.initGame(table, names.length, cap, total);
+    table = { _mode: currentMode() };
+    CoupleQuiz.initGame(table, names.length, cap, total, currentMode());
     refresh();
   }
 
@@ -114,7 +122,7 @@
         if (!button.isConnected) return;
         const { ui, action, choice } = button.dataset;
         if (ui === 'leave') {
-          if (local) location.href = '/';
+          if (local) location.href = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', currentMode()) : '/';
           else window.doLeaveRoom();
           return;
         }

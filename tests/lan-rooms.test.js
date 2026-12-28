@@ -68,7 +68,7 @@ test('launch server creates a Truth or Dare room', async () => {
 });
 
 // Run the served lobby's invite handler and Join button against a real socket.
-async function openInvite(path, saved, name, session) {
+async function openInvite(path, saved, name, session, onNotice) {
   const response = await fetch(`http://127.0.0.1:${PORT}${path}`, { redirect: 'error' });
   assert.equal(response.status, 200);
   const html = await response.text();
@@ -104,7 +104,11 @@ async function openInvite(path, saved, name, session) {
         set(value) { seat = value; }, sendProfile() {},
       },
       releaseOldSeat() {}, rememberLastGame() {},
-      goToRoom: () => resolve(session ? session.get() : seat), toast: reject,
+      goToRoom: () => resolve(session ? session.get() : seat),
+      toast(text, persistent) {
+        onNotice?.(text, persistent);
+        reject(new Error(text));
+      },
     });
   });
   return { elements, profileOpened, joined };
@@ -158,6 +162,34 @@ test('GET /join/:code automatically joins without a saved profile', { timeout: 8
   });
 });
 
+test('a full invite stays on the lobby and shows a persistent room-full message', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const { roomId, resumeToken, maxPlayers } = await requestRoom(host, 'couplemono');
+    const guests = [];
+    for (let i = 1; i < maxPlayers; i++) {
+      const guest = await client();
+      guest.send({ type: 'join_room', data: { roomId } });
+      await waitForMessage(guest, 'room_joined');
+      guests.push(guest);
+    }
+
+    const notices = [];
+    const invite = await openInvite('/join/' + roomId, { roomId, resumeToken }, null, undefined, (text, persistent) => {
+      notices.push({ text, persistent });
+    });
+    await assert.rejects(invite.joined, /^Error: 房间已满$/);
+    assert.deepEqual(notices, [{ text: '房间已满', persistent: true }]);
+
+    const outsider = await client();
+    outsider.send({ type: 'join_room', data: { roomId, invite: true, lang: 'en' } });
+    assert.deepEqual(await waitForMessage(outsider, 'error'), {
+      type: 'error', code: 'ROOM_FULL', message: 'Room is full',
+    });
+    for (const peer of [host, ...guests, outsider]) peer.ws.close();
+  });
+});
+
 test('a couplemono invite hands a fresh guest seat to the dedicated board', async () => {
   await withServer('server.js', async () => {
     const host = await client();
@@ -165,7 +197,7 @@ test('a couplemono invite hands a fresh guest seat to the dedicated board', asyn
     const invite = await openInvite('/?room=' + room.roomId, null, null);
     const { url, sessionStorage } = await invite.joined;
     const key = 'couplemono-' + room.roomId;
-    assert.equal(url, '/couplemono.html?room=' + room.roomId);
+    assert.equal(url, '/couplemono.html?room=' + room.roomId + '&mode=couple');
     assert.equal(sessionStorage.getItem('pendingBoard'), key);
     const token = sessionStorage.getItem(key);
     assert.ok(token);
@@ -328,7 +360,8 @@ test('common snapshots survive resume, freeze both clients and cap Truth or Dare
   await withServer('server.js', async () => {
     const host = await client();
     const created = await requestRoom(host, 'truthdare');
-    assert.equal(created.common.preset, '3p_hwb');
+    assert.equal(created.common.mode, 'couple');
+    assert.equal(created.common.preset, 'couple');
     const guest = await client();
     const roomId = created.roomId;
     guest.send({ type: 'join_room', data: { roomId } });
@@ -409,7 +442,8 @@ test('pair quiz resumes only the seat progress and Freeze blocks certificate req
     resumed.send({ type: 'join_room', data: { roomId, resumeToken: guest.token } });
     const joined = await waitForMessage(resumed, 'room_joined');
     assert.equal(joined.state.index, 1);
-    assert.equal(joined.common.seats[1].label, '妻子');
+    assert.equal(joined.common.mode, 'couple');
+    assert.equal(joined.common.seats[1].label, '玩家B');
     host.send({ type: 'common:freeze' });
     while (!resumed.msgs.some(m => m.common?.frozen)) await once(resumed.ws, 'message', { signal: AbortSignal.timeout(3000) });
     resumed.send({ type: 'game_move', data: { action: 'certificate', ticket: 1 } });
@@ -589,6 +623,12 @@ test('party flying chess synchronizes seat configuration, server roll, task, rec
     assert.match(room.roomId, /^\d{6}$/);
     peers[1].send({ type: 'join_room', data: { roomId: room.roomId } });
     const guest = await waitForMessage(peers[1], 'room_joined');
+    peers[1].send({ type: 'common:set_intensity', data: { intensity: 'heavy' } });
+    assert.equal((await waitForMessage(peers[1], 'common:error')).code, 'ERR_HOST_ONLY');
+    peers[1].send({ type: 'common:calibration', data: { color: 'red' } });
+    while (!peers[0].msgs.some(msg => msg.common?.effectiveCap === 'light')) {
+      await once(peers[0].ws, 'message', { signal: AbortSignal.timeout(3000) });
+    }
     peers[1].send({ type: 'player_ready' });
     await waitForMessage(peers[1], 'room_update');
     peers[0].send({ type: 'start_game' });
@@ -602,6 +642,10 @@ test('party flying chess synchronizes seat configuration, server roll, task, rec
       return host.state;
     }
     const configure = name => ({ action: 'configure', config: { name, role: 'LADY', ids: ['sweet'], mixed: false } });
+    const overCap = configure('甲');
+    overCap.config.ids = ['advanced'];
+    peers[0].send({ type: 'game_move', data: overCap });
+    assert.equal((await waitForMessage(peers[0], 'error')).code, 'g_invalid_action');
     assert.equal((await move(0, configure('甲'))).phase, 'setup');
     const start = await move(1, configure('乙'));
     const rolled = await move(start.first, { action: 'roll', face: 99, winner: 1 });
@@ -649,6 +693,9 @@ async function verifyPartyTurn(game, action) {
     if (game === 'partywheel') {
       assert.ok(state.sector >= 0 && state.sector < 12);
       assert.equal(typeof state.task.text, 'string');
+      assert.equal(state.angle % 360, (360 - state.sector * 30) % 360);
+      assert.equal(guestView.state.angle, state.angle);
+      assert.equal(guestView.state.prevAngle, state.prevAngle);
     } else if (game === 'posedice') {
       assert.equal(state.task.faces.length, 4);
       assert.ok(state.task.faces.every(face => Number.isInteger(face) && face >= 1 && face <= 6));
@@ -665,7 +712,8 @@ async function verifyPartyTurn(game, action) {
     resumed.send({ type: 'join_room', data: { roomId, resumeToken } });
     const joined = await waitForMessage(resumed, 'room_joined');
     assert.deepEqual(joined.state.task, state.task);
-    assert.equal(joined.common.preset, '2p_pair');
+    assert.equal(joined.common.mode, 'couple');
+    assert.equal(joined.common.preset, 'couple');
     assert.equal(joined.common.mine, true);
     host.msgs.length = 0;
     resumed.send({ type: 'common:unfreeze' });
@@ -747,7 +795,7 @@ test('lovedice only sends own cup until reveal, resumes and enforces room Freeze
     const hands = [];
     for (const peer of [host, guest]) {
       const { state } = await waitForMessage(peer, 'game_started');
-      assert.deepEqual(Object.keys(state).sort(), ['bid', 'currentPlayer', 'losses', 'mine', 'result',
+      assert.deepEqual(Object.keys(state).sort(), ['bid', 'currentPlayer', 'left', 'losses', 'mine', 'result',
         'revision', 'roles', 'round', 'task', 'winner']);
       assert.equal(state.result, null);
       assert.equal(state.mine.length, 5);
@@ -1060,4 +1108,118 @@ test('truthdare double draw, host departure and single-player pause preserve aut
     host.ws.close();
     guest.ws.close();
   });
+});
+
+test('posedice and lovedice continue play after 3p host leaves without draw end', async () => {
+  for (const game of ['posedice', 'lovedice']) {
+    await withServer('server.js', async () => {
+      const peers = [await client(), await client(), await client()];
+      const [host, seat1, seat2] = peers;
+      const { roomId } = await requestRoom(host, game);
+      for (const peer of [seat1, seat2]) {
+        peer.send({ type: 'join_room', data: { roomId } });
+        await waitForMessage(peer, 'room_joined');
+        peer.msgs.length = 0;
+        peer.send({ type: 'player_ready' });
+        await waitForMessage(peer, 'room_update');
+      }
+      host.send({ type: 'start_game' });
+      for (const peer of peers) {
+        await waitForMessage(peer, 'game_started');
+        peer.msgs.length = 0;
+      }
+      host.send({ type: 'leave_room', data: { release: true } });
+      const { hostIndex } = await waitForMessage(seat1, 'host_changed');
+      assert.ok(hostIndex === 1 || hostIndex === 2);
+      const leftMsg = await waitForMessage(seat1, 'player_left');
+      assert.equal(leftMsg.hostChanged, true);
+      const afterLeave = (await waitForMessage(seat1, 'game_state')).state;
+      assert.equal(afterLeave.winner, null);
+      assert.equal(afterLeave.currentPlayer, 1);
+      assert.deepEqual(afterLeave.left, [true, false, false]);
+      seat2.msgs.length = 0;
+      const nextMove = game === 'posedice'
+        ? { action: 'roll', revision: afterLeave.revision }
+        : { action: 'bid', qty: 2, face: 3, revision: afterLeave.revision };
+      seat1.send({ type: 'game_move', data: nextMove });
+      const nextState = (await waitForMessage(seat2, 'game_state')).state;
+      assert.equal(nextState.winner, null);
+      assert.equal(nextState.revision, afterLeave.revision + 1);
+      for (const peer of peers) peer.ws.close();
+    });
+  }
+});
+
+test('lovedice enforces server-side opening bid minimums for 2, 3 and 4 players', async () => {
+  await withServer('server.js', async () => {
+    for (const [count, min] of [[2, 2], [3, 4], [4, 5]]) {
+      const peers = [];
+      for (let i = 0; i < count; i++) peers.push(await client());
+      const [host, ...guests] = peers;
+      const { roomId } = await requestRoom(host, 'lovedice');
+      for (const guest of guests) {
+        guest.send({ type: 'join_room', data: { roomId } });
+        await waitForMessage(guest, 'room_joined');
+        guest.msgs.length = 0;
+        guest.send({ type: 'player_ready' });
+        await waitForMessage(guest, 'room_update');
+      }
+      host.send({ type: 'start_game' });
+      for (const peer of peers) {
+        await waitForMessage(peer, 'game_started');
+        peer.msgs.length = 0;
+      }
+      host.send({ type: 'game_move', data: { action: 'bid', qty: min - 1, face: 6, revision: 0 } });
+      assert.equal((await waitForMessage(host, 'error')).code, 'g_invalid_action');
+      host.send({ type: 'game_move', data: { action: 'bid', qty: min, face: 2, revision: 0 } });
+      const moved = (await waitForMessage(guests[0], 'game_state')).state;
+      assert.deepEqual(moved.bid, { qty: min, face: 2, seat: 0 });
+      for (const peer of peers) peer.ws.close();
+    }
+  });
+});
+
+test('partyludo private calibration does not notify other seats when effective cap is unchanged', async () => {
+  await withServer('server.js', async () => {
+    const [host, guest] = await Promise.all([client(), client()]);
+    const { roomId } = await requestRoom(host, 'partyludo');
+    guest.send({ type: 'join_room', data: { roomId } });
+    await waitForMessage(guest, 'room_joined');
+    await delay(50);
+    host.msgs.length = 0;
+    guest.msgs.length = 0;
+    // Room default intensity is medium; choosing green does not change effectiveCap.
+    guest.send({ type: 'common:calibration', data: { color: 'green' } });
+    const own = await waitForMessage(guest, 'common:snapshot');
+    assert.equal(own.common.calibration, 'green');
+    await delay(80);
+    assert.equal(host.msgs.filter(m => m.type === 'common:snapshot').length, 0);
+    host.ws.close();
+    guest.ws.close();
+  });
+});
+
+test('player_left broadcasts the departing player name in truthdare and pairquiz rooms', async () => {
+  for (const [game, count] of [['truthdare', 2], ['pairquiz', 3]]) {
+    await withServer('server.js', async () => {
+      const peers = [];
+      for (let i = 0; i < count; i++) peers.push(await client());
+      const [host, ...guests] = peers;
+      const { roomId } = await requestRoom(host, game);
+      for (const guest of guests) {
+        guest.send({ type: 'join_room', data: { roomId } });
+        await waitForMessage(guest, 'room_joined');
+      }
+      const leaver = guests[0];
+      leaver.send({ type: 'common:set_nickname', data: { nickname: '离席测试员' } });
+      while (!host.msgs.some(m => m.type === 'room_update' && m.players?.some(p => p.name === '离席测试员'))) {
+        await once(host.ws, 'message', { signal: AbortSignal.timeout(3000) });
+      }
+      host.msgs.length = 0;
+      leaver.send({ type: 'leave_room', data: { release: true } });
+      const left = await waitForMessage(host, 'player_left');
+      assert.equal(left.name, '离席测试员');
+      for (const peer of peers) peer.ws.close();
+    });
+  }
 });

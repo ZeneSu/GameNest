@@ -3,6 +3,7 @@
   const status = document.getElementById('status');
   const freeze = document.getElementById('freeze');
   const room = new URLSearchParams(location.search).get('room');
+  let activeMode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   const local = room ? null : Adventure.createState();
   const counts = '<label>人数<select id="count"><option>2</option><option>3</option><option>4</option></select></label>';
   const levels = ['破冰', '心动', '角色幻想'];
@@ -173,7 +174,8 @@
     const action = event.target.dataset.action;
     if (!action) return;
     if (action === 'setup') {
-      Adventure.initGame(local, targetCount);
+      local._mode = activeMode;
+      Adventure.initGame(local, targetCount, activeMode);
       return updateLocal();
     }
     if (action === 'remove') return send('kick_player', { playerIndex: Number(event.target.dataset.seat) });
@@ -237,7 +239,14 @@
         status.textContent = msg.message;
         return;
       }
-      if (msg.type === 'room_joined') joined = true;
+      if (msg.type === 'room_joined') {
+        joined = true;
+        if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) {
+          activeMode = msg.mode;
+          PartyMode.syncUrl(activeMode);
+          PartyMode.applyDocumentTitle('adventure', activeMode);
+        }
+      }
       if (Number.isInteger(msg.playerIndex) && ['room_joined', 'player_index_updated'].includes(msg.type)) {
         seat = msg.playerIndex;
       }

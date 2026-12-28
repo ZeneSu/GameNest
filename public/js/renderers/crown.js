@@ -9,29 +9,46 @@
   let visible = false;
   let frozen = false;
 
+  function currentMode() {
+    const online = !local && window.roomCommon?.mode;
+    if (online === 'couple' || online === 'swap') return online;
+    return typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
+  }
+
   function setup() {
+    const mode = currentMode();
+    const isCouple = mode === 'couple';
     root.innerHTML = `<section class="royal royal-setup">
-      <header>${art}<h1>国王游戏</h1><strong>情侣 / 绿帽版 · 同屏传机</strong>
+      <header>${art}<h1>国王游戏</h1><strong>${isCouple ? '情侣模式 · 同屏传机' : '情侣 / 绿帽版 · 同屏传机'}</strong>
         <p>每人一枚暗号，另抽一位国王。<br>国王盲点两个号码，也可能点到自己。</p>
       </header>
       <div>
-        <label>参与人数<select id="royalCount"><option value="2">2 人 · 情侣</option>
-          <option value="3">3 人 · 绿帽</option><option value="4">4 人 · 绿帽</option></select></label>
+        <label>参与人数<select id="royalCount"><option value="2">2 人${isCouple ? '' : ' · 情侣'}</option>
+          <option value="3">3 人${isCouple ? '' : ' · 绿帽'}</option><option value="4">4 人${isCouple ? '' : ' · 绿帽'}</option></select></label>
         <div id="royalNames"></div>
         <label>全员上限<select id="royalCap"><option value="light">轻松 · 隔空</option>
           <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 拥吻</option></select></label>
         ${consent}<button class="royal-gold">全员同意，开始抽签</button>
       </div></section>`;
+    const draftNames = [];
     const count = root.querySelector('#royalCount');
     count.onchange = () => {
-      root.querySelector('#royalNames').innerHTML = Crown.roles(+count.value).map((role, i) =>
-        `<label>${role}<input maxlength="12" placeholder="玩家 ${i + 1}"></label>`).join('');
+      const existing = root.querySelectorAll('#royalNames input') || [];
+      existing.forEach((input, i) => {
+        if (input && typeof input.value === 'string') draftNames[i] = input.value;
+      });
+      root.querySelector('#royalNames').innerHTML = Crown.roles(+count.value, mode).map((role, i) => {
+        const value = (draftNames[i] || '')
+          .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+        return `<label>${role}<input maxlength="12" placeholder="玩家 ${i + 1}" value="${value}"></label>`;
+      }).join('');
     };
     count.onchange();
     root.querySelector('button').onclick = () => {
       names = Array.from(root.querySelectorAll('input'), input =>
         (input.value.trim() || input.placeholder).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'));
-      Crown.initGame(table, names.length, root.querySelector('#royalCap').value);
+      table._mode = mode;
+      Crown.initGame(table, names.length, root.querySelector('#royalCap').value, mode);
       document.getElementById('royalFreeze').hidden = false;
       startDraw();
     };
@@ -71,7 +88,7 @@
     return `<h2>国王下令</h2><p>你的号码也在其中，揭晓前保密。</p>
       <div class="royal-pair"><label>甲<select id="royalA">${options(0)}</select></label>
         <label>乙<select id="royalB">${options(1)}</select></label></div>
-      ${Crown.templates(view.roles.length, view.cap).map(card =>
+      ${Crown.templates(view.roles.length, view.cap, currentMode()).map(card =>
         `<button class="royal-order" data-action="issue" data-id="${card.id}">
           <b>${levels[card.level]}</b>${card.text.replace('{A}', '甲').replace('{B}', '乙')}</button>`).join('')}`;
   }
@@ -91,8 +108,13 @@
       const called = local || targets.includes(view.mine?.number);
       const reveal = local ? targets.map(n => n + ' 号 · ' + name(seatFor(n))).join('<br>') :
         `我是 ${view.mine?.number} 号 · ${called ? '被点中，自愿亮号' : '本轮旁观'}`;
-      return `<h2>揭晓时刻</h2><div class="royal-card">${text}</div><p>${reveal}</p>
-        ${called ? '<button class="royal-gold" data-action="complete">双方确认完成</button>' : ''}`;
+      const confirmHint = local
+        ? '<p class="royal-note">双方当面确认后点击完成，即可结束本轮。</p>'
+        : called
+          ? '<p class="royal-note">双方当面确认后，任一被点中者点击即可结束本轮。</p>'
+          : '<p class="royal-note">等待被点中的双方当面确认完成，或任意玩家跳过本轮。</p>';
+      return `<h2>揭晓时刻</h2><div class="royal-card">${text}</div><p>${reveal}</p>${confirmHint}
+        ${called ? '<button class="royal-gold" data-action="complete">确认本轮完成</button>' : ''}`;
     }
     const title = { skipped: '本轮已跳过', cancelled: '边界已下调，命令已取消', done: '本轮已完成', stopped: '有人离席，本局已停止' };
     return `<h2>${title[view.phase]}</h2>${view.phase === 'stopped' ? '' :
@@ -106,8 +128,10 @@
       return;
     }
     const active = ['command', 'execute'].includes(view.phase);
+    const mode = currentMode();
+    const editionLabel = mode === 'couple' ? '情侣模式' : (view.roles.length === 2 ? '情侣' : '绿帽') + '版';
     root.innerHTML = `<section class="royal">
-      ${art}<small>第 ${view.round} 轮 · ${view.roles.length === 2 ? '情侣' : '绿帽'}版 · ${levels[view.cap]}上限</small>
+      ${art}<small>第 ${view.round} 轮 · ${editionLabel} · ${levels[view.cap]}上限</small>
       ${active ? '<button class="royal-skip" data-action="skip">跳过本轮</button>' : ''}
       ${stage()}
       ${view.skippedRounds.length ? `<details><summary>跳过日志</summary>

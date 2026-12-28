@@ -5,11 +5,16 @@
   const local = document.getElementById('psLocal');
   const columns = ['地点', '动作', '部位'];
   const tiers = { light: '轻松', medium: '进阶', heavy: '挑战' };
+  function currentMode() {
+    const online = !local && window.roomCommon?.mode;
+    if (online === 'couple' || online === 'swap') return online;
+    return typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
+  }
   const effects = {
     wild: '任选一列，换一个同档词。',
     hold: '选一列保留，另外两列重新转动。',
     double: '本次完成可获得 20 点。',
-    swap: '本轮已重新配对，双人时交换执行者。',
+    swap: currentMode() === 'couple' ? '本轮已重新配对，改由另一位执行。' : '本轮已重新配对，双人时交换执行者。',
   };
   const credit = '<a class="ps-credit" href="/peachslots-LICENSE.txt">转轮 · Johannes Kronmüller · MIT</a>';
   const escape = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
@@ -35,10 +40,19 @@
     });
   }
 
-  const saveKey = 'peachslots.local.v1';
+  const saveKey = currentMode() === 'couple' ? 'peachslots.local.couple.v1' : 'peachslots.local.v1';
+
+  const fourSeats = [
+    { name: 'A1', avatar: '夫' }, { name: 'A2', avatar: '妻' },
+    { name: 'B1', avatar: '夫' }, { name: 'B2', avatar: '妻' },
+  ];
 
   function localRoles(count) {
-    return Object.values(ROLE_PRESETS[count === 4 ? '4p_swap' : '3p_hwb']).slice(0, count);
+    if (currentMode() === 'couple') {
+      return typeof PartyMode !== 'undefined' ? PartyMode.coupleRoles(count) : Array.from({ length: count }, (_, i) => '玩家' + String.fromCharCode(65 + i));
+    }
+    if (count === 4) return fourSeats.map(seat => seat.name + '（' + seat.avatar + '）');
+    return Object.values(ROLE_PRESETS['3p_hwb']).slice(0, count);
   }
 
   function snapshot() {
@@ -102,11 +116,14 @@
 
   function setup() {
     state = null;
+    const isCouple = currentMode() === 'couple';
+    const defaultCount = roles ? roles.length : (isCouple ? 2 : 3);
     root.innerHTML = `<section class="ps-panel">
       <img class="ps-cover" alt="" src="/assets/party/peachslots.webp">
       <h1>桃色老虎机</h1>
       <p>18+ · 先约定边界。每次互动都需双方同意，任何人可暂停。</p>
-      <label>同屏人数 <select id="psCount"><option>2</option><option selected>3</option><option>4</option></select></label>
+      <label>同屏人数 <select id="psCount">${[2, 3, 4].map(n =>
+        `<option${n === defaultCount ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
       <p id="psSeats"></p>
       <label>共同上限 <select id="psCap"><option value="light">轻松 · 隔空互动</option>
         <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲吻</option></select></label>
@@ -130,6 +147,7 @@
       if (refreshIfChanged()) return;
       cap = intensity.value;
       state = rules.createState();
+      state._mode = currentMode();
       rules.initGame(state, roles.length);
       document.getElementById('psFreeze').hidden = false;
       draw();
@@ -138,9 +156,10 @@
 
   function name(index, withAvatar = true) {
     if (local) {
-      const role = roles[index];
-      const initial = roles.length === 4 ? role.slice(-1) : role;
-      return withAvatar ? PartyUI.avatarLabel(index, initial, role) : role;
+      const seat = currentMode() !== 'couple' && roles.length === 4
+        ? fourSeats[index]
+        : { name: roles[index], avatar: roles[index] };
+      return withAvatar ? PartyUI.avatarLabel(index, seat.avatar, seat.name) : seat.name;
     }
     if (state.left[index]) return `玩家${index + 1}（已离房）`;
     const seat = window.roomCommon?.seats.find(s => s.index === index);
@@ -224,15 +243,19 @@
     const done = winner !== null;
     const waiting = rules.participates(task, me)
       ? '<button data-action="skip">跳过</button>' : '等待当前玩家操作';
+    const mode = currentMode();
+    const isCouple = mode === 'couple';
+    const swapTitle = isCouple ? '确认换位' : '确认换搭档';
     const action = task?.swap
-      ? '<button data-action="skip">跳过</button><button data-action="confirm_swap">确认换搭档</button>'
+      ? `<button data-action="skip">跳过</button><button data-action="confirm_swap">${swapTitle}</button>`
       : task ? `<div>${specialControls(task)}</div>
       <button data-action="skip">跳过</button>
       <button class="ps-primary" data-action="complete">双方已完成 +${task.special === 'double' ? 20 : 10}</button>`
       : '<button class="ps-primary" data-action="spin">转动三列</button>';
     const effect = task?.swap
       ? `待确认：本轮改由 ${name(task.swap.actor, false)} 执行，搭档为 ${name(task.swap.partner, false)}。`
-      : effects[task?.special];
+      : (task?.special === 'swap' && isCouple ? '本轮已重新配对，改由另一位执行。' : effects[task?.special]);
+    const specialName = task?.special ? (rules.specialLabel ? rules.specialLabel(task.special, mode) : rules.specials[task.special]) : '';
     root.innerHTML = `<section class="ps-panel">
       <small>桃色老虎机 · 欲望值先到 100 获胜</small>
       <h2>${done ? (winner === -1 ? '本局结束' : name(winner) + ' 获胜') : '轮到 ' + name(currentPlayer)}</h2>
@@ -245,7 +268,7 @@
       <div class="ps-result" aria-live="polite">
         ${task ? `<small>${tiers[task.tier]} · ${name(task.actor, false)} → ${name(task.partner, false)}</small>
           <p>${escape(task.words.join(' · '))}</p>
-          ${task.special ? `<p class="ps-effect">✦ ${rules.specials[task.special]} · ${task.used ? '已使用' : effect}</p>` : ''}` : ''}
+          ${task.special ? `<p class="ps-effect">✦ ${specialName} · ${task.used ? '已使用' : effect}</p>` : ''}` : ''}
         ${done ? '' : active ? action : waiting}
         ${local ? '<button data-again>重新开局</button>' : ''}
       </div>
@@ -254,7 +277,7 @@
     root.querySelectorAll('[data-action]').forEach(button => {
       button.onclick = () => {
         if (button.dataset.action !== 'confirm_swap') return move(button.dataset.action);
-        PartyUI.dialog('确认换搭档', root.querySelector('.ps-effect').textContent, () => {
+        PartyUI.dialog(swapTitle, root.querySelector('.ps-effect').textContent, () => {
           if (button.isConnected) move('confirm_swap');
         });
       };

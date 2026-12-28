@@ -1,6 +1,8 @@
 // Shared turn rules for the local table and the Node room adapter.
 const LoveDice = (() => {
+  const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
   const faces = [2, 3, 4, 5, 6, 1];
+  const minOpening = { 2: 2, 3: 4, 4: 5 };
   const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
   const cards = {
     light: [
@@ -30,31 +32,52 @@ const LoveDice = (() => {
   const random = typeof module === 'object' ? require('node:crypto').randomInt :
     max => Math.floor(Math.random() * max);
 
-  function roles(count) {
+  function roles(count, mode = 'swap') {
     if (![2, 3, 4].includes(count)) throw new RangeError('需要 2–4 人');
+    if (modeLib && modeLib.isCouple(mode)) return modeLib.coupleRoles(count);
     return count === 2 ? ['恋人 A', '恋人 B'] : ['女主', '男主', '第三者', '旁白'].slice(0, count);
+  }
+
+  function minBid(count) {
+    return minOpening[count] ?? Math.max(1, count);
+  }
+
+  function activeSeats(state) {
+    const left = state.left || [];
+    return state.roles.flatMap((_, i) => left[i] ? [] : [i]);
+  }
+
+  function nextActive(state, seat) {
+    const count = state.roles.length;
+    for (let offset = 1; offset <= count; offset++) {
+      const index = (seat + offset) % count;
+      if (!state.left?.[index]) return index;
+    }
+    return -1;
   }
 
   function deal(state) {
     state.round++;
     state.bid = state.result = state.task = null;
-    cups.set(state, state.roles.map(() => Array.from({ length: 5 }, () => random(6) + 1)));
+    cups.set(state, state.roles.map((_, i) =>
+      state.left?.[i] ? [] : Array.from({ length: 5 }, () => random(6) + 1)
+    ));
   }
 
-  function initGame(state, count) {
-    Object.assign(state, { roles: roles(count), losses: Array(count).fill(0), winner: null,
-      currentPlayer: 0, round: 0, revision: 0 });
+  function initGame(state, count, mode = state._mode || 'swap') {
+    Object.assign(state, { _mode: mode, roles: roles(count, mode), losses: Array(count).fill(0), left: Array(count).fill(false),
+      winner: null, currentPlayer: 0, round: 0, revision: 0 });
     deal(state);
   }
 
   function playerView(state, seat) {
-    const { roles, losses, winner, currentPlayer, round, revision, bid, result, task } = state;
-    return { roles, losses, winner, currentPlayer, round, revision, bid, result, task,
-      mine: result ? null : cups.get(state)?.[seat] || null };
+    const { roles, losses, left, winner, currentPlayer, round, revision, bid, result, task } = state;
+    return { roles, losses, left, winner, currentPlayer, round, revision, bid, result, task,
+      mine: result || left?.[seat] ? null : cups.get(state)?.[seat] || null };
   }
 
-  function legal(bid, qty, face, max) {
-    if (!Number.isInteger(qty) || qty < 1 || qty > max || !faces.includes(face)) return false;
+  function legal(bid, qty, face, max, min = minBid(max / 5)) {
+    if (!Number.isInteger(qty) || qty < (bid ? 1 : min) || qty > max || !faces.includes(face)) return false;
     return !bid || qty > bid.qty || (qty === bid.qty && faces.indexOf(face) > faces.indexOf(bid.face));
   }
 
@@ -65,9 +88,11 @@ const LoveDice = (() => {
   }
 
   function draw(state, cap) {
+    const couple = modeLib && modeLib.isCouple(state._mode);
     const pool = [];
     for (const level of Object.keys(levels)) {
-      const texts = state.roles.length > 2 ? cards[level].concat(theatre[level]) : cards[level];
+      const base = couple ? cards[level] : (state.roles.length > 2 ? cards[level].concat(theatre[level]) : cards[level]);
+      const texts = couple ? modeLib.filterTextPool(base, state._mode) : base;
       for (const text of texts) if (text !== state.task?.text) pool.push({ level, text });
       if (level === cap) break;
     }
@@ -83,16 +108,17 @@ const LoveDice = (() => {
   }
 
   function handleMove(move, state, seat, cap = 'light') {
-    if (state.winner !== null || seat !== state.currentPlayer) return 'g_not_your_turn';
+    if (state.winner !== null || state.left?.[seat] || seat !== state.currentPlayer) return 'g_not_your_turn';
     if (move?.revision !== state.revision || !Object.hasOwn(levels, cap)) return 'g_invalid_action';
     const { action, qty, face } = move;
+    const maxDice = activeSeats(state).length * 5;
     if (state.result) {
       if (action === 'redraw') draw(state, cap);
       else if (action === 'next' || action === 'skip') deal(state);
       else return 'g_invalid_action';
-    } else if (action === 'bid' && legal(state.bid, qty, face, state.roles.length * 5)) {
+    } else if (action === 'bid' && legal(state.bid, qty, face, maxDice)) {
       state.bid = { qty, face, seat };
-      state.currentPlayer = (seat + 1) % state.roles.length;
+      state.currentPlayer = nextActive(state, seat);
     } else if (action === 'open' && state.bid) {
       state.result = resolve(cups.get(state), state.bid, seat);
       cups.delete(state);
@@ -103,13 +129,56 @@ const LoveDice = (() => {
     state.revision++;
   }
 
-  function leave(state) {
-    cups.delete(state);
-    state.winner = -1;
-    state.currentPlayer = -1;
-    state.task = null;
+  function leave(state, seat) {
+    if (state.winner !== null) return;
+    if (!Array.isArray(state.left)) state.left = state.roles.map(() => false);
+    if (seat == null) {
+      cups.delete(state);
+      state.winner = -1;
+      state.currentPlayer = -1;
+      state.task = null;
+      state.revision++;
+      return;
+    }
+    if (state.left[seat] !== false) return;
+    state.left[seat] = true;
+    const active = activeSeats(state);
+    if (active.length < 2) {
+      cups.delete(state);
+      state.winner = -1;
+      state.currentPlayer = -1;
+      state.task = null;
+      state.revision++;
+      return;
+    }
+    const nextSeat = nextActive(state, seat);
+    if (state.result) {
+      if (state.currentPlayer === seat) {
+        state.currentPlayer = nextSeat;
+        deal(state);
+      }
+    } else {
+      if (state.currentPlayer === seat) state.currentPlayer = nextSeat;
+      state.bid = state.result = state.task = null;
+      cups.set(state, state.roles.map((_, i) =>
+        state.left[i] ? [] : Array.from({ length: 5 }, () => random(6) + 1)
+      ));
+    }
+    state.revision++;
   }
 
-  return { faces, levels, roles, initGame, playerView, legal, resolve, handleMove, limit, leave };
+  function exportHands(state) {
+    const hands = cups.get(state);
+    return hands ? hands.map(hand => hand.slice()) : null;
+  }
+
+  function restoreHands(state, hands) {
+    if (Array.isArray(hands)) cups.set(state, hands.map(hand => hand.slice()));
+  }
+
+  return {
+    faces, levels, roles, minBid, activeSeats, initGame, playerView, legal,
+    resolve, handleMove, limit, leave, exportHands, restoreHands,
+  };
 })();
 if (typeof module === 'object') module.exports = LoveDice;

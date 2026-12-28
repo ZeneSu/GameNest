@@ -35,25 +35,37 @@ test('standalone pages load PartyUI once before inline calls and game renderers'
   }
 });
 
-test('every launched game uses its registered room limits and category', () => {
+test('every launched game uses its registered room limits, vibe, and swapPlayers', () => {
+  const legacyCategories = new Set(['问答', '棋盘', '转盘与抽奖', '牌类', '骰子', '推理', '拍卖']);
   for (const id of LAUNCHED_GAMES) {
     const { minPlayers, maxPlayers } = require('../games/' + id);
     const entry = catalog.describe({ id }, { [id]: { minPlayers, maxPlayers } });
-    assert.ok(entry.category);
+    assert.ok(catalog.VIBES.includes(entry.vibe), `${id} should have a Scheme A vibe`);
+    assert.equal(entry.category, entry.vibe);
+    assert.equal(legacyCategories.has(entry.category), false, `${id} should not use legacy category`);
+    const expectedSwap = [3, 4].filter(n => minPlayers <= n && maxPlayers >= n);
+    assert.deepEqual(entry.swapPlayers, expectedSwap, `${id} swapPlayers should match player limits`);
     assert.equal(entry.players, minPlayers === maxPlayers ? minPlayers + ' 人' : minPlayers + '–' + maxPlayers + ' 人');
   }
 });
 
-test('name, aliases and categories combine without exposing unrelated games', () => {
+test('name, aliases and Scheme A filters combine without exposing unrelated games', () => {
   const game = catalog.describe({ id: 'lovedice', name: '吹牛骰' });
-  assert.ok(catalog.matches(game, '吹牛', '骰子'));
-  assert.ok(catalog.matches(game, '大 话 骰', '骰子'));
+  assert.ok(catalog.matches(game, '吹牛', '棋盘博弈'));
+  assert.ok(catalog.matches(game, '大 话 骰', '棋盘博弈'));
   assert.ok(catalog.matches(game, 'LoveDice', ''));
+  assert.ok(!catalog.matches(game, '大话骰', '轻松破冰'));
+  assert.ok(!catalog.matches(game, '大话骰', '骰子'));
   assert.ok(!catalog.matches(game, '大话骰', '棋盘'));
-  assert.ok(!catalog.matches(game, '飞行棋', '骰子'));
-  assert.ok(catalog.matches(catalog.describe({ id: 'permission' }), '授权指令', '牌类'));
-  assert.ok(catalog.matches(catalog.describe({ id: 'ledgeraffair' }), '密室帐本', '推理'));
-  assert.ok(catalog.matches(catalog.describe({ id: 'redline' }), '找伪装者', '推理'));
+  assert.ok(!catalog.matches(game, '飞行棋', '亲密升温'));
+  assert.ok(catalog.matches(catalog.describe({ id: 'permission' }), '授权指令', '亲密升温'));
+  assert.ok(catalog.matches(catalog.describe({ id: 'ledgeraffair' }), '密室帐本', '棋盘博弈'));
+  assert.ok(catalog.matches(catalog.describe({ id: 'redline' }), '找伪装者', '棋盘博弈'));
+  assert.ok(catalog.matches(game, '吹牛', '3人局', '', 'swap'));
+  assert.ok(catalog.matches(game, '吹牛', '4人局', '', 'swap'));
+  assert.ok(!catalog.matches(catalog.describe({ id: 'greenhat', name: '心动试探' }), '', '3人局', '', 'swap'));
+  assert.ok(!catalog.matches(catalog.describe({ id: 'greenhat', name: '心动试探' }), '', '4人局', '', 'swap'));
+  assert.ok(catalog.matches(catalog.describe({ id: 'greenhat', name: '心动试探' }), '', '全部', '', 'swap'));
 });
 
 test('same-device truth uses the selected deck and advances once per card', () => {
@@ -82,4 +94,47 @@ test('skipping a crown order redeals once without disclosing private identities'
   assert.equal(view.round, 2);
   assert.equal(view.mine, null);
   assert.deepEqual(view.skippedRounds, [1]);
+});
+
+test('ready sheet names and title have readable contrast in the global light theme', () => {
+  const css = readFileSync(require.resolve('../public/style.css'), 'utf8');
+  const [, background] = css.match(/html\[data-theme="light"\] #readySheet \.ui-sheet \{ background: (#[0-9a-f]{6});/);
+  const [, ink] = css.match(/html\[data-theme="light"\] #readySheet :is\(\.ready-missing-names, \.ui-sheet-title\) \{ color: (#[0-9a-f]{6});/);
+  function luminance(hex) {
+    const channels = hex.slice(1).match(/../g).map(channel => {
+      const srgb = parseInt(channel, 16) / 255;
+      return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+    });
+    return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+  }
+  assert.ok((luminance(background) + 0.05) / (luminance(ink) + 0.05) >= 4.5);
+});
+
+test('host ready count, seat card badge, ready button, and waiting room info stay consistent globally', () => {
+  const source = readFileSync(require.resolve('../public/js/room-client'), 'utf8');
+  // Waiting room safety panel deduplicates effectiveCap line and hides seat roster until started.
+  const safetyBlock = source.slice(source.indexOf('function renderSafety(c)'), source.indexOf('function i18nStatic()'));
+  assert.doesNotMatch(safetyBlock, /<p>生效上限/);
+  assert.match(safetyBlock, /\$\{c\.started \? c\.seats\.map/);
+
+  // Seat card badge and seatSummary both follow countsAsReady(player), matching syncReadyProgress.
+  const waitingBlock = source.slice(source.indexOf('function updateWaitingRoom()'), source.indexOf('function setInlineHint('));
+  assert.match(waitingBlock, /else if \(countsAsReady\(player\)\)\s*\{\s*tagsHtml \+= '<span class="waiting-slot-badge ready">✓ ' \+ _t\('ready_status'\)/);
+  assert.match(waitingBlock, /const hideHostReady = isHost && game !== 'truthdare';\s*readyBtn\.style\.display = hideHostReady \? 'none' : '';/);
+  assert.match(source, /meta\.push\(countsAsReady\(player\) \? _t\('ready_status'\) : _t\('not_ready'\)\)/);
+
+  // Verify count / card / button consistency across both implicit-host-ready games and truthdare.
+  const counts = source.slice(source.indexOf('function countsAsReady('), source.indexOf('function updateWaitingRoom('));
+  for (const game of ['partyludo', 'crown', 'pairquiz', 'posedice', 'partywheel', 'peachslots', 'truthdare']) {
+    const fn = runInNewContext(counts + 'countsAsReady', { game });
+    const hostUnready = { isHost: true, ready: false };
+    const hostReady = { isHost: true, ready: true };
+    const guestUnready = { isHost: false, ready: false };
+    const guestReady = { isHost: false, ready: true };
+    const implicit = game !== 'truthdare';
+    assert.equal(fn(hostUnready), implicit, game + ' unready host');
+    assert.equal(fn(hostReady), true, game + ' ready host');
+    assert.equal(fn(guestUnready), false, game + ' unready guest');
+    assert.equal(fn(guestReady), true, game + ' ready guest');
+  }
 });

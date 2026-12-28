@@ -3885,6 +3885,8 @@ body.gn-fs .spectator-banner .spectator-nudge { white-space: nowrap; flex: none;
 /* Host tapped Start while some were not ready (room-client.js startOrAskReady / ready_nudge) */
 .ready-missing { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 8px; }
 .ready-missing-names { margin: 0; font-size: 16px; line-height: 1.5; color: var(--ge-ink, #1c1b19); }
+html[data-theme="light"] #readySheet .ui-sheet { background: #fffaf1; color: #30231e; }
+html[data-theme="light"] #readySheet :is(.ready-missing-names, .ui-sheet-title) { color: #30231e; }
 .ready-missing-actions { display: flex; gap: 10px; justify-content: flex-end; }
 .ready-missing-actions .btn { min-width: 96px; min-height: 40px; }
 #readyBtn.nudge-shake { box-shadow: 0 0 0 3px var(--ge-gold, #b9954f); }

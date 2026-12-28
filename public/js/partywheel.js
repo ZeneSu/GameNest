@@ -1,5 +1,6 @@
 // Shared by same-device play and the room server.
 const PartyWheel = (() => {
+  const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
   const tiers = ['light', 'medium', 'heavy'];
   const rounds = 3;
   const specials = new Set(['chain', 'transfer', 'pass']);
@@ -13,6 +14,7 @@ const PartyWheel = (() => {
   function createState() {
     return {
       turns: [], left: [], currentPlayer: 0, task: null, sector: null,
+      angle: 0, prevAngle: 0,
       revision: 0, spins: 0, bonus: false, canChain: false, winner: null,
     };
   }
@@ -72,9 +74,18 @@ const PartyWheel = (() => {
         state.bonus ||= state.canChain;
         state.canChain = false;
         state.sector = pickSector(deck.sectors, random);
+        const prev = Number.isFinite(state.angle) ? state.angle : 0;
+        const target = (360 - state.sector * 30) % 360;
+        const currentMod = ((prev % 360) + 360) % 360;
+        const delta = (target - currentMod + 360) % 360;
+        state.prevAngle = prev;
+        state.angle = prev + 1080 + delta;
         const id = deck.sectors[state.sector].id;
         const special = specials.has(id) ? id : null;
-        const matches = deck.tasks.filter(card => tiers.indexOf(card.tier) <= tiers.indexOf(cap) &&
+        const cleanTasks = modeLib && modeLib.isCouple(state._mode)
+          ? modeLib.filterList(deck.tasks, state._mode, card => card.text)
+          : deck.tasks;
+        const matches = cleanTasks.filter(card => tiers.indexOf(card.tier) <= tiers.indexOf(cap) &&
           (special || card.tags.includes(id)));
         const card = matches[Math.floor(random() * matches.length)];
         const neighbor = next(state, false);
@@ -85,8 +96,8 @@ const PartyWheel = (() => {
     } else if (move.action === 'skip' && canSkip(state, seat)) {
       finishTurn(state);
     } else if (task.pendingTransfer) {
-      if (move.action !== 'confirm_transfer' || seat !== currentPlayer) return 'g_invalid_action';
-      [task.actor, task.partner] = [task.partner, task.actor];
+      if (seat !== currentPlayer || !['confirm_transfer', 'cancel_transfer'].includes(move.action)) return 'g_invalid_action';
+      if (move.action === 'confirm_transfer') [task.actor, task.partner] = [task.partner, task.actor];
       delete task.pendingTransfer;
     } else if (move.action === 'complete' && seat === task.actor) {
       if (task.special === 'chain' && !state.bonus) {

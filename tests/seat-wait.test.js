@@ -101,15 +101,33 @@ test('20 s without a move: the host is asked, lets a bot play, and the player ta
   assert.equal(guest.seat, 1);
 });
 
-test('looking at another app is asked about sooner, and coming back takes the question away', async () => {
+test('a hidden guest stays online and is not offered for replacement', async () => {
   const all = await table('numberbomb', 2);
   const [host, guest] = all;
   guest.send('page_hidden', { hidden: true });
   await turnTo(all, 1);
-  const ask = await host.until('seat_waiting');
-  assert.equal(ask.reason, 'away');
+  await delay(1300);
+  assert.equal(host.saw('seat_waiting').length, 0);
   guest.send('page_hidden', { hidden: false });
-  await host.until('seat_waiting_over');
+  guest.send('heartbeat');
+  await guest.until('heartbeat_ack');
+});
+
+test('hidden, frozen and idle hosts retain the role past a simulated minute', async () => {
+  const all = await table('numberbomb', 2);
+  const [host, guest] = all;
+  await turnTo(all, 0);
+  host.send('page_hidden', { hidden: true });
+  guest.send('common:freeze');
+  await delay(1300);
+  guest.send('common:unfreeze');
+  await delay(1300);
+  host.send('page_hidden', { hidden: false });
+  await delay(1000);
+  host.send('heartbeat');
+  await host.until('heartbeat_ack');
+  assert.equal(guest.saw('host_changed').length, 0);
+  assert.equal(host.saw('common:snapshot').at(-1).common.host, true);
 });
 
 test('removed: a bot plays on and the old token does not bring the player back', async () => {
@@ -149,6 +167,22 @@ test('a host who dropped hands the role to someone who is there, who is then ask
   assert.equal((await boss.until('seat_waiting')).index, 0);
   boss.send('seat_decision', { index: 0, action: 'bot' });
   await boss.until(() => boss.players.some((p) => p.index === 0 && p.isBot));
+});
+
+test('a suspended host can reconnect after the ordinary host grace without a handoff', async () => {
+  const all = await table('numberbomb', 2);
+  const [host, guest] = all;
+  host.send('page_hidden', { hidden: true });
+  host.send('heartbeat');
+  await host.until('heartbeat_ack');
+  host.ws.terminate();
+  await delay(1000);
+  assert.equal(guest.saw('host_changed').length, 0);
+  const resumed = await connect();
+  resumed.send('join_room', { roomId: host.roomId, resumeToken: host.token });
+  const joined = await resumed.until('room_joined');
+  assert.equal(joined.playerIndex, host.seat);
+  assert.equal(joined.common.host, true);
 });
 
 test('in the waiting room a dropped host is replaced too', async () => {

@@ -30,13 +30,14 @@ const HeartCards = (() => {
     return cards;
   }
 
-  function initGame(s, count, cap = 'light', pile = shuffle(deck())) {
-    const roles = party.roles(count);
+  function initGame(s, count, cap = 'light', pile = shuffle(deck()), mode = s._mode || 'swap') {
+    const roles = party.roles(count, mode);
     const hands = roles.map(() => pile.splice(-7));
     const start = pile.findLastIndex(card => typeof card.face === 'number');
     const [top] = pile.splice(start, 1);
     tables.set(s, { hands, pile, discards: [] });
     Object.assign(s, {
+      _mode: mode,
       roles, top, color: top.color, cap, currentPlayer: 0, direction: 1,
       phase: 'play', revision: ++revision, exposed: null, task: null, log: [],
       winner: null, loser: null, order: [], reward: null, penalty: null
@@ -65,7 +66,7 @@ const HeartCards = (() => {
   }
 
   function interaction(s, seat, partner) {
-    return { seat, partner, ...party.drawInteraction(s.cap, s.log.at(-1)) };
+    return { seat, partner, ...party.drawInteraction(s.cap, s.log.at(-1), s._mode) };
   }
 
   // The sole turn exit, including after a suspended final play.

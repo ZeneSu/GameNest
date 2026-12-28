@@ -1,6 +1,7 @@
 'use strict';
 
 const DesireAuction = (() => {
+  const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
   const roles = ['伴侣甲', '伴侣乙', '特邀嘉宾甲', '特邀嘉宾乙'];
   const tags = ['告白', '吃醋', '幻想', '表演'];
   const cards = [];
@@ -74,12 +75,19 @@ const DesireAuction = (() => {
     return { phase: 'lobby', players: [], revision: 0, winner: null, frozenBy: null };
   }
 
-  function initGame(state, count, rounds = state._options?.rounds) {
+  function rolesFor(count, mode = 'swap') {
     if (![2, 3, 4].includes(count)) throw new RangeError('人数应为 2 至 4');
+    if (modeLib && modeLib.isCouple(mode)) return modeLib.coupleRoles(count);
+    return roles.slice(0, count);
+  }
+
+  function initGame(state, count, rounds = state._options?.rounds, mode = state._mode || state._options?.mode || 'swap') {
+    const labels = rolesFor(count, mode);
     Object.assign(state, createState(), {
+      _mode: mode,
       revision: state.revision + 1, phase: 'consent', round: 0,
       rounds: [5, 10, 15].includes(rounds) ? rounds : 10,
-      players: roles.slice(0, count).map(role => ({ role, coins: 100, stars: 0, agreed: false })),
+      players: labels.map(role => ({ role, coins: 100, stars: 0, agreed: false })),
       deck: [], card: null, notice: '', currentPlayer: 0, winners: [],
       price: 0, leader: null, revealed: false
     });
@@ -112,7 +120,10 @@ const DesireAuction = (() => {
     if (!state.deck.length) {
       const level = Math.min(...state.players.map(p => p.level));
       const disabled = new Set(state.players.flatMap(p => p.disabled));
-      state.deck = cards.filter(c => c.level <= level && !c.tags.some(tag => disabled.has(tag)));
+      const activeCards = modeLib && modeLib.isCouple(state._mode)
+        ? modeLib.filterList(cards, state._mode, c => c.text)
+        : cards;
+      state.deck = activeCards.filter(c => c.level <= level && !c.tags.some(tag => disabled.has(tag)));
       if (!state.deck.length) return finish(state, '没有符合所有人边界的拍品，本局和平结束。');
     }
     state.card = state.deck.splice(random(state.deck.length), 1)[0];

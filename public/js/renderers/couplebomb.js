@@ -14,9 +14,18 @@
     return PartyUI.avatarLabel(seat, nickname, safe + ' · ' + view.roles[seat]);
   }
 
+  function currentMode() {
+    const online = !local && window.roomCommon?.mode;
+    if (online === 'couple' || online === 'swap') return online;
+    return typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
+  }
+
   function setup() {
+    const mode = currentMode();
+    const isCouple = mode === 'couple';
+    const backHref = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', mode) : '/';
     root.innerHTML = `<section class="gc gc-setup">
-      <a href="/">返回大厅</a><h1>数字炸弹</h1>情侣绿帽版 · 同屏传机
+      <a href="${backHref}">返回大厅</a><h1>数字炸弹</h1>${isCouple ? '情侣模式 · 同屏传机' : '情侣绿帽版 · 同屏传机'}
       ${consent}<details data-rules><summary>玩法与边界</summary>${rules}</details>
       <label>人数 <select id="cbCount"><option>2</option><option>3</option><option>4</option></select></label>
       <label>全员上限 <select id="cbCap"><option value="light">轻松 · 隔空</option>
@@ -24,7 +33,7 @@
       <div id="cbNames"></div><button class="gc-gold">全员同意，开始猜数</button></section>`;
     const count = root.querySelector('#cbCount');
     count.onchange = () => {
-      root.querySelector('#cbNames').innerHTML = OldMaid.roles(Number(count.value)).map((role, i) =>
+      root.querySelector('#cbNames').innerHTML = OldMaid.roles(Number(count.value), mode).map((role, i) =>
         `<label>${role}<input maxlength="12" placeholder="玩家${i + 1}"></label>`).join('');
     };
     count.onchange();
@@ -35,8 +44,8 @@
   }
 
   function start(cap) {
-    table = {};
-    CoupleBomb.initGame(table, names.length, cap);
+    table = { _mode: currentMode() };
+    CoupleBomb.initGame(table, names.length, cap, undefined, currentMode());
     refreshLocal();
   }
 
@@ -101,7 +110,8 @@
       content = `<h2>请把设备交给<br>${label(me)}</h2><button class="gc-gold" data-ui="show">本人确认，开始猜数</button>${pause}`;
     } else {
       const again = view.winner !== null ? '<button data-ui="again" class="gc-gold">再来一局</button>' : '';
-      content = `<small>数字炸弹·情侣绿帽版 · ${levels[view.cap]}</small>
+      const modeTitle = currentMode() === 'couple' ? '数字炸弹 · 情侣模式' : '数字炸弹·情侣绿帽版';
+      content = `<small>${modeTitle} · ${levels[view.cap]}</small>
         <div aria-live="polite">${view.phase === 'guess' ? turn() : result()}</div>
         ${again}${pause}${historyList()}<details data-rules><summary>玩法与边界</summary>${rules}${consent}</details>`;
     }
@@ -124,7 +134,7 @@
         if (!button.isConnected) return;
         const { ui, action } = button.dataset;
         if (ui === 'leave') {
-          if (local) location.href = '/';
+          if (local) location.href = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', currentMode()) : '/';
           else window.doLeaveRoom();
           return;
         }

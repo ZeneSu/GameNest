@@ -1,6 +1,7 @@
 'use strict';
 
 const { randomInt } = require('node:crypto');
+const PartyMode = require('../public/js/party-mode');
 const cards = require('./lib/redline-words');
 const roles = {
   2: ['守线者', '试探者'],
@@ -17,9 +18,13 @@ function createState() {
 function initGame(state, count) {
   const level = state._options?.level ?? 1;
   if (![2, 3, 4].includes(count) || ![1, 2, 3].includes(level)) throw new RangeError('人数或等级无效');
+  const mode = state._mode || state._options?.mode || 'swap';
+  const activeCards = PartyMode.filterList(cards, mode, card => [card.text, card.hint, card.cover]);
+  const roleLabels = PartyMode.isCouple(mode) ? PartyMode.coupleRoles(count) : roles[count];
   Object.assign(state, createState(), {
-    shared: state._options?.shared === true, level, deck: cards.filter(card => card.level === level),
-    players: roles[count].map((role, seat) => ({ role, seat, score: 0, points: 0 }))
+    _mode: mode,
+    shared: state._options?.shared === true, level, deck: activeCards.filter(card => card.level === level),
+    players: roleLabels.map((role, seat) => ({ role, seat, score: 0, points: 0 }))
   });
   enter(state, 'consent');
 }

@@ -1,7 +1,22 @@
 // Shared by pass-and-play and the authoritative room server.
 const PeachSlots = (() => {
+  const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
   const levels = ['light', 'medium', 'heavy'];
   const specials = { wild: '万能', swap: '换搭档', double: '双倍', hold: '定格' };
+  const coupleSpecials = { wild: '万能', swap: '换位', double: '双倍', hold: '定格' };
+
+  function filterDeck(deck, mode) {
+    if (!modeLib || !modeLib.isCouple(mode)) return deck;
+    const out = {};
+    for (const lv of levels) {
+      out[lv] = (deck[lv] || []).map(col => modeLib.filterTextPool(col, mode));
+    }
+    return out;
+  }
+
+  function specialLabel(key, mode) {
+    return (modeLib && modeLib.isCouple(mode) ? coupleSpecials : specials)[key] || specials[key];
+  }
 
   function createState() {
     return { scores: [], left: [], currentPlayer: 0, winner: null, task: null, revision: 0 };
@@ -55,10 +70,11 @@ const PeachSlots = (() => {
         (seat !== state.currentPlayer && !canSkip)) return 'g_not_your_turn';
     if (move?.revision !== state.revision || !levels.includes(cap)) return 'g_invalid_action';
     const task = state.task;
+    const activeDeck = filterDeck(deck, state._mode);
     if (!task) {
       if (move.action !== 'spin') return 'g_invalid_action';
       const tier = pick(levels.slice(0, levels.indexOf(cap) + 1), random);
-      const words = deck[tier].map(column => pick(column, random));
+      const words = activeDeck[tier].map(column => pick(column, random));
       const special = random() < 0.4 ? pick(Object.keys(specials), random) : null;
       const partner = next(state, seat);
       state.task = { words, tier, special, partner, actor: seat, used: false };
@@ -74,7 +90,7 @@ const PeachSlots = (() => {
     } else if (move.action === 'wild' || move.action === 'hold') {
       const col = move.column;
       if (task.used || move.action !== task.special || !Number.isInteger(col) || col < 0 || col > 2) return 'g_invalid_action';
-      const columns = deck[task.tier];
+      const columns = activeDeck[task.tier];
       if (move.action === 'wild') {
         if (!columns[col].includes(move.word) || move.word === task.words[col]) return 'g_invalid_action';
         task.words[col] = move.word;
@@ -96,6 +112,6 @@ const PeachSlots = (() => {
     return null;
   }
 
-  return { levels, specials, createState, initGame, handleMove, participates, limit, leave };
+  return { levels, specials, specialLabel, filterDeck, createState, initGame, handleMove, participates, limit, leave };
 })();
 if (typeof module === 'object') module.exports = PeachSlots;

@@ -1,6 +1,7 @@
 // Shared by the server and the local pass-and-play table.
 const CoupleUndercover = (() => {
   const node = typeof module === 'object';
+  const modeLib = node ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
   const words = node ? require('./coupleundercover-words') : CoupleUndercoverWords;
   const tasks = node ? require('./ghostcard') : OldMaid;
   const levels = ['light', 'medium', 'heavy'];
@@ -24,14 +25,19 @@ const CoupleUndercover = (() => {
       typeof blank === 'boolean' && (!blank || (count >= 4 && (undercover === 1 || count === 6)));
   }
 
-  function roles(count) {
-    if (count < 3) return tasks.roles(count);
-    return [...tasks.roles(4), '舞伴甲', '舞伴乙'].slice(0, count);
+  function roles(count, mode = 'swap') {
+    if (modeLib && modeLib.isCouple(mode)) return modeLib.coupleRoles(count);
+    if (count < 3) return tasks.roles(count, mode);
+    return [...tasks.roles(4, mode), '舞伴甲', '舞伴乙'].slice(0, count);
   }
 
-  function drawPair(key, cap, random) {
+  function drawPair(key, cap, random, mode = 'swap') {
+    const couple = modeLib && modeLib.isCouple(mode);
     const pool = levels.slice(0, levels.indexOf(cap) + 1)
-      .flatMap(level => words[level].map(pair => ({ level, pair })));
+      .flatMap(level => {
+        const list = couple ? modeLib.filterList(words[level], mode) : words[level];
+        return list.map(pair => ({ level, pair }));
+      });
     const history = draws.get(key) || { used: new Set(), last: null };
     let available = pool.filter(({ pair }) => !history.used.has(pair));
     if (!available.length) {
@@ -45,15 +51,16 @@ const CoupleUndercover = (() => {
     return result;
   }
 
-  function initGame(state, count, cap = 'light', settings = {}, key = state, random = randomIndex) {
+  function initGame(state, count, cap = 'light', settings = {}, key = state, random = randomIndex, mode = state._mode || 'swap') {
     if (!validSettings(count, settings) || !levels.includes(cap)) throw new RangeError('Invalid table settings');
     const { undercover = 1, blank = false } = settings;
     Object.assign(state, {
-      roles: roles(count), cap, round: 1, winner: null, alive: Array(count).fill(true),
+      _mode: mode,
+      roles: roles(count, mode), cap, round: 1, winner: null, alive: Array(count).fill(true),
       eliminated: Array(count).fill(null), history: [], descriptions: [], speaker: null,
       submitted: Array(count).fill(false), log: [], task: null
     });
-    const { level, pair } = drawPair(key, cap, random);
+    const { level, pair } = drawPair(key, cap, random, mode);
     const direction = random(2);
     const seats = state.roles.map((_, seat) => seat);
     for (let i = seats.length - 1; i > 0; i--) {
@@ -111,7 +118,7 @@ const CoupleUndercover = (() => {
   }
 
   function setTask(state, seat, partner) {
-    state.task = { seat, partner, ...tasks.drawInteraction(state.cap) };
+    state.task = { seat, partner, ...tasks.drawInteraction(state.cap, undefined, state._mode) };
   }
 
   function settleRound(state, table) {
@@ -234,7 +241,7 @@ const CoupleUndercover = (() => {
     const table = tables.get(state);
     if (!table || levels.indexOf(cap) < 0 || levels.indexOf(cap) >= levels.indexOf(state.cap)) return false;
     if (state.phase !== 'over' && levels.indexOf(table.level) > levels.indexOf(cap)) {
-      initGame(state, state.roles.length, cap, table.settings, table.key, table.random);
+      initGame(state, state.roles.length, cap, table.settings, table.key, table.random, state._mode);
     } else advance(state, 'cap', null, cap);
     return true;
   }

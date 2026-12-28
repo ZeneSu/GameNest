@@ -5,11 +5,27 @@
   const pips = [[5], [1, 9], [1, 5, 9], [1, 3, 7, 9], [1, 3, 5, 7, 9], [1, 3, 4, 6, 7, 9]];
   const rollDuration = 650;
   const roles = Object.keys(rules.roles);
+  const stepArrow = (from, to) => {
+    const dr = to[0] - from[0];
+    const dc = to[1] - from[1];
+    if (dc > 0) return '→';
+    if (dc < 0) return '←';
+    if (dr > 0) return '↓';
+    return '↑';
+  };
+  const starts = new Map(rules.paths.map((path, seat) =>
+    [rules.ring.indexOf(path[1]), { seat, arrow: stepArrow(path[1], path[2]) }]
+  ));
   const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-  const key = 'gn.partyLudo.v1';
+  function currentMode() {
+    const online = !local && window.roomCommon?.mode;
+    if (online === 'couple' || online === 'swap') return online;
+    return typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
+  }
+  const key = currentMode() === 'couple' ? 'gn.partyLudo.couple.v1' : 'gn.partyLudo.v1';
   let root, state, me, library, animation, lastRoll, loading, pendingResult, dismissedRoll;
-  let settings = { count: 3, seats: [], edits: [] };
+  let settings = { count: currentMode() === 'couple' ? 2 : 3, seats: [], edits: [] };
 
   function save() {
     if (!local) return;
@@ -21,11 +37,17 @@
   }
 
   function defaults(i) {
+    const mode = currentMode();
     const seat = !local && window.roomCommon?.seats.find(p => p.index === i);
+    const nick = !local && (seat?.nickname || window.getPlayerName?.(i));
+    if (mode === 'couple') {
+      const label = typeof PartyMode !== 'undefined' ? PartyMode.coupleRoleLabel(i) : '玩家' + String.fromCharCode(65 + i);
+      return { name: nick || label, role: 'PLAYER', mixed: false, ids: [] };
+    }
     const swap = local ? settings.count === 4 : window.roomCommon?.preset === '4p_swap';
     const role = swap ? roles[i % 2] : roles[Math.min(i, 2)];
     const label = swap ? ['夫妻A夫', '夫妻A妻', '夫妻B夫', '夫妻B妻'][i] : rules.roles[role];
-    return { name: seat?.label || label, role, mixed: false, ids: [] };
+    return { name: nick || label, role, mixed: false, ids: [] };
   }
 
   function options(entries, selected) {
@@ -53,12 +75,21 @@
     return modal;
   }
 
+  let setupCap;
+  function permittedThemes() {
+    const mode = currentMode();
+    return local
+      ? rules.allowedThemes(library, 'heavy', mode)
+      : rules.allowedThemes(library, window.roomCommon?.effectiveCap, mode);
+  }
+
   function selectThemes(config) {
+    const mode = currentMode();
     const draft = new Set(config.ids);
-    const available = library.filter(t => rules.eligible(t, config.role) && t.tasks.length);
+    const available = permittedThemes().filter(t => rules.eligible(t, config.role, mode) && t.tasks.length);
     const modal = dialog(`<h2>${escape(config.name)} · 选择主题</h2>
-      <label><input type="checkbox" id="mixed" ${config.mixed ? 'checked' : ''}> 混合模式（恰选两包）</label>
-      <div class="pl-packs">${available.map(t => `<label>
+      <label class="pl-mixed-toggle"><input type="checkbox" id="mixed" ${available.length < 2 ? 'disabled' : ''} ${config.mixed ? 'checked' : ''}> 混合模式（恰选两包）</label>
+      <div class="pl-packs">${available.map(t => `<label class="pl-pack${draft.has(t.id) ? ' is-selected' : ''}">
         <input type="checkbox" value="${escape(t.id)}" ${draft.has(t.id) ? 'checked' : ''}>
         <span>${escape(t.name)} · ${t.tasks.length} 题<small>${escape(t.desc || '')}</small></span>
       </label>`).join('')}</div>
@@ -66,7 +97,11 @@
     const mixed = modal.querySelector('#mixed');
     const checks = modal.querySelectorAll('.pl-packs input');
     function update() {
-      for (const check of checks) check.checked = draft.has(check.value);
+      for (const check of checks) {
+        const selected = draft.has(check.value);
+        check.checked = selected;
+        (check.closest?.('label') || check.parentElement)?.classList?.toggle('is-selected', selected);
+      }
       modal.querySelector('.primary').disabled = draft.size !== (mixed.checked ? 2 : 1);
     }
     mixed.onchange = () => {
@@ -93,30 +128,34 @@
   }
 
   function editPack(theme) {
+    const mode = currentMode();
+    const visibleLibrary = mode === 'couple' ? permittedThemes() : library;
+    const current = visibleLibrary.includes(theme) ? theme : (visibleLibrary[0] || { name: '', audience: 'common', tasks: [] });
+    const audienceChoices = mode === 'couple' ? { common: '通用' } : { common: '通用', ...rules.roles };
     const modal = dialog(`<h2>主题库</h2>
-      <select aria-label="主题">${options(Object.fromEntries(library.map(t => [t.id, t.name])), theme.id)}
-        <option value="new" ${theme.id ? '' : 'selected'}>＋ 新建主题</option></select>
-      <input maxlength="32" placeholder="主题名称" value="${escape(theme.name)}">
-      <select aria-label="适用角色">${options({ common: '通用', ...rules.roles }, theme.audience)}</select>
+      <select aria-label="主题">${options(Object.fromEntries(visibleLibrary.map(t => [t.id, t.name])), current.id)}
+        <option value="new" ${current.id ? '' : 'selected'}>＋ 新建主题</option></select>
+      <input maxlength="32" placeholder="主题名称" value="${escape(current.name)}">
+      <select aria-label="适用角色">${options(audienceChoices, mode === 'couple' ? 'common' : current.audience)}</select>
       <label>每行一题，增删行即可增删任务。以 [★] 开头表示奖励。</label>
-      <textarea rows="12" aria-label="任务">${escape(theme.tasks.join('\n'))}</textarea>
+      <textarea rows="12" aria-label="任务">${escape(current.tasks.join('\n'))}</textarea>
       <footer><button>关闭</button><button class="primary">保存主题</button></footer>`);
     const [picker, audience] = modal.querySelectorAll('select');
     picker.onchange = () => {
       modal.close();
-      editPack(library.find(t => t.id === picker.value) || { name: '', audience: 'common', tasks: [] });
+      editPack(visibleLibrary.find(t => t.id === picker.value) || { name: '', audience: 'common', tasks: [] });
     };
     modal.querySelector('button').onclick = () => modal.close();
     modal.querySelector('.primary').onclick = () => {
       const name = modal.querySelector('input').value.trim();
       if (!name) return PartyUI.dialog('飞行棋', '请输入主题名称');
       const tasks = modal.querySelector('textarea').value.split('\n').map(line => line.trim()).filter(Boolean);
-      const pack = { ...theme, name, tasks, audience: audience.value, id: theme.id || 'custom-' + Date.now() };
+      const pack = { ...current, name, tasks, audience: mode === 'couple' ? 'common' : audience.value, id: current.id || 'custom-' + Date.now() };
       settings.edits = settings.edits.filter(t => t.id !== pack.id).concat(pack);
-      if (theme.id) library[library.indexOf(theme)] = pack;
+      if (current.id) library[library.findIndex(t => t.id === current.id)] = pack;
       else library.push(pack);
       for (const seat of settings.seats) {
-        seat.ids = seat.ids.filter(id => id !== pack.id || (rules.eligible(pack, seat.role) && tasks.length));
+        seat.ids = seat.ids.filter(id => id !== pack.id || (rules.eligible(pack, seat.role, mode) && tasks.length));
       }
       save();
       modal.close();
@@ -125,25 +164,45 @@
   }
 
   function setup() {
+    const mode = currentMode();
+    const isCouple = mode === 'couple';
     const indexes = local ? Array.from({ length: settings.count }, (_, i) => i) : me >= 0 ? [me] : [];
     for (const index of indexes) settings.seats[index] ??= defaults(index);
+    const permitted = permittedThemes();
+    if (isCouple) {
+      for (const index of indexes) {
+        const seat = settings.seats[index];
+        seat.role = 'PLAYER';
+        seat.ids = seat.ids.filter(id => permitted.some(t => t.id === id));
+      }
+    }
+    if (!local && me >= 0) {
+      setupCap = window.roomCommon?.effectiveCap;
+      const seat = settings.seats[me];
+      seat.ids = seat.ids.filter(id => permitted.some(t => t.id === id));
+      if (permitted.length < 2) seat.mixed = false;
+    }
+    const backHref = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', mode) : '/';
+    const introText = isCouple
+      ? '18+ 仅限成年人。情侣模式 · 1 聊天破冰 · 2 浪漫互动 · 3 亲密接触 · 4 高亲密 · 5 深度挑战。先约定边界，任何人随时可以叫停。'
+      : '18+ 仅限成年人。1 聊天破冰 · 2 浪漫互动 · 3 亲密接触 · 4 高亲密 · 5 成人挑战。情境包可能含露骨内容。先约定边界，任何人随时可以叫停。';
     root.innerHTML = `<section class="pl-setup">
-      <header><h2>飞行棋</h2>${local ? '<a href="/">返回大厅</a><button id="library">主题库</button>' : '联机选题'}</header>
-      <p>18+ 仅限成年人。1 聊天破冰 · 2 浪漫互动 · 3 亲密接触 · 4 高亲密 · 5 成人挑战。情境包可能含露骨内容。先约定边界，任何人随时可以叫停。</p>
+      <header><h2>飞行棋</h2>${local ? `<a href="${backHref}">返回大厅</a><button id="library">主题库</button>` : '联机选题'}</header>
+      <p>${introText}</p>
       ${local ? `<nav>同屏人数 ${[2,3,4].map(n => `<button data-count="${n}" class="${settings.count === n ? 'primary' : ''}">${n}</button>`).join('')}</nav>` :
         state.players.map((p, i) => `<small>${PartyUI.avatar(i, p.config?.name)} ${escape(p.config?.name || window.getPlayerName(i))} · ${p.left ? '已离席' : p.config ? '已确认' : '选题中'}</small>`).join(' ')}
       ${indexes.map(i => {
         const seat = settings.seats[i];
-        const names = library.filter(t => seat.ids.includes(t.id)).map(t => t.name);
+        const names = permitted.filter(t => seat.ids.includes(t.id)).map(t => t.name);
         return `<div class="pl-seat" style="border-color:${colors[i]}">
           <input aria-label="玩家${i + 1}昵称" maxlength="20" value="${escape(seat.name)}">
-          <select aria-label="角色">${options(rules.roles, seat.role)}</select>
-          <button>${escape(names.join(' + ') || '选择主题')}</button></div>`;
+          ${isCouple ? '' : `<select aria-label="角色">${options(rules.roles, seat.role)}</select>`}
+          <button class="pl-pack-btn${names.length ? ' is-selected' : ''}">${escape(names.join(' + ') || '选择主题')}</button></div>`;
       }).join('')}
       ${!local && state.players.filter(p => !p.left).length < 2 ? '<p>人数不足，请返回房间重新邀请玩家。</p>' : ''}
       ${indexes.length ? `<button class="primary" id="confirmFlight">${local ? '开始飞行' : '确认配置 · 全员确认后起飞'}</button>` : ''}
       ${local && state.phase === 'play' && state.winner === null ? '<button id="resumeFlight">继续上次飞行</button>' : ''}
-      <small>★ 及相邻格抽奖励 · 相遇时由对方执行，拒绝回起点 · 先到 52 步获胜</small>
+      <small>★ 及相邻格抽奖励 · 拒绝退后两步 · 相遇时由对方执行，拒绝回起点 · 先到 52 步获胜</small>
     </section>`;
     root.querySelectorAll('[data-count]').forEach(button => button.onclick = () => {
       const previous = settings.seats.map((_, i) => defaults(i));
@@ -156,7 +215,7 @@
       save();
       setup();
     });
-    if (local) root.querySelector('#library').onclick = () => editPack(library[0]);
+    if (local) root.querySelector('#library').onclick = () => editPack(permitted[0] || library[0]);
     const resume = root.querySelector('#resumeFlight');
     if (resume) resume.onclick = board;
     root.querySelectorAll('.pl-seat').forEach((row, j) => {
@@ -165,9 +224,10 @@
         seat.name = e.target.value;
         save();
       };
-      row.querySelector('select').onchange = e => {
+      const roleSelect = row.querySelector('select');
+      if (roleSelect) roleSelect.onchange = e => {
         seat.role = e.target.value;
-        seat.ids = seat.ids.filter(id => library.some(t => t.id === id && rules.eligible(t, seat.role)));
+        seat.ids = seat.ids.filter(id => library.some(t => t.id === id && rules.eligible(t, seat.role, mode)));
         save();
         setup();
       };
@@ -175,11 +235,13 @@
     });
     if (!indexes.length) return;
     root.querySelector('#confirmFlight').onclick = () => {
-      const invalid = indexes.find(i => !rules.valid(settings.seats[i], library));
+      const allowed = permittedThemes();
+      const invalid = indexes.find(i => !rules.valid(settings.seats[i], allowed, mode));
       if (invalid !== undefined) return PartyUI.dialog('飞行棋', '请为玩家 ' + (invalid + 1) + ' 填写昵称并选择主题，混合模式需选两包。');
       if (!local) return window.makeGameMove({ action: 'configure', config: settings.seats[me] });
       rules.initGame(state, settings.count);
-      indexes.forEach(i => rules.handleMove({ action: 'configure', config: settings.seats[i] }, state, i, library));
+      state._mode = mode;
+      indexes.forEach(i => rules.handleMove({ action: 'configure', config: settings.seats[i] }, state, i, allowed, Math.random, mode));
       save();
       board();
     };
@@ -189,22 +251,36 @@
     return `grid-area:${row + 1}/${col + 1}`;
   }
 
+  const guideIndices = new Set([3, 6, 9, 15, 18, 21, 27, 30, 33, 39, 42, 45]);
+
   function track(active) {
-    let html = rules.ring.map((point, i) =>
-      `<div class="pl-tile" style="${place(point)}">${rules.stars.includes(i) ? '<span class="pl-star">✦</span>' : ''}</div>`).join('');
+    let html = rules.ring.map((point, i) => {
+      const start = starts.get(i);
+      if (start) {
+        return `<div class="pl-tile pl-start" data-start-seat="${start.seat}" aria-label="玩家${start.seat + 1}起点" style="${place(point)};--seat:${colors[start.seat]}"><span class="pl-start-label">起</span><span class="pl-start-arrow" aria-hidden="true">${start.arrow}</span></div>`;
+      }
+      const nextPoint = rules.ring[(i + 1) % rules.ring.length];
+      const content = rules.stars.includes(i)
+        ? '<span class="pl-star">✦</span>'
+        : guideIndices.has(i) ? `<span class="pl-dir" aria-hidden="true">${stepArrow(point, nextPoint)}</span>` : '';
+      return `<div class="pl-tile" style="${place(point)}">${content}</div>`;
+    }).join('');
     rules.paths.forEach((path, i) => {
       const [row, col] = path[0];
-      html += `<div class="pl-camp${i === active ? ' pl-active' : ''}" style="grid-area:${row}/${col}/span 3/span 3;--seat:${colors[i]}"></div>`;
-      for (const point of path.slice(47, 52)) {
-        html += `<div class="pl-home" style="${place(point)};--seat:${colors[i]}"></div>`;
-      }
+      html += `<div class="pl-camp${i === active ? ' pl-active' : ''}" aria-label="玩家${i + 1}停机坪" style="grid-area:${row}/${col}/span 3/span 3;--seat:${colors[i]}"></div>`;
+      const homeDir = stepArrow(path[47], path[48]);
+      path.slice(47, 52).forEach((point, stepIndex) => {
+        const content = stepIndex === 0 ? `<span class="pl-dir pl-home-dir" aria-hidden="true">${homeDir}</span>` : '';
+        html += `<div class="pl-home" style="${place(point)};--seat:${colors[i]}">${content}</div>`;
+      });
     });
     return html + '<div class="pl-goal" role="img" aria-label="终点" style="grid-area:7/7"></div>';
   }
 
   function move(action) {
     if (!local) return window.makeGameMove({ action });
-    rules.handleMove({ action }, state, state.card?.executor ?? state.currentPlayer, library);
+    const mode = currentMode();
+    rules.handleMove({ action }, state, state.card?.executor ?? state.currentPlayer, permittedThemes(), Math.random, mode);
     save();
     board();
   }
@@ -223,7 +299,9 @@
     const canAct = local || me === active;
     const animate = roll && lastRoll !== undefined && roll.number !== lastRoll && (card || winner !== null);
     const face = roll?.face;
+    const displayFace = face || 5;
     const action = card ? '查看任务' : '掷骰';
+    const buttonText = roll ? `${face} 点 · ${winner !== null ? '已到达' : action}` : (canAct ? action : '等待掷骰');
     lastRoll = roll?.number ?? 0;
     root.innerHTML = `<section class="pl-board">
       <div class="pl-track">${track(active)}${players.map((player, i) => player.left ? '' :
@@ -233,9 +311,9 @@
         <div class="pl-dock">
           <strong class="party-handoff" aria-live="polite">${PartyUI.avatar(turnSeat, turnName)}<span>${turn}</span></strong>
           ${local ? '<button id="stopFlight">返回配置</button>' : ''}
-          <button id="rollFlight" aria-label="${action}${roll ? ' · ' + face + ' 点' : ''}" ${(card ? animate : !canAct || winner !== null) ? 'disabled' : ''}>
-            <span class="pl-die" aria-hidden="true" style="--roll-duration:${rollDuration}ms">${(face ? pips[face - 1] : []).map(pos =>
-              `<i style="grid-area:${Math.ceil(pos / 3)}/${(pos - 1) % 3 + 1}"></i>`).join('')}</span>${action}</button>
+          <button id="rollFlight" class="pl-roll-btn" aria-label="${action}${roll ? ' · ' + face + ' 点' : ''}" ${(card ? animate : !canAct || winner !== null) ? 'disabled' : ''}>
+            <span class="pl-die" aria-hidden="true" style="--roll-duration:${rollDuration}ms">${pips[displayFace - 1].map(pos =>
+              `<i style="grid-area:${Math.ceil(pos / 3)}/${(pos - 1) % 3 + 1}"></i>`).join('')}</span><span class="pl-roll-label">${buttonText}</span></button>
         </div>
         <footer>${players.map((p, i) => p.left ? '' :
           `<span class="pl-score${i === active ? ' pl-active' : ''}" style="--seat:${colors[i]}"><b>${i+1}</b><span>${name(i)}</span><small>${p.step}/52</small></span>`).join('')}</footer>
@@ -342,11 +420,15 @@
     window.gameRenderers = window.gameRenderers || new Map();
     window.gameRenderers.set('partyludo', {
       render,
+      onSafety(common) {
+        if (root && library && state.phase === 'setup' && setupCap !== common.effectiveCap) setup();
+      },
       onReturnToLobby() {
         if (!root) return;
         clearTimeout(animation);
         animation = pendingResult = null;
         lastRoll = dismissedRoll = undefined;
+        settings.seats = [];
         root.replaceChildren();
         root = null;
       },

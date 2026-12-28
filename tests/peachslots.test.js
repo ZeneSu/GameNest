@@ -116,21 +116,21 @@ test('same-device setup assigns roles and the single Freeze blocks play until re
   assert.equal(controls['#psSeats'].textContent, '丈夫 · 妻子 · 单男');
   controls['#psCount'].value = '4';
   controls['#psCount'].onchange();
-  assert.match(controls['#psSeats'].textContent, /夫妻B妻/);
+  assert.equal(controls['#psSeats'].textContent, 'A1（夫） · A2（妻） · B1（夫） · B2（妻）');
   controls.button.onclick();
   const title = root.innerHTML.match(/<h2>(.*?)<\/h2>/)?.[1];
   assert.equal(title, '轮到 <span class="party-avatar-label">' +
-    '<span class="gn-av fallback " aria-hidden="true">夫</span><span>夫妻A夫</span></span>');
-  for (const role of ['夫妻A夫', '夫妻A妻', '夫妻B夫', '夫妻B妻']) {
-    assert.ok(root.innerHTML.includes('aria-hidden="true">' + role.at(-1) + '</span><span>' + role + '</span>'));
+    '<span class="gn-av fallback " aria-hidden="true">夫</span><span>A1</span></span>');
+  for (const [avatar, name] of [['夫', 'A1'], ['妻', 'A2'], ['夫', 'B1'], ['妻', 'B2']]) {
+    assert.ok(root.innerHTML.includes('aria-hidden="true">' + avatar + '</span><span>' + name + '</span>'));
   }
   elements.psFreeze.onclick();
   spinButton.onclick();
   assert.match(root.innerHTML, /转动三列/);
   elements.psPaused.onclose();
   spinButton.onclick();
-  assert.match(root.innerHTML, /夫妻A夫 → 夫妻A妻/);
-  assert.match(root.innerHTML, /待确认：本轮改由 夫妻A夫 执行，搭档为 夫妻B夫。/);
+  assert.match(root.innerHTML, /A1 → A2/);
+  assert.match(root.innerHTML, /待确认：本轮改由 A1 执行，搭档为 B1。/);
 });
 
 test('either participant can decline after swap, while only the spinner can score', () => {
@@ -159,10 +159,10 @@ test('local refresh restores the pending task and turn, restart keeps only setti
   const [key] = data.keys();
   page.complete.onclick();
   const second = await localPage(storage);
-  assert.match(second.root.innerHTML, /<h2>轮到 .*夫妻A妻/);
+  assert.match(second.root.innerHTML, /<h2>轮到 .*>A2<\/span>/);
   assert.match(second.root.innerHTML, /<b>10<\/b>/);
   second.spinButton.onclick();
-  assert.match(second.root.innerHTML, /夫妻A妻 → 夫妻B夫/);
+  assert.match(second.root.innerHTML, /A2 → B1/);
   const resumed = await localPage(storage);
   assert.equal(resumed.root.innerHTML, second.root.innerHTML);
   resumed.complete.onclick();
@@ -171,7 +171,8 @@ test('local refresh restores the pending task and turn, restart keeps only setti
     resumed.spinButton.onclick();
     resumed.complete.onclick();
   }
-  assert.match(resumed.root.innerHTML, /获胜/);
+  assert.match(resumed.root.innerHTML, /<h2>.*>A1<\/span><\/span> 获胜/);
+  assert.doesNotMatch(resumed.root.innerHTML, /夫妻[AB]/);
   resumed.controls['[data-again]'].onclick();
   const setup = await localPage(storage);
   assert.equal(setup.controls['#psCount'].value, '4');

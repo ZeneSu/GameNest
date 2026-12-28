@@ -13,6 +13,7 @@
 <!-- 字体已内嵌到 assets/fonts(离线可用),不再依赖 Google Fonts -->
 <link rel="stylesheet" href="/party-ui.css">
 <script src="/party-limits.js"></script>
+<script src="/js/party-mode.js"></script>
 <script src="/js/party-ui.js"></script>
 </head>
 <body class="lobby-page">
@@ -20,6 +21,10 @@
     <div class="lb-top-bg" aria-hidden="true"></div>
     <div class="lb-top-in">
       <div class="lb-logo">烛光小聚</div>
+      <div class="party-mode-switch" id="modeSwitch" role="tablist" aria-label="游戏模式">
+        <button type="button" role="tab" data-mode="couple" aria-selected="true" class="active">情侣模式</button>
+        <button type="button" role="tab" data-mode="swap" aria-selected="false">交换模式</button>
+      </div>
       <div class="lb-bar" id="headerBar">
         <div class="lb-search-wrap" id="searchWrap">
           <svg class="lb-search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -69,7 +74,7 @@
 
     <div class="party-intro">
       <h1>今夜，玩点什么？</h1>
-      <p>18+ 仅限成年人参与 · 随时可以跳过不想答的题</p>
+      <p id="partyModeHint">18+ 仅限成年人参与 · 情侣模式（纯情侣角色与纯净题库） · 随时可跳过</p>
     </div>
     <section class="lb-hero-section" id="heroSection" aria-label="新游戏">
       <div class="lb-hero-track" id="heroTrack"></div>
@@ -149,8 +154,10 @@
 <script src="/js/game-catalog.js"></script>
 <script>
 const NEW_GAMES = [];
+let activeMode = window.PartyMode ? PartyMode.readMode() : 'couple';
+if (window.PartyMode) PartyMode.syncUrl(activeMode);
 let selectedGame = 'truthdare';
-let activeCategory = (typeof _t === 'function' ? _t('all_categories') : '\u5168\u90e8');
+let activeCategory = PartyCatalog.ALL;
 let searchText = '';
 let activeCount = 0; // 0 = any; 6 means 6 or more
 
@@ -226,6 +233,8 @@ function getGameInfo(id) {
     description: '',
     players: '',
     duration: '',
+    vibe: '',
+    swapPlayers: [],
     category: '',
     tags: [],
     cover: ''
@@ -384,21 +393,24 @@ function renderHero() {
 
 function buildBrowseCard(game) {
   const art = '<span class="party-art pending-art" aria-hidden="true" data-cover="' + game.id + '"></span>';
-  const title = '<strong>' + escapeHtml(game.name) + '</strong>';
+  const displayName = window.PartyMode ? PartyMode.gameName(game.id, game.name, activeMode) : game.name;
+  const title = '<strong>' + escapeHtml(displayName) + '</strong>';
+  const modeQuery = '?mode=' + encodeURIComponent(activeMode);
+  const cardMeta = activeMode === 'couple' ? (game.vibe || '') : (game.players || '');
   if (game.id === 'truthdare') {
     return '<div class="party-card party-feature">' + art +
-      '<div><small>' + game.players + ' · 三档强度</small>' + title +
+      '<div><small>' + escapeHtml(cardMeta ? cardMeta + ' · 三档强度' : '三档强度') + '</small>' + title +
       (__isMobileData ? '' : '<button class="party-cta" data-game="truthdare">联机开房</button>') +
-      '<a class="party-cta" href="/truthdare.html">同屏轮玩</a></div></div>';
+      '<a class="party-cta" href="/truthdare.html' + modeQuery + '">同屏轮玩</a></div></div>';
   }
   const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
   const cover = iconGames.has(game.id)
     ? '<span class="mono-dice" aria-hidden="true">' + escapeHtml(game.icon) + '</span>' :
     art;
   return '<div class="party-card party-plane">' + cover +
-    title + '<small>' + game.players + '</small>' +
+    title + '<small>' + escapeHtml(cardMeta) + '</small>' +
     (__isMobileData ? '' : '<button data-game="' + game.id + '">联机开房</button>') +
-    '<a href="/' + page + '.html">同屏轮玩</a></div>';
+    '<a href="/' + page + '.html' + modeQuery + '">同屏轮玩</a></div>';
 }
 
 // The floating button names the game it will open, so a tap is never a surprise
@@ -429,15 +441,15 @@ function pinyinKeys(name) {
 }
 
 function matches(game) {
-  const allLabel = (typeof _t === 'function' ? _t('all_categories') : '\u5168\u90e8');
-
   if (activeCount) {
     const nums = (game.players || '').match(/\d+/g) || [];
     const lo = nums.length ? +nums[0] : 1, hi = nums.length ? +nums[nums.length - 1] : 99;
     const solo = activeCount === 1 && (window.SOLO_GAMES || []).indexOf(game.id) >= 0;
     if (!solo && (activeCount >= 6 ? hi < 6 : (activeCount < lo || activeCount > hi))) return false;
   }
-  return PartyCatalog.matches(game, searchText, activeCategory === allLabel ? '' : activeCategory, pinyinKeys(game.name));
+  const displayName = window.PartyMode ? PartyMode.gameName(game.id, game.name, activeMode) : game.name;
+  const extra = [displayName, pinyinKeys(game.name), pinyinKeys(displayName)].filter(Boolean).join(' ');
+  return PartyCatalog.matches(game, searchText, activeCategory === PartyCatalog.ALL ? '' : activeCategory, extra, activeMode);
 }
 
 function updateSelectionUI() {
@@ -513,7 +525,8 @@ var catIndControl = (function() {
 })();
 
 function buildCategoryChips() {
-  const chips = [(typeof _t === 'function' ? _t('all_categories') : '\u5168\u90e8')].concat(Array.from(new Set(catalog.map(game => game.category))));
+  const chips = PartyCatalog.chips(activeMode);
+  if (!chips.includes(activeCategory)) activeCategory = PartyCatalog.ALL;
   const root = document.getElementById('categoryChips');
   if (!root) return;
   root.innerHTML = '<span class="lb-chip-ind" aria-hidden="true"></span>' + chips.map(function(category) {
@@ -699,8 +712,8 @@ function renderCatalog(opts) {
   }
 }
 
-function toast(msg) {
-  PartyUI.notice(msg);
+function toast(msg, persistent) {
+  PartyUI.notice(msg, persistent);
 }
 
 function roomSocket() {
@@ -756,7 +769,7 @@ function renderLastGame() {
   chip.textContent = (typeof _t === 'function' ? _t('last_game_chip') : '继续玩：%s').replace('%s', game.name);
   chip.onclick = function() {
     selectedGame = id;
-    activeCategory = (typeof _t === 'function' ? _t('all_categories') : '全部');
+    activeCategory = PartyCatalog.ALL;
     searchText = '';
     activeCount = 0;
     var searchInput = document.getElementById('gameSearch');
@@ -784,11 +797,12 @@ function releaseOldSeat(ws, keepRoomId) {
 }
 
 // Remembers where the list was, and lets the app take a picture of the lobby to slide the room over
-function goToRoom(replace) {
+function goToRoom(replace, mode) {
   try { sessionStorage.setItem('_lobbyY', String(Math.round(window.scrollY))); } catch (e) {}
   try { if (window.GameNestNative && window.GameNestNative.beforeRoom) window.GameNestNative.beforeRoom(); } catch (e) {}
-  if (replace) location.replace('/game.html');
-  else location.href = '/game.html';
+  const target = '/game.html?mode=' + encodeURIComponent(mode || activeMode);
+  if (replace) location.replace(target);
+  else location.href = target;
 }
 
 // The couple board keeps a seat only for this tab, outside the persistent profile.
@@ -803,7 +817,8 @@ function openCoupleBoard(ws, msg) {
     return toast('请允许当前标签页使用会话存储后再进入房间。');
   }
   ws.close();
-  location.replace('/' + msg.game + '.html?room=' + msg.roomId);
+  const mode = (msg && msg.mode) || activeMode;
+  location.replace('/' + msg.game + '.html?room=' + msg.roomId + '&mode=' + encodeURIComponent(mode));
 }
 
 function createRoom(gameId = selectedGame) {
@@ -812,7 +827,7 @@ function createRoom(gameId = selectedGame) {
   if (!ws) return;
   ws.onopen = function() {
     releaseOldSeat(ws, null);
-    ws.send(JSON.stringify({ type: 'create_room', data: { game: gameId, lang: window.__ACTIVE_LANG || 'zh' } }));
+    ws.send(JSON.stringify({ type: 'create_room', data: { game: gameId, mode: activeMode, lang: window.__ACTIVE_LANG || 'zh' } }));
   };
   ws.onmessage = function(e) {
     const msg = JSON.parse(e.data);
@@ -822,7 +837,7 @@ function createRoom(gameId = selectedGame) {
       rememberLastGame(msg.game);
       GNSession.sendProfile(ws); // new seat: apply the remembered name / avatar
       ws.close();
-      goToRoom(true);
+      goToRoom(true, msg.mode || activeMode);
     } else if (msg.type === 'error') {
       toast((typeof _t === 'function' ? _t('error_prefix') : '\u9519\u8bef\uff1a') + msg.message);
     }
@@ -877,7 +892,7 @@ function joinRoom(code, replace = true) {
       rememberLastGame(msg.game);
       if (!msg.tabGuest && msg.resumeToken !== resumeToken) GNSession.sendProfile(ws);
       ws.close();
-      goToRoom(replace);
+      goToRoom(replace, msg.mode || activeMode);
     } else if (msg.type === 'kicked') {
       ws.close();
       if (boardToken) {
@@ -886,9 +901,10 @@ function joinRoom(code, replace = true) {
       }
       location.replace('/?kicked=1');
     } else if (msg.type === 'error') {
-      toast((typeof _t === 'function' ? _t('error_prefix') : '\u9519\u8bef\uff1a') + msg.message);
+      const full = msg.code === 'ROOM_FULL';
+      toast(full ? msg.message : (typeof _t === 'function' ? _t('error_prefix') : '错误：') + msg.message, full);
       ws.close();
-      if (boardToken) sessionStorage.removeItem(boardKey);
+      if (boardToken && !full) sessionStorage.removeItem(boardKey);
       var jb = document.getElementById('joinBtn');
       if (jb) jb.textContent = typeof _t === 'function' ? _t('join') : '加入';
     }
@@ -911,7 +927,7 @@ document.getElementById('roomCodeInput').addEventListener('keydown', function(e)
 });
 
 function fetchLanRooms() {
-  fetch('/api/rooms').then(function(r) { return r.json(); }).then(function(data) {
+  fetch('/api/rooms?mode=' + encodeURIComponent(activeMode)).then(function(r) { return r.json(); }).then(function(data) {
     renderLanRooms(data && data.rooms ? data.rooms : []);
   }).catch(function() {
     renderLanRooms([]);
@@ -1237,6 +1253,45 @@ if (__saved && __saved.roomId && __saved.resumeToken) {
   document.getElementById('roomCodeInput').value = code;
   // Guests can use the server-assigned name and edit their profile in the room.
   joinRoom(code);
+})();
+
+function syncModeUI() {
+  document.documentElement.dataset.partyMode = activeMode;
+  const switcher = document.getElementById('modeSwitch');
+  if (switcher) {
+    switcher.querySelectorAll('[data-mode]').forEach(function(btn) {
+      const on = btn.dataset.mode === activeMode;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  }
+  const hint = document.getElementById('partyModeHint');
+  if (hint) {
+    hint.textContent = activeMode === 'couple'
+      ? '18+ 仅限成年人参与 · 情侣模式（纯情侣角色与纯净题库） · 随时可跳过'
+      : '18+ 仅限成年人参与 · 交换模式（完整多角色与专属题库） · 随时可跳过';
+  }
+}
+
+(function() {
+  const switcher = document.getElementById('modeSwitch');
+  if (!switcher) return;
+  switcher.querySelectorAll('[data-mode]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      const next = this.dataset.mode;
+      if (!next || next === activeMode) return;
+      activeMode = window.PartyMode ? PartyMode.setMode(next) : next;
+      if (window.PartyMode) PartyMode.syncUrl(activeMode);
+      activeCategory = PartyCatalog.ALL;
+      syncModeUI();
+      buildCategoryChips();
+      renderCatalog({ animate: true });
+      updateQuickCreate();
+      renderResumeBanner();
+      fetchLanRooms();
+    });
+  });
+  syncModeUI();
 })();
 
 renderHero();
