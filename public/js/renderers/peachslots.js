@@ -41,9 +41,27 @@
     return Object.values(ROLE_PRESETS[count === 4 ? '4p_swap' : '3p_hwb']).slice(0, count);
   }
 
+  function snapshot() {
+    return JSON.stringify({ count: roles.length, cap, state });
+  }
+
+  // Discard a stale click instead of applying it to another tab's turn.
+  function refreshIfChanged() {
+    let stored;
+    try {
+      stored = localStorage.getItem(saveKey);
+    } catch {
+      return false;
+    }
+    if (!stored || stored === snapshot()) return false;
+    document.getElementById('psFreeze').hidden = true;
+    restore();
+    return true;
+  }
+
   function save() {
     try {
-      localStorage.setItem(saveKey, JSON.stringify({ count: roles.length, cap, state }));
+      localStorage.setItem(saveKey, snapshot());
     } catch {
       // Storage can be disabled in private browsing.
     }
@@ -98,14 +116,18 @@
     const intensity = root.querySelector('#psCap');
     if (roles) count.value = String(roles.length);
     if (cap) intensity.value = cap;
-    count.onchange = intensity.onchange = () => {
+    function updateSettings() {
       roles = localRoles(Number(count.value));
       cap = intensity.value;
       save();
       root.querySelector('#psSeats').textContent = roles.join(' · ');
+    }
+    count.onchange = intensity.onchange = () => {
+      if (!refreshIfChanged()) updateSettings();
     };
-    count.onchange();
+    updateSettings();
     root.querySelector('button').onclick = () => {
+      if (refreshIfChanged()) return;
       cap = intensity.value;
       state = rules.createState();
       rules.initGame(state, roles.length);
@@ -130,6 +152,7 @@
     if (frozen || animations.length) return;
     const request = { action, revision: state.revision, ...extra };
     if (!local) return window.makeGameMove(request);
+    if (refreshIfChanged()) return;
     const previous = state.task?.words.slice();
     if (!rules.handleMove(request, state, state.currentPlayer, deck, cap)) draw(previous);
   }
@@ -248,6 +271,7 @@
     };
     const again = root.querySelector('[data-again]');
     if (again) again.onclick = () => {
+      if (refreshIfChanged()) return;
       document.getElementById('psFreeze').hidden = true;
       setup();
     };

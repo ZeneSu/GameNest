@@ -220,3 +220,19 @@ test('peach room follows selected seats and moves return between menu, result an
   assert.equal(room.peachReturnLocation(), 'stage');
   assert.equal(box.style.display, '');
 });
+
+test('a stale setup or game tab restores the newer score before accepting input', async () => {
+  const data = new Map();
+  const storage = { setItem: (key, value) => data.set(key, value), getItem: key => data.get(key) };
+  const page = await localPage(storage);
+  const setup = await localPage(storage);
+  page.controls.button.onclick();
+  const stale = await localPage(storage);
+  page.spinButton.onclick();
+  page.complete.onclick();
+  stale.spinButton.onclick();
+  assert.equal(stale.root.innerHTML, page.root.innerHTML);
+  setup.controls.button.onclick();
+  assert.equal(setup.root.innerHTML, page.root.innerHTML);
+  assert.equal((await localPage(storage)).root.innerHTML, page.root.innerHTML);
+});
