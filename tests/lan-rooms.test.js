@@ -689,6 +689,44 @@ async function verifyPartyTurn(game, action) {
 
 test('peach slots enforces turn, calibration and Freeze, restores the same reels on reconnect',
   () => verifyPartyTurn('peachslots', 'spin'));
+
+test('peach slots settles a host departure by score and lets the successor return', async () => {
+  await withServer('server.js', async () => {
+    const [host, guest] = await Promise.all([client(), client()]);
+    const { roomId } = await requestRoom(host, 'peachslots');
+    guest.send({ type: 'join_room', data: { roomId } });
+    await waitForMessage(guest, 'room_joined');
+    guest.send({ type: 'player_ready' });
+    await waitForMessage(guest, 'room_update');
+    host.send({ type: 'start_game' });
+    await waitForMessage(guest, 'game_started');
+    let revision = 0;
+    async function move(peer, action) {
+      guest.msgs.length = 0;
+      peer.send({ type: 'game_move', data: { action, revision } });
+      const { state } = await waitForMessage(guest, 'game_state');
+      revision = state.revision;
+      return state;
+    }
+    await move(host, 'spin');
+    await move(host, 'skip');
+    const rolled = await move(guest, 'spin');
+    if (rolled.task.swap) await move(guest, 'confirm_swap');
+    const scored = await move(guest, 'complete');
+    assert.ok(scored.scores[1] > scored.scores[0]);
+    guest.msgs.length = 0;
+    host.send({ type: 'leave_room', data: { release: true } });
+    assert.equal((await waitForMessage(guest, 'host_changed')).hostIndex, 1);
+    const { state } = await waitForMessage(guest, 'game_state');
+    assert.equal(state.winner, 1);
+    assert.deepEqual(state.scores, scored.scores);
+    guest.send({ type: 'return_to_room' });
+    assert.equal((await waitForMessage(guest, 'room_update')).phase, 'lobby');
+    host.ws.close();
+    guest.ws.close();
+  });
+});
+
 test('pose dice synchronizes four authoritative faces, Freeze, resume and partner skip',
   () => verifyPartyTurn('posedice', 'roll'));
 

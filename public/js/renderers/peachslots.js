@@ -24,7 +24,7 @@
     fetch('/peachslots.json').then(response => response.json()).then(data => {
       loading = false;
       deck = data;
-      if (local) setup();
+      if (local) restore();
       else if (root) draw();
     }).catch(() => {
       loading = false;
@@ -33,6 +33,53 @@
       root.innerHTML = '<button>词库加载失败，点此重试</button>';
       root.querySelector('button').onclick = load;
     });
+  }
+
+  const saveKey = 'peachslots.local.v1';
+
+  function localRoles(count) {
+    return Object.values(ROLE_PRESETS[count === 4 ? '4p_swap' : '3p_hwb']).slice(0, count);
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(saveKey, JSON.stringify({ count: roles.length, cap, state }));
+    } catch {
+      // Storage can be disabled in private browsing.
+    }
+  }
+
+  function validGame(game, count) {
+    const seat = index => Number.isInteger(index) && index >= 0 && index < count;
+    if (!Array.isArray(game?.scores) || game.scores.length !== count ||
+        !game.scores.every(score => Number.isInteger(score) && score >= 0 && score <= 100) ||
+        !Array.isArray(game.left) || game.left.length !== count || !game.left.every(left => left === false) ||
+        !seat(game.currentPlayer) || !Number.isSafeInteger(game.revision) || game.revision < 0 ||
+        !(game.winner === null || seat(game.winner))) return false;
+    const task = game.task;
+    if (task === null) return true;
+    return game.winner === null && seat(task?.actor) && seat(task.partner) &&
+      (!task.swap || (seat(task.swap.actor) && seat(task.swap.partner))) &&
+      (task.special === null || Object.hasOwn(rules.specials, task.special)) &&
+      rules.levels.includes(task.tier) && rules.levels.indexOf(task.tier) <= rules.levels.indexOf(cap) &&
+      Array.isArray(task.words) && task.words.length === 3 &&
+      task.words.every((word, i) => deck[task.tier][i].includes(word));
+  }
+
+  function restore() {
+    let saved;
+    try {
+      saved = JSON.parse(localStorage.getItem(saveKey));
+    } catch {
+      return setup();
+    }
+    if (![2, 3, 4].includes(saved?.count) || !rules.levels.includes(saved.cap)) return setup();
+    roles = localRoles(saved.count);
+    cap = saved.cap;
+    if (!validGame(saved.state, saved.count)) return setup();
+    state = saved.state;
+    document.getElementById('psFreeze').hidden = false;
+    draw(null);
   }
 
   function setup() {
@@ -48,13 +95,18 @@
       <p>按参与者能接受的最低档选择。完成加 10，跳过不扣分，先到 100 获胜。</p>
       <button class="ps-primary">开始轮玩</button>${credit}</section>`;
     const count = root.querySelector('#psCount');
-    count.onchange = () => {
-      roles = Object.values(ROLE_PRESETS[count.value === '4' ? '4p_swap' : '3p_hwb']).slice(0, Number(count.value));
+    const intensity = root.querySelector('#psCap');
+    if (roles) count.value = String(roles.length);
+    if (cap) intensity.value = cap;
+    count.onchange = intensity.onchange = () => {
+      roles = localRoles(Number(count.value));
+      cap = intensity.value;
+      save();
       root.querySelector('#psSeats').textContent = roles.join(' · ');
     };
     count.onchange();
     root.querySelector('button').onclick = () => {
-      cap = root.querySelector('#psCap').value;
+      cap = intensity.value;
       state = rules.createState();
       rules.initGame(state, roles.length);
       document.getElementById('psFreeze').hidden = false;
@@ -62,11 +114,16 @@
     };
   }
 
-  function name(index) {
-    if (local) return PartyUI.avatarLabel(index, roles[index], roles[index]);
+  function name(index, withAvatar = true) {
+    if (local) {
+      const role = roles[index];
+      const initial = roles.length === 4 ? role.slice(-1) : role;
+      return withAvatar ? PartyUI.avatarLabel(index, initial, role) : role;
+    }
+    if (state.left[index]) return `玩家${index + 1}（已离房）`;
     const seat = window.roomCommon?.seats.find(s => s.index === index);
     const label = seat ? escape(seat.nickname) + ' · ' + escape(seat.label) : escape(window.getPlayerName(index));
-    return PartyUI.avatarLabel(index, seat?.nickname, label);
+    return withAvatar ? PartyUI.avatarLabel(index, seat?.nickname, label) : label;
   }
 
   function move(action, extra = {}) {
@@ -138,6 +195,7 @@
   }
 
   function draw(previous) {
+    if (local) save();
     const { task, scores, currentPlayer, winner } = state;
     const active = local || me === currentPlayer;
     const done = winner !== null;
@@ -150,7 +208,7 @@
       <button class="ps-primary" data-action="complete">双方已完成 +${task.special === 'double' ? 20 : 10}</button>`
       : '<button class="ps-primary" data-action="spin">转动三列</button>';
     const effect = task?.swap
-      ? `待确认：本轮改由 ${name(task.swap.actor)} 执行，搭档为 ${name(task.swap.partner)}。`
+      ? `待确认：本轮改由 ${name(task.swap.actor, false)} 执行，搭档为 ${name(task.swap.partner, false)}。`
       : effects[task?.special];
     root.innerHTML = `<section class="ps-panel">
       <small>桃色老虎机 · 欲望值先到 100 获胜</small>
@@ -162,7 +220,7 @@
         <div class="ps-reel"><div class="ps-strip"><span>${task ? escape(task.words[i]) : '✦'}</span></div></div></div>`).join('')}</div>
       <div class="ps-progress" role="status"></div>
       <div class="ps-result" aria-live="polite">
-        ${task ? `<small>${tiers[task.tier]} · ${name(task.actor)} → ${name(task.partner)}</small>
+        ${task ? `<small>${tiers[task.tier]} · ${name(task.actor, false)} → ${name(task.partner, false)}</small>
           <p>${escape(task.words.join(' · '))}</p>
           ${task.special ? `<p class="ps-effect">✦ ${rules.specials[task.special]} · ${task.used ? '已使用' : effect}</p>` : ''}` : ''}
         ${done ? (local ? '<button data-again>重新开局</button>' : '') : active ? action : waiting}

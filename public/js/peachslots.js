@@ -23,7 +23,13 @@ const PeachSlots = (() => {
     if (state.winner !== null || state.left[seat] !== false) return;
     state.left[seat] = true;
     if (state.currentPlayer === seat) state.currentPlayer = next(state, seat);
-    if (state.left.filter(left => !left).length < 2) state.winner = -1;
+    const remaining = state.currentPlayer;
+    if (remaining === -1) state.winner = -1;
+    else if (next(state, remaining) === remaining) {
+      // Compare the final pair, excluding seats that left in earlier rounds.
+      const difference = state.scores[remaining] - state.scores[seat];
+      state.winner = difference === 0 ? -1 : difference > 0 ? remaining : seat;
+    }
     if (state.winner !== null || state.task?.swap?.partner === seat || state.task?.partner === seat || state.task?.actor === seat) state.task = null;
     state.revision++;
   }

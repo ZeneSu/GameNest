@@ -77,21 +77,23 @@ test('lowering the cap cancels out-of-bounds tasks without changing the turn', (
   }
 });
 
-test('same-device setup assigns roles and the single Freeze blocks play until resumed', async () => {
+async function localPage(localStorage, random = () => 0.9) {
   const vm = require('node:vm');
   const fs = require('node:fs');
-  const spinButton = { dataset: { action: 'spin' } };
-  const controls = { '#psCount': { value: '3' }, '#psSeats': {}, '#psCap': { value: 'light' }, button: {} };
+  const actions = ['spin', 'complete', 'confirm_swap'].map(action => ({ dataset: { action } }));
+  const controls = { '#psCount': { value: '3' }, '#psSeats': {}, '#psCap': { value: 'light' }, button: {}, '[data-again]': {} };
   const root = {
     querySelector: selector => controls[selector],
     querySelectorAll(selector) {
-      if (selector === '[data-action]') return [spinButton];
+      if (selector === '[data-action]') return actions;
       if (selector === '.ps-strip') return [{}];
       return [];
     },
   };
   const elements = { psLocal: root, psFreeze: {}, psPaused: { showModal() {} } };
   const context = {
+    localStorage,
+    Math: Object.assign(Object.create(Math), { random }),
     location: { pathname: '/peachslots.html', search: '' },
     URLSearchParams,
     addEventListener() {},
@@ -103,6 +105,11 @@ test('same-device setup assigns roles and the single Freeze blocks play until re
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + script), 'utf8'), context);
   }
   await new Promise(resolve => setImmediate(resolve));
+  return { controls, elements, root, spinButton: actions[0], complete: actions[1] };
+}
+
+test('same-device setup assigns roles and the single Freeze blocks play until resumed', async () => {
+  const { controls, elements, root, spinButton } = await localPage(undefined, () => 0.3);
   assert.equal(controls['#psSeats'].textContent, '丈夫 · 妻子 · 单男');
   controls['#psCount'].value = '4';
   controls['#psCount'].onchange();
@@ -111,12 +118,16 @@ test('same-device setup assigns roles and the single Freeze blocks play until re
   const title = root.innerHTML.match(/<h2>(.*?)<\/h2>/)?.[1];
   assert.equal(title, '轮到 <span class="party-avatar-label">' +
     '<span class="gn-av fallback " aria-hidden="true">夫</span><span>夫妻A夫</span></span>');
+  for (const role of ['夫妻A夫', '夫妻A妻', '夫妻B夫', '夫妻B妻']) {
+    assert.ok(root.innerHTML.includes('aria-hidden="true">' + role.at(-1) + '</span><span>' + role + '</span>'));
+  }
   elements.psFreeze.onclick();
   spinButton.onclick();
   assert.match(root.innerHTML, /转动三列/);
   elements.psPaused.onclose();
   spinButton.onclick();
-  assert.match(root.innerHTML, /双方已完成|确认换搭档/);
+  assert.match(root.innerHTML, /夫妻A夫 → 夫妻A妻/);
+  assert.match(root.innerHTML, /待确认：本轮改由 夫妻A夫 执行，搭档为 夫妻B夫。/);
 });
 
 test('either participant can decline after swap, while only the spinner can score', () => {
@@ -131,4 +142,81 @@ test('either participant can decline after swap, while only the spinner can scor
     assert.equal(state.task, null);
     assert.ok(state.scores.every(score => score === 0));
   }
+});
+
+test('local refresh restores the pending task and turn, restart keeps only settings', async () => {
+  const data = new Map();
+  const storage = { setItem: (key, value) => data.set(key, value), getItem: key => data.get(key) };
+  const page = await localPage(storage);
+  page.controls['#psCount'].value = '4';
+  page.controls['#psCap'].value = 'heavy';
+  page.controls['#psCap'].onchange();
+  page.controls.button.onclick();
+  page.spinButton.onclick();
+  const [key] = data.keys();
+  page.complete.onclick();
+  const second = await localPage(storage);
+  assert.match(second.root.innerHTML, /<h2>轮到 .*夫妻A妻/);
+  assert.match(second.root.innerHTML, /<b>10<\/b>/);
+  second.spinButton.onclick();
+  assert.match(second.root.innerHTML, /夫妻A妻 → 夫妻B夫/);
+  const resumed = await localPage(storage);
+  assert.equal(resumed.root.innerHTML, second.root.innerHTML);
+  resumed.complete.onclick();
+  // First seat reaches 100 on turn 37.
+  for (let turn = 3; turn <= 37; turn++) {
+    resumed.spinButton.onclick();
+    resumed.complete.onclick();
+  }
+  assert.match(resumed.root.innerHTML, /获胜/);
+  resumed.controls['[data-again]'].onclick();
+  const setup = await localPage(storage);
+  assert.equal(setup.controls['#psCount'].value, '4');
+  assert.equal(setup.controls['#psCap'].value, 'heavy');
+  setup.controls.button.onclick();
+  assert.deepEqual(JSON.parse(data.get(key)).state.scores, [0, 0, 0, 0]);
+  storage.setItem(key, '{');
+  assert.match((await localPage(storage)).root.innerHTML, /开始轮玩/);
+});
+
+test('departure compares the final pair and only equal scores draw', () => {
+  for (const [host, guest, winner] of [[10, 20, 1], [30, 10, 0], [20, 20, -1]]) {
+    const state = spin('double');
+    state.scores = [host, guest, 90];
+    rules.leave(state, 2);
+    assert.equal(state.winner, null);
+    rules.leave(state, 0);
+    assert.equal(state.winner, winner);
+    assert.equal(state.task, null);
+  }
+});
+
+test('peach room follows selected seats and moves return between menu, result and board', () => {
+  const source = require('node:fs').readFileSync('public/js/room-client.js', 'utf8');
+  const section = (start, end) => source.slice(source.indexOf(start), source.indexOf(end));
+  const box = { classList: { toggle() {} }, style: {}, querySelector() { return this; } };
+  const context = {
+    game: 'peachslots', players: [{ isHost: true }, { ready: true }], state: { winner: null },
+    isHost: true, spectating: false, el: { overlay: { style: {} }, gameActions: box },
+    document: { getElementById: () => box }, _t: () => '%a/%b',
+  };
+  const room = require('node:vm').runInNewContext(
+    section('function countsAsReady(', 'function updateWaitingRoom(') +
+    section('function syncReadyProgress(', 'var startPending') +
+    section('function isGameFinished(', 'function showGame(') +
+    '({ syncReadyProgress, syncGameActions, peachReturnLocation })', context);
+  for (const target of [4, 3, 2, undefined]) {
+    room.syncReadyProgress(target);
+    assert.equal(box.textContent, '2/' + (target || 2));
+  }
+  assert.equal(room.peachReturnLocation(), 'menu');
+  context.state.winner = 1;
+  context.el.overlay.style.display = 'flex';
+  room.syncGameActions();
+  assert.equal(room.peachReturnLocation(), 'result');
+  assert.equal(box.style.display, 'none');
+  context.el.overlay.style.display = 'none';
+  room.syncGameActions();
+  assert.equal(room.peachReturnLocation(), 'stage');
+  assert.equal(box.style.display, '');
 });
