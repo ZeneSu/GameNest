@@ -2175,6 +2175,10 @@
     return me;
   }
 
+  function countsAsReady(player) {
+    return player.ready || (player.isHost && game !== 'truthdare');
+  }
+
   function updateWaitingRoom() {
     syncInviteFold();
     // 房主身份与 phase 无关，必须在 playing 早退之前算：
@@ -2261,8 +2265,7 @@
           tagsHtml += '<span class="waiting-slot-badge" style="background:#fff3e0;color:#e67e22">📱 ' + _t('in_lobby') + '</span>';
         } else if (player.ready) {
           tagsHtml += '<span class="waiting-slot-badge ready">✓ ' + _t('ready_status') + '</span>';
-        } else if (!player.isHost) {
-          // The host never has to tap Ready: pressing Start counts as it.
+        } else if (!countsAsReady(player)) {
           tagsHtml += '<span class="waiting-slot-badge">' + _t('not_ready') + '</span>';
         }
         // 房主可移出真人玩家（不能踢自己/房主）
@@ -2398,6 +2401,11 @@
 
     // Ready button
     if (readyBtn) {
+      if (game === 'truthdare') {
+        const hostTags = isHost && slots.querySelector('.waiting-slot.me .waiting-slot-tags');
+        if (hostTags) hostTags.appendChild(readyBtn);
+        else startBtn.parentElement.prepend(readyBtn);
+      }
       readyBtn.style.display = '';
       if (myReady) {
         readyBtn.textContent = _t('unready');
@@ -2411,16 +2419,16 @@
       };
     }
 
+    const waiting = (players || []).filter(p => !p.isBot && !countsAsReady(p));
     // Start game button (host only)
     if (startBtn) {
       startBtn.style.display = isHost ? '' : 'none';
       if (isHost) {
-        // Enough seats is all Start needs; if someone is not ready yet, tapping it lists them (startOrAskReady).
-        const totalPlayers = players ? players.length : 0;
-        const canStart = totalPlayers >= needSeats;
+        const enoughSeats = players && players.length >= needSeats;
+        const canStart = enoughSeats && (game !== 'truthdare' || waiting.length === 0);
         startBtn.disabled = !canStart;
         startBtn.classList.toggle('disabled', !canStart);
-        setInlineHint(startBtn, 'startHint', canStart ? '' : _t(gameInfo.supportsAI === false ? 'need_more_humans' : 'need_more_players').replace('%s', needSeats));
+        setInlineHint(startBtn, 'startHint', enoughSeats ? '' : _t(gameInfo.supportsAI === false ? 'need_more_humans' : 'need_more_players').replace('%s', needSeats));
       } else {
         setInlineHint(startBtn, 'startHint', '');
       }
@@ -2443,7 +2451,6 @@
 
     // Status text
     if (waitingStatus) {
-      const waiting = (players || []).filter(p => !p.isBot && !p.isHost && !p.ready);
       const totalPlayers = players ? players.length : 0;
       if (waiting.length === 0 && totalPlayers >= needSeats) {
         waitingStatus.textContent = isHost ? _t('all_ready_start') : _t('waiting_host_start');
@@ -2803,7 +2810,7 @@
       if (box) box.hidden = true;
       return;
     }
-    var ready = humans.filter(function(p) { return p.ready || p.isHost; }).length;
+    var ready = humans.filter(countsAsReady).length;
     if (!box) {
       box = document.createElement('div');
       box.id = 'readyProgress';
@@ -2865,7 +2872,7 @@
   // Host taps Start: go if everyone else is ready, otherwise show who is not and offer to remind them.
   var readySheet = null;
   function startOrAskReady() {
-    var waiting = (players || []).filter(function(p) { return !p.isBot && !p.ready && p.index !== playerIndex; });
+    var waiting = (players || []).filter(function(p) { return !p.isBot && !countsAsReady(p); });
     if (!waiting.length || !(window.GNUI && window.GNUI.sheet)) { requestStart(); return; }
     if (!readySheet) {
       readySheet = window.GNUI.sheet({ id: 'readySheet', desktopDialog: true, title: '' });

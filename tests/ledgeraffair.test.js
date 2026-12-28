@@ -256,6 +256,7 @@ test('shared renderer removes the secret synchronously and waits for confirmatio
     }) });
   }
   receive('room_joined');
+  assert.doesNotMatch(elements.board.innerHTML.split('class="seats"')[1], /正宫|暗线|账房|变量席|undefined/);
   for (const action of ['accept', 'agree', 'accept', 'agree', 'accept']) {
     move(action);
     receive('game_state');

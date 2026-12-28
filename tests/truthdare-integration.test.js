@@ -38,3 +38,40 @@ test('truthdare has a tutorial entry for the game rules button', () => {
   assert.match(tutorials, /场外剪刀石头布/);
   assert.match(tutorials, /自定义牌库/);
 });
+
+test('ready progress counts the host only after an explicit ready action', () => {
+  const client = read('public/js/room-client.js');
+  const counts = client.slice(client.indexOf('function countsAsReady('), client.indexOf('function updateWaitingRoom('));
+  const progress = client.slice(client.indexOf('function syncReadyProgress('), client.indexOf('var startPending'));
+  const players = [{ isHost: true, ready: false }, { ready: true }];
+  const box = { classList: { toggle() {} }, style: {}, querySelector() { return this; } };
+  const sync = require('node:vm').runInNewContext(counts + progress + 'syncReadyProgress', {
+    game: 'truthdare', players, document: { getElementById: () => box }, _t: () => '%a/%b'
+  });
+  sync();
+  assert.equal(box.textContent, '1/2');
+  players[0].ready = true;
+  sync();
+  assert.equal(box.textContent, '2/2');
+});
+
+test('an empty restart snapshot clears the previously rendered question and player', () => {
+  const elements = {
+    tdCard: {}, tdCardType: {}, tdCardText: {}, tdCardDeck: { insertAdjacentHTML() {} }, tdHistory: {}
+  };
+  const window = { getPlayerName: () => '小叶' };
+  require('node:vm').runInNewContext(read('public/js/renderers/truthdare.js'), {
+    window, document: { getElementById: id => elements[id] }, PartyUI: { avatar: () => '' }, setTimeout() {}
+  });
+  const renderer = window.gameRenderers.get('truthdare');
+  const card = { kind: 'truth', text: '上一题', player: 1 };
+  renderer.render({ currentCard: card, history: [card] });
+  assert.match(elements.tdCardDeck.textContent, /小叶/);
+  assert.equal(elements.tdCardText.textContent, card.text);
+  renderer.render({ currentCard: null, history: [] });
+  assert.equal(elements.tdCard.className, 'td-card');
+  assert.equal(elements.tdCardType.textContent, '待翻牌');
+  assert.equal(elements.tdCardText.textContent, 'td_card_prompt');
+  assert.equal(elements.tdCardDeck.textContent, 'td_card_deck');
+  assert.doesNotMatch(elements.tdHistory.innerHTML, /小叶|上一题/);
+});

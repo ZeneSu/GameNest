@@ -156,6 +156,7 @@ test('server handoff and renderer hide private content until the next seat confi
     }) });
   }
   receive('room_joined');
+  assert.doesNotMatch(elements.board.innerHTML.split('class="seats"')[1], /守线者|试探者|undefined/);
   reject('agree');
   reject('accept', 1);
   for (const action of ['accept', 'agree', 'accept', 'agree']) move(action);

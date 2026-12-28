@@ -142,6 +142,7 @@ body .td-btn.random { background: var(--accent); color: var(--velvet); }
   transition: opacity .25s ease;
 }
 .pending-art::before { opacity: 1; }
+.pending-art:not(.missing-art)::before { content: '加载中…'; font-size: .875rem; }
 .pending-art img { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .pending-art:not(.missing-art)::before { animation: cover-load 1.3s linear infinite; }

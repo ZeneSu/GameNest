@@ -131,9 +131,11 @@ const PartyUI = (() => {
     return Array.from({ length: maxPlayers - minPlayers + 1 }, (_, i) => [minPlayers + i, minPlayers + i]);
   }
 
-  function seatLabel(index, roster) {
+  function seatLabel(index, roster, showName = false) {
     const number = index + 1;
-    return avatarLabel(index, String(number), number + ' 号', roster);
+    const name = showName && roster.find(player => player.index === index)?.name;
+    const suffix = name ? ' · ' + name.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') : '';
+    return avatarLabel(index, String(number), number + ' 号' + suffix, roster);
   }
 
   function avatar(index, name, players = window._players) {

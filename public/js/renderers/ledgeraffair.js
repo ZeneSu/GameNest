@@ -24,8 +24,8 @@
   let concealed = false;
   let freezeRevision = null;
 
-  function seatLabel(index) {
-    return PartyUI.seatLabel(index, options.shared ? [] : roster);
+  function seatLabel(index, showName = false) {
+    return PartyUI.seatLabel(index, options.shared ? [] : roster, showName);
   }
 
   function send(type, data = {}) {
@@ -83,12 +83,12 @@
 
   function choices(actor) {
     const player = view.players[actor];
-    const who = `${seatLabel(actor)} · ${roles[player.role]}`;
     if (view.handoff || concealed) {
       return `<h2>${view.shared ? '请把设备交给' : '请由'} ${seatLabel(actor)}，确认后查看</h2>
         ${button(view.handoff ? 'accept' : 'show', '我是 ' + (actor + 1) + ' 号，确认查看')}`;
     }
-    if (player.submitted) return `<p>${who} 已提交，请等待其他玩家。</p>`;
+    if (player.submitted) return '<p>已提交，请等待其他玩家。</p>';
+    const who = `${seatLabel(actor)} · ${roles[view.mine.role]}`;
     if (view.phase === 'SETUP') {
       return `<p>${who}，本局密语等级为「${levels[view.level - 1]}」。请确认本人年满 18 岁，自愿参与虚构剧情，了解可随时跳过或暂停。互动前须征得同意。</p>
         ${button('agree', '本人同意参与')}`;
@@ -120,8 +120,10 @@
     }
     const title = view.phase === 'SETUP' ? '开局确认' :
       `第 ${view.round} / ${view.totalRounds} 回合 · ${view.phase === 'LEDGER_DRAFT' ? '暗盘派发' : '双盲表态'}`;
-    const scores = view.players.map(p => `<article>${seatLabel(p.seat)} · ${roles[p.role]}
-      <br>${p.score} 分 · 余额 ${p.balance} · ${p.submitted === undefined ? '保密' : p.submitted ? '已提交' : '待提交'}</article>`);
+    const scores = view.players.map(p => {
+      if (view.phase === 'SETUP') return `<article>${seatLabel(p.seat, true)}</article>`;
+      return `<article>${seatLabel(p.seat)}<br>${p.score} 分 · 余额 ${p.balance} · ${p.submitted === undefined ? '保密' : p.submitted ? '已提交' : '待提交'}</article>`;
+    });
     return `<section><h1>${title}</h1>${choices(actor)}${guide}</section><div class="seats">${scores.join('')}</div>`;
   }
 

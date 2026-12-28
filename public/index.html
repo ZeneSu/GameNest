@@ -199,6 +199,15 @@ function playable(g) {
 }
 const catalog = __allGames.filter(playable);
 const featuredGames = __allFeatured.filter(playable);
+const iconGames = new Set(['couplemono', 'adventure', 'permission', 'ledgeraffair', 'redline', 'greenhat']);
+const lobbyCovers = new Map();
+for (const game of catalog) {
+  if (iconGames.has(game.id)) continue;
+  const img = new Image();
+  img.alt = '';
+  img.src = game.cover;
+  lobbyCovers.set(game.id, img);
+}
 
 function escapeHtml(text) {
   return String(text || '')
@@ -374,7 +383,7 @@ function renderHero() {
 }
 
 function buildBrowseCard(game) {
-  const art = '<span class="party-art pending-art" aria-hidden="true"><img src="' + game.cover + '" alt=""></span>';
+  const art = '<span class="party-art pending-art" aria-hidden="true" data-cover="' + game.id + '"></span>';
   const title = '<strong>' + escapeHtml(game.name) + '</strong>';
   if (game.id === 'truthdare') {
     return '<div class="party-card party-feature">' + art +
@@ -383,7 +392,7 @@ function buildBrowseCard(game) {
       '<a class="party-cta" href="/truthdare.html">同屏轮玩</a></div></div>';
   }
   const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
-  const cover = ['couplemono', 'adventure', 'permission', 'ledgeraffair', 'redline', 'greenhat'].includes(game.id)
+  const cover = iconGames.has(game.id)
     ? '<span class="mono-dice" aria-hidden="true">' + escapeHtml(game.icon) + '</span>' :
     art;
   return '<div class="party-card party-plane">' + cover +
@@ -662,8 +671,9 @@ function renderCatalog(opts) {
   grid.removeAttribute('aria-label');
   grid.innerHTML = filtered.map(buildBrowseCard).join('');
   document.getElementById('emptyState').style.display = filtered.length ? 'none' : '';
-  grid.querySelectorAll('.party-card img').forEach(img => {
-    const art = img.parentElement;
+  grid.querySelectorAll('[data-cover]').forEach(art => {
+    const img = lobbyCovers.get(art.dataset.cover);
+    art.appendChild(img);
     img.onload = () => art.classList.remove('pending-art');
     img.onerror = () => art.classList.add('missing-art');
     if (img.complete) {
