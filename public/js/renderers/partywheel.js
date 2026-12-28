@@ -14,6 +14,7 @@
   let loading = false;
   let frozen = false;
   let pendingSpin = false;
+  let betDraft = { target: 'none', stake: 1 };
   function currentMode() {
     const online = !local && window.roomCommon?.mode;
     if (online === 'couple' || online === 'swap') return online;
@@ -45,6 +46,8 @@
     if (!Array.isArray(game?.turns) || game.turns.length !== count ||
         !game.turns.every(turn => Number.isInteger(turn) && turn >= 0 && turn <= PartyWheel.rounds) ||
         !Array.isArray(game.left) || game.left.length !== count || !game.left.every(left => left === false) ||
+        (game.chips !== undefined && (!Array.isArray(game.chips) || game.chips.length !== count ||
+          !game.chips.every(n => Number.isInteger(n) && n >= 0))) ||
         !seat(game.currentPlayer) ||
         !(game.sector === null || (Number.isInteger(game.sector) && game.sector >= 0 && game.sector < deck.sectors.length)) ||
         !Number.isSafeInteger(game.revision) || game.revision < 0 ||
@@ -134,6 +137,7 @@
       state._mode = currentMode();
       PartyWheel.initGame(state, roles.length);
       localSkips = roles.map(() => 0);
+      betDraft = { target: 'none', stake: 1 };
       document.getElementById('pwFreeze').hidden = false;
       draw();
     };
@@ -143,14 +147,105 @@
     return state.task?.actor ?? state.currentPlayer;
   }
 
+  function currentChips(index) {
+    return Array.isArray(state?.chips) && Number.isInteger(state.chips[index])
+      ? state.chips[index]
+      : (PartyWheel.START_CHIPS ?? 10);
+  }
+
+  function betSeat() {
+    return local ? state.currentPlayer : me;
+  }
+
+  function activeBetPayload(seatIndex) {
+    const chips = currentChips(seatIndex);
+    if (!betDraft.target || betDraft.target === 'none' || chips <= 0) return null;
+    const stake = Math.min(betDraft.stake, PartyWheel.MAX_STAKE ?? 5, chips);
+    return stake >= 1 ? { target: betDraft.target, stake } : null;
+  }
+
   function move(action, seat = seatToAct()) {
     if (frozen) return;
     const request = { action, revision: state.revision };
+    if (action === 'spin') {
+      const bet = activeBetPayload(seat);
+      if (bet) request.bet = bet;
+    } else if (action === 'bet') {
+      const bet = activeBetPayload(seat);
+      request.target = bet ? bet.target : 'none';
+      request.stake = bet ? bet.stake : 0;
+    }
     if (!local) return window.makeGameMove(request);
     const countSkip = action === 'skip' && state.task?.special !== 'pass';
     if (PartyWheel.handleMove(request, state, seat, deck, cap)) return;
     if (countSkip) localSkips[seat]++;
+    if (action === 'spin') betDraft = { target: 'none', stake: 1 };
     draw(action === 'spin');
+  }
+
+  function chipsBar() {
+    const count = state.turns.length;
+    const maxChips = Math.max(...Array.from({ length: count }, (_, i) => currentChips(i)));
+    const rows = Array.from({ length: count }, (_, i) => {
+      if (state.left[i]) return '';
+      const chips = currentChips(i);
+      const isWinner = state.winner !== null && chips === maxChips;
+      const isActive = state.winner === null && i === state.currentPlayer;
+      const placed = state.bets?.[i];
+      return `<div class="pw-chip-card${isActive ? ' is-active' : ''}${isWinner ? ' is-leader' : ''}">
+        <span>${name(i)}</span>
+        <strong>${isWinner ? '🏆 ' : ''}${chips} 筹码</strong>
+        ${placed ? `<small>押 ${escape(placed.label)} ×${placed.stake}</small>` : ''}
+      </div>`;
+    }).join('');
+    return `<div class="pw-chips">${rows}</div>`;
+  }
+
+  function bettingBox() {
+    const { task, currentPlayer, winner } = state;
+    if (task || winner !== null) return '';
+    const seatIndex = betSeat();
+    if (!Number.isInteger(seatIndex) || seatIndex < 0 || state.left[seatIndex]) return '';
+    const chips = currentChips(seatIndex);
+    const isSpinner = local || me === currentPlayer;
+    const groups = Object.values(PartyWheel.BET_GROUPS || {});
+    const maxStake = Math.min(PartyWheel.MAX_STAKE ?? 5, chips);
+    const currentTarget = chips <= 0 ? 'none' : betDraft.target;
+    const currentStake = Math.max(1, Math.min(betDraft.stake, maxStake || 1));
+    const selectedGroup = PartyWheel.BET_GROUPS?.[currentTarget];
+    const targetBtns = `<button type="button" class="pw-bet-btn${currentTarget === 'none' ? ' is-active' : ''}" data-bet-target="none">不下注</button>` +
+      groups.map(g => `<button type="button" class="pw-bet-btn${currentTarget === g.id ? ' is-active' : ''}" data-bet-target="${g.id}" ${chips <= 0 ? 'disabled' : ''}>${g.label} <em>${g.mult}x</em></button>`).join('');
+    const stakes = [1, 2, 3, 5].filter((v, idx) => idx === 0 || v <= (PartyWheel.MAX_STAKE ?? 5));
+    const stakeBtns = currentTarget === 'none' || chips <= 0 ? '' :
+      `<div class="pw-bet-row pw-stakes">${stakes.map(v => {
+        const disabled = v > chips;
+        const label = v === 5 ? `梭哈(${Math.min(5, chips)})` : `${v} 筹码`;
+        return `<button type="button" class="pw-bet-btn${currentStake === v ? ' is-active' : ''}" data-bet-stake="${v}" ${disabled ? 'disabled' : ''}>${label}</button>`;
+      }).join('')}</div>`;
+    const summary = currentTarget === 'none'
+      ? (chips <= 0 ? '筹码不足，完成任务可获得筹码。' : '稳妥模式：不押注，直接转动转盘。')
+      : `押「${selectedGroup.label}」(${selectedGroup.hint}) ${currentStake} 筹码 · 押中净赢 +${currentStake * (selectedGroup.mult - 1)}，押错 -${currentStake}（完成任务回血 +2）`;
+    const lockBtn = !isSpinner
+      ? `<button type="button" class="pw-bet-lock" data-action="bet">${state.bets?.[seatIndex] ? '更新旁观下注' : '锁定旁观下注'}</button>`
+      : '';
+    return `<div class="pw-bet-box">
+      <div class="pw-bet-title">${isSpinner ? '下注博弈 · 预测落点' : '观战下注 · 抢先押注'}</div>
+      <div class="pw-bet-row">${targetBtns}</div>
+      ${stakeBtns}
+      <small class="pw-bet-hint">${summary}</small>
+      ${lockBtn}
+    </div>`;
+  }
+
+  function betResultsBanner() {
+    const list = state.lastBetResults;
+    if (!Array.isArray(list) || !list.length) return '';
+    return `<div class="pw-bet-results">${list.map(r => {
+      const text = r.won
+        ? `${name(r.seat)} 押中「${escape(r.label)}」${r.mult}x · +${r.delta} 筹码`
+        : `${name(r.seat)} 未中「${escape(r.label)}」· ${r.delta} 筹码`;
+      return `<small class="pw-bet-outcome ${r.won ? 'is-win' : 'is-loss'}">${text}</small>`;
+    }).join('')}</div>`;
   }
 
   function controls() {
@@ -158,8 +253,10 @@
     if (state.winner !== null) return local ? '<button data-again>再玩一局</button>' : '';
     if (!task) {
       if (!local && me !== currentPlayer) return '等待转盘';
+      const hasBet = !!activeBetPayload(betSeat());
+      const spinLabel = canChain ? '连锁加转' : (hasBet ? '下注并转动转盘' : '转动转盘');
       return (canChain ? '<button data-action="pass_bonus">结束本轮</button>' : '') +
-        `<button class="ps-primary" data-action="spin">${canChain ? '连锁加转' : '转动转盘'}</button>`;
+        `<button class="ps-primary" data-action="spin">${spinLabel}</button>`;
     }
     const skipLabel = task.special === 'pass' ? '跳过（免记）' : '跳过';
     const skip = local
@@ -196,12 +293,27 @@
     root.innerHTML = `<section class="ps-panel pw-panel">
       <small>情趣转盘 · ${done ? '谢谢参与' : '第 ' + (turns[currentPlayer] + 1) + ' / ' + PartyWheel.rounds + ' 轮'}</small>
       <h2>${title}</h2>
+      ${chipsBar()}
       ${done ? '' : wheel(sector ?? 0, fromAngle, toAngle, spinning)}
       <div class="pw-result ${spinning ? 'pw-reveal' : ''}" aria-live="polite">
-        ${taskText}${controls()}
+        ${betResultsBanner()}${taskText}${bettingBox()}${controls()}
       </div>
       ${local ? `<small>跳过次数 · ${roles.map((role, i) => role + ' ' + localSkips[i]).join(' / ')}</small>` : ''}
       ${notice}${credit}</section>`;
+    root.querySelectorAll('[data-bet-target]').forEach(button => {
+      button.onclick = () => {
+        betDraft.target = button.dataset.betTarget;
+        const maxStake = Math.min(PartyWheel.MAX_STAKE ?? 5, currentChips(betSeat()));
+        if (betDraft.stake > maxStake && maxStake >= 1) betDraft.stake = maxStake;
+        draw(false);
+      };
+    });
+    root.querySelectorAll('[data-bet-stake]').forEach(button => {
+      button.onclick = () => {
+        betDraft.stake = Number(button.dataset.betStake);
+        draw(false);
+      };
+    });
     root.querySelectorAll('[data-action]').forEach(button => {
       button.onclick = () => {
         if (button.dataset.action === 'confirm_transfer') {
@@ -210,7 +322,10 @@
           });
           return;
         }
-        move(button.dataset.action, button.dataset.skipSeat === undefined ? seatToAct() : Number(button.dataset.skipSeat));
+        const targetSeat = button.dataset.action === 'bet'
+          ? betSeat()
+          : (button.dataset.skipSeat === undefined ? seatToAct() : Number(button.dataset.skipSeat));
+        move(button.dataset.action, targetSeat);
       };
     });
     const again = root.querySelector('[data-again]');
@@ -256,6 +371,7 @@
     window.gameRenderers.set('partywheel', {
       render(next, container, index) {
         const spinning = !!state && next.spins > state.spins;
+        if (spinning) betDraft = { target: 'none', stake: 1 };
         state = next;
         root = container;
         me = index;
@@ -267,7 +383,7 @@
         }
       },
       onSafety(common) { setFrozen(common.frozen); },
-      onReturnToLobby() { root = state = null; pendingSpin = false; },
+      onReturnToLobby() { root = state = null; pendingSpin = false; betDraft = { target: 'none', stake: 1 }; },
     });
   }
 })();

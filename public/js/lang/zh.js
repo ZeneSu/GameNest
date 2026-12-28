@@ -545,6 +545,10 @@
     'td_deck_default': '牌库',
     'td_history_empty': '还没有抽过牌',
     'td_decks_enabled': '已启用 %s 个牌库 · 抽卡会同步给房间内所有人',
+    'td_pick_title': '二选一翻牌',
+    'td_pick_prompt': '从下方两张牌中选一张执行',
+    'td_pick_btn': '选择这张牌',
+    'td_pick_wait': '等待 %s 从两张牌中二选一…',
     // ---- 24 Game ----
     'tf_undo': '撤销',
     'tf_clear': '清空',

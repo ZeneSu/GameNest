@@ -79,6 +79,71 @@
 }
 #pwPaused { background: #161312; color: #ffeacc; border: 1px solid #dfc086; border-radius: 14px; }
 #pwPaused::backdrop { background: #0c0a09f5; backdrop-filter: blur(10px); }
+.pw-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+.pw-chip-card {
+  flex: 1 1 110px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid #60462d;
+  background: #140f0e;
+  font-size: 13px;
+  display: grid;
+  gap: 2px;
+}
+.pw-chip-card strong { color: #ffe0a5; font-size: 14px; }
+.pw-chip-card.is-active { border-color: #dfc086; box-shadow: 0 0 10px #dfc0863a; }
+.pw-chip-card.is-leader { border-color: #f3c96b; background: #261b12; }
+.pw-bet-box {
+  margin: 10px 0 12px;
+  padding: 10px;
+  border: 1px solid #a8835066;
+  border-radius: 14px;
+  background: #160f10cc;
+}
+.pw-bet-title { font-size: 13px; font-weight: 700; color: #ffe0a5; margin-bottom: 6px; }
+.pw-bet-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.ps-panel .pw-bet-btn {
+  min-height: 36px;
+  padding: 6px 10px;
+  margin: 0;
+  font-size: 13px;
+  border-radius: 999px;
+}
+.ps-panel .pw-bet-btn em { font-style: normal; color: #ffe0a5; margin-left: 2px; font-weight: 700; }
+.ps-panel .pw-bet-btn.is-active {
+  background: linear-gradient(#8b1e2e, #6b1422);
+  border-color: #efc782;
+  color: #fff4dd;
+}
+.pw-bet-hint { margin: 4px 0 0; }
+.pw-bet-results { display: grid; gap: 4px; margin: 0 0 8px; }
+.pw-bet-outcome {
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.pw-bet-outcome.is-win { background: #1d3524; color: #bff2c8; border: 1px solid #59a86d66; }
+.pw-bet-outcome.is-loss { background: #3b1c22; color: #ffd0d6; border: 1px solid #c9627266; }
+:root[data-theme="light"] .pw-chip-card { background: #FFFCF7; border-color: #6b18292b; color: #261016; }
+:root[data-theme="light"] .pw-chip-card strong { color: #6B1829; }
+:root[data-theme="light"] .pw-chip-card.is-leader { background: #F5E8D8; border-color: #6B1829; }
+:root[data-theme="light"] .pw-bet-box { background: #FFFCF7; border-color: #6b182933; }
+:root[data-theme="light"] .pw-bet-title { color: #6B1829; }
+:root[data-theme="light"] .ps-panel .pw-bet-btn.is-active { background: #6B1829; color: #FFFCF7; border-color: #6B1829; }
+:root[data-theme="light"] .pw-bet-outcome.is-win { background: #e8f5ec; color: #1d5a2e; }
+:root[data-theme="light"] .pw-bet-outcome.is-loss { background: #fbe9ec; color: #7a1c2d; }
 @media (prefers-reduced-motion: reduce) {
   .pw-spin .pw-dial, .pw-reveal { animation: none; }
 }

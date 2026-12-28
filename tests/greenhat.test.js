@@ -25,7 +25,7 @@ function table(room = limits, first = consent, second = consent) {
   move(s, 0, 'configure', room);
   move(s, 0, 'agree', first);
   move(s, 1, 'agree', second);
-  move(s, 0, 'start');
+  assert.equal(s.phase, 'desire');
   return s;
 }
 
@@ -33,38 +33,46 @@ function scene(s) {
   const tested = (s.round - 1) % 2;
   move(s, tested, 'wish', { choice: '吃醋叫停' });
   move(s, 1 - tested, 'wish', { choice: '明确拒绝' });
-  assert.equal(s.phase, 'scene');
+  assert.equal(s.phase, 'reply');
   return tested;
 }
 
 function resolve(s, reply, reaction) {
   const tested = scene(s);
-  move(s, tested, 'read');
   move(s, tested, 'reply', { choice: reply });
   move(s, 1 - tested, 'react', { choice: reaction });
 }
 
-test('房主设置、成年自愿与双人就绪校验', () => {
+test('房主设置、成年自愿与双人就绪自动开局校验', () => {
   const s = game.createState();
   reject(s, 1, 'configure', limits);
   reject(s, 0, 'configure', { level: 4, blocked: [] });
   reject(s, 0, 'configure', { level: 1, blocked: ['未知'] });
+  reject(s, 0, 'configure', { ...limits, adult: false, voluntary: true });
   move(s, 0, 'configure', limits);
   reject(s, 0, 'agree', { ...consent, adult: false });
   reject(s, 1, 'agree', { ...consent, voluntary: false });
   move(s, 1, 'agree', consent);
   reject(s, 0, 'start');
-  move(s, 0, 'agree', consent);
+  // When partner is offline (together=false), second agree waits in lobby until start is called.
+  assert.equal(game.handleMove(packet(s, 'agree', consent), s, 0, true, false), null);
+  assert.equal(s.phase, 'lobby');
   reject(s, 1, 'start');
   assert.ok(game.handleMove(packet(s, 'start'), s, 0, true, false));
   move(s, 0, 'configure', { ...limits, level: 1 });
   assert.deepEqual(s.consent, [null, null]);
+  // Host configure with adult+voluntary records host consent immediately; second agree auto-starts.
+  move(s, 0, 'configure', { ...limits, adult: true, voluntary: true });
+  assert.deepEqual(s.consent.map(Boolean), [true, false]);
+  move(s, 1, 'agree', consent);
+  assert.equal(s.phase, 'desire');
+  assert.equal(s.round, 1);
 });
 
 test('阶段与操作者、选项、心愿隐藏和重复提交', () => {
   const s = table();
   reject(s, 2, 'skip');
-  reject(s, 0, 'read');
+  reject(s, 0, 'reply', { choice: '明确拒绝' });
   reject(s, 0, 'wish', { choice: '明确拒绝' });
   reject(s, 0, 'wish', { choice: '反客为主', scores: [100, 100, 100] });
   move(s, 0, 'wish', { choice: '反客为主' });
@@ -72,8 +80,7 @@ test('阶段与操作者、选项、心愿隐藏和重复提交', () => {
   assert.equal(game.playerView(s, 0).chosen, true);
   assert.equal(game.playerView(s, 1).chosen, false);
   move(s, 1, 'wish', { choice: '顺势推进' });
-  reject(s, 1, 'read');
-  move(s, 0, 'read');
+  assert.equal(s.phase, 'reply');
   reject(s, 1, 'reply', { choice: '明确拒绝' });
   move(s, 0, 'reply', { choice: '顺势推进' });
   for (const seat of [0, 1, -1]) {
@@ -91,7 +98,7 @@ test('阶段与操作者、选项、心愿隐藏和重复提交', () => {
   move(s, 1, 'done');
   assert.equal(s.round, 2);
   assert.equal(scene(s), 1);
-  reject(s, 0, 'read');
+  reject(s, 0, 'reply', { choice: '明确拒绝' });
 });
 
 test('强度取最低值，禁区取并集，牌库用完前不重复', () => {
@@ -169,15 +176,15 @@ test('安全词优先于跨阶段结算，清空记录和私密状态，不能�
   assert.ok(game.handleMove(stop, s, 1));
 });
 
-test('同屏逐人确认，传机期间隐藏心愿并锁住选择', () => {
+test('同屏仅私选心愿传机，公开阶段免传机且一键结算', () => {
   const s = game.createState(true);
-  move(s, 0, 'configure', limits);
-  for (let i = 0; i < 2; i++) {
-    reject(s, 0, 'agree', consent);
-    move(s, 0, 'accept');
-    move(s, 0, 'agree', consent);
-  }
-  move(s, 0, 'start');
+  move(s, 0, 'configure', { ...limits, adult: true, voluntary: true });
+  assert.equal(s.handoff, false);
+  assert.equal(s.currentPlayer, 1);
+  move(s, 0, 'agree', consent);
+  assert.equal(s.phase, 'desire');
+  assert.equal(s.handoff, true);
+  reject(s, 0, 'wish', { choice: '主动放行' });
   move(s, 0, 'accept');
   move(s, 0, 'wish', { choice: '主动放行' });
   assert.equal(s.handoff, true);
@@ -185,6 +192,22 @@ test('同屏逐人确认，传机期间隐藏心愿并锁住选择', () => {
   assert.equal(game.playerView(s, 0).chosen, false);
   reject(s, 0, 'wish', { choice: '明确拒绝' });
   reject(s, 1, 'accept');
+  move(s, 0, 'accept');
+  move(s, 0, 'wish', { choice: '明确拒绝' });
+  // Directly enters reply without handoff mask or read step
+  assert.equal(s.phase, 'reply');
+  assert.equal(s.handoff, false);
+  move(s, 0, 'reply', { choice: '明确拒绝' });
+  assert.equal(s.phase, 'reaction');
+  assert.equal(s.handoff, false);
+  move(s, 0, 'react', { choice: '主动放行' });
+  assert.equal(s.phase, 'settle');
+  assert.equal(s.handoff, false);
+  // 1-tap settle advances directly to round 2
+  move(s, 0, 'done');
+  assert.equal(s.round, 2);
+  assert.equal(s.phase, 'desire');
+  assert.equal(s.handoff, true);
   move(s, 0, 'stop');
   assert.equal(s.phase, 'ending');
 });
@@ -202,7 +225,7 @@ test('全局安全暂停遮蔽双方，仅发起人能继续，任一方可立�
   }
   reject(s, 0, 'resume');
   move(s, 1, 'resume');
-  move(s, 0, 'read');
+  move(s, 0, 'reply', { choice: '明确拒绝' });
   move(s, 0, 'freeze');
   move(s, 1, 'stop');
   assert.equal(s.outcome, '已安全停止');

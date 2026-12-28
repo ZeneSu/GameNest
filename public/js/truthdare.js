@@ -20,6 +20,7 @@ function createTruthDare(prompts) {
     decks: {},
     enabledDecks: [],
     currentCard: null,
+    pendingChoices: null,
     history: [],
     drawCount: 0,
   });
@@ -41,6 +42,7 @@ function createTruthDare(prompts) {
       ? [intensityDecks[intensity]]
       : normalizeEnabledDecks(options.enabledDecks || ['icebreaker'], state.decks);
     state.currentCard = null;
+    state.pendingChoices = null;
     state.history = [];
     state.drawCount = 0;
   };
@@ -50,48 +52,14 @@ function createTruthDare(prompts) {
     const allowed = keys.slice(0, keys.indexOf(intensityDecks[cap]) + 1);
     const filtered = state.enabledDecks.filter(key => allowed.includes(key) || (key === 'custom' && cap === 'heavy'));
     state.enabledDecks = filtered.length ? filtered : [intensityDecks[cap]];
+    if (Array.isArray(state.pendingChoices) && state.pendingChoices.some(card => !state.enabledDecks.includes(card.deck))) {
+      state.pendingChoices = null;
+    }
   };
 
-  rules.handleMove = function (data, state, playerIndex, playerName) {
-    if (!state || state.winner !== null) return 'g_game_over';
-    const absent = state._absentSeats || [];
-    if (state.players - absent.length < 2) return 'td_wait_players';
-    if (playerIndex !== state.currentPlayer || absent.includes(playerIndex)) return 'g_not_your_turn';
-    if (data?.drawCount !== undefined && data.drawCount !== state.drawCount) return 'g_invalid_action';
-
-    const action = data && data.action;
-    if (action === 'complete' || action === 'skip') {
-      if (!state.currentCard) return 'g_invalid_action';
-      rules.advance(state);
-      return null;
-    }
-    if (state.currentCard) return 'td_finish_first';
-    if (action !== 'draw') return 'g_unknown_action';
-
-    let kind = data.kind || 'random';
-    if (kind !== 'truth' && kind !== 'dare' && kind !== 'random') {
-      return 'td_choose_kind';
-    }
-
-    if (kind === 'random') {
-      const truthCards = collectCards(state, 'truth');
-      const dareCards = collectCards(state, 'dare');
-      if (truthCards.length === 0 && dareCards.length > 0) kind = 'dare';
-      else if (dareCards.length === 0 && truthCards.length > 0) kind = 'truth';
-      else kind = Math.random() < 0.5 ? 'truth' : 'dare';
-    }
-
-    let cards = collectCards(state, kind);
-    if (cards.length === 0 && state.enabledDecks.includes('custom')) {
-      // Fall back to the built-in decks for this draw only; the room's own decks stay as chosen.
-      const builtIn = buildDecks({}, state._mode || 'swap');
-      cards = collectCards({ decks: builtIn, enabledDecks: Object.keys(builtIn), _mode: state._mode }, kind);
-    }
-    if (cards.length === 0) return 'td_empty_deck';
-
-    const picked = cards[Math.floor(Math.random() * cards.length)];
-    const card = {
-      id: Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+  function makeCard(picked, kind, playerIndex, playerName, suffix = '') {
+    return {
+      id: Date.now() + '-' + Math.random().toString(36).slice(2, 8) + suffix,
       kind,
       text: picked.text,
       textEn: picked.textEn || picked.text,
@@ -102,6 +70,120 @@ function createTruthDare(prompts) {
       playerName,
       at: Date.now(),
     };
+  }
+
+  function poolForKind(state, kind) {
+    let cards = collectCards(state, kind);
+    if (cards.length === 0 && state.enabledDecks.includes('custom')) {
+      // Fall back to the built-in decks for this draw only; the room's own decks stay as chosen.
+      const builtIn = buildDecks({}, state._mode || 'swap');
+      cards = collectCards({ decks: builtIn, enabledDecks: Object.keys(builtIn), _mode: state._mode }, kind);
+    }
+    return cards;
+  }
+
+  function pickDistinct(cards, count) {
+    const unique = [];
+    const seen = new Set();
+    for (const card of cards) {
+      if (seen.has(card.text)) continue;
+      seen.add(card.text);
+      unique.push(card);
+    }
+    const pool = unique.slice();
+    const out = [];
+    while (pool.length > 0 && out.length < count) {
+      const idx = Math.floor(Math.random() * pool.length);
+      out.push(pool.splice(idx, 1)[0]);
+    }
+    return out;
+  }
+
+  rules.handleMove = function (data, state, playerIndex, playerName) {
+    if (!state || state.winner !== null) return 'g_game_over';
+    const absent = state._absentSeats || [];
+    if (state.players - absent.length < 2) return 'td_wait_players';
+    if (playerIndex !== state.currentPlayer || absent.includes(playerIndex)) return 'g_not_your_turn';
+    if (data?.drawCount !== undefined && data.drawCount !== state.drawCount) return 'g_invalid_action';
+
+    const action = data && data.action;
+    if (action === 'complete') {
+      if (!state.currentCard) return 'g_invalid_action';
+      rules.advance(state);
+      return null;
+    }
+    if (action === 'skip') {
+      if (!state.currentCard && !state.pendingChoices?.length) return 'g_invalid_action';
+      rules.advance(state);
+      return null;
+    }
+    if (action === 'pick') {
+      if (state.currentCard || !Array.isArray(state.pendingChoices) || state.pendingChoices.length === 0) {
+        return 'g_invalid_action';
+      }
+      let idx = -1;
+      if (Number.isInteger(data.index) && data.index >= 0 && data.index < state.pendingChoices.length) {
+        idx = data.index;
+      } else if (typeof data.cardId === 'string') {
+        idx = state.pendingChoices.findIndex(c => c.id === data.cardId);
+      }
+      if (idx < 0) return 'g_invalid_action';
+      const card = state.pendingChoices[idx];
+      state.currentCard = card;
+      state.pendingChoices = null;
+      state.drawCount = (state.drawCount || 0) + 1;
+      state.history.unshift(card);
+      if (state.history.length > 12) state.history.length = 12;
+      return null;
+    }
+    if (state.currentCard || state.pendingChoices?.length) return 'td_finish_first';
+    if (action !== 'draw' && action !== 'deal') return 'g_unknown_action';
+
+    let kind = data.kind || 'random';
+    if (kind !== 'truth' && kind !== 'dare' && kind !== 'random') {
+      return 'td_choose_kind';
+    }
+
+    if (action === 'deal') {
+      let choices = [];
+      if (kind === 'random') {
+        const truthPool = poolForKind(state, 'truth');
+        const darePool = poolForKind(state, 'dare');
+        if (truthPool.length > 0 && darePool.length > 0) {
+          const [tCard] = pickDistinct(truthPool, 1);
+          const [dCard] = pickDistinct(darePool, 1);
+          choices = [
+            makeCard(tCard, 'truth', playerIndex, playerName, '-a'),
+            makeCard(dCard, 'dare', playerIndex, playerName, '-b'),
+          ];
+        } else {
+          const fallbackKind = truthPool.length > 0 ? 'truth' : 'dare';
+          const picked = pickDistinct(truthPool.length > 0 ? truthPool : darePool, 2);
+          choices = picked.map((c, i) => makeCard(c, fallbackKind, playerIndex, playerName, '-' + i));
+        }
+      } else {
+        const picked = pickDistinct(poolForKind(state, kind), 2);
+        choices = picked.map((c, i) => makeCard(c, kind, playerIndex, playerName, '-' + i));
+      }
+      if (choices.length === 0) return 'td_empty_deck';
+      state.pendingChoices = choices;
+      state.drawCount = (state.drawCount || 0) + 1;
+      return null;
+    }
+
+    if (kind === 'random') {
+      const truthCards = collectCards(state, 'truth');
+      const dareCards = collectCards(state, 'dare');
+      if (truthCards.length === 0 && dareCards.length > 0) kind = 'dare';
+      else if (dareCards.length === 0 && truthCards.length > 0) kind = 'truth';
+      else kind = Math.random() < 0.5 ? 'truth' : 'dare';
+    }
+
+    const cards = poolForKind(state, kind);
+    if (cards.length === 0) return 'td_empty_deck';
+
+    const picked = cards[Math.floor(Math.random() * cards.length)];
+    const card = makeCard(picked, kind, playerIndex, playerName);
 
     state.currentCard = card;
     state.drawCount = (state.drawCount || 0) + 1;
@@ -187,8 +269,9 @@ function createTruthDare(prompts) {
   }
 
   rules.advance = function (state) {
-    if (!state.currentCard) return;
+    if (!state.currentCard && !state.pendingChoices?.length) return;
     state.currentCard = null;
+    state.pendingChoices = null;
     state.currentPlayer = (state.currentPlayer + 1) % state.players;
   };
   return rules;

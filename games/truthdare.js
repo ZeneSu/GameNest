@@ -14,7 +14,10 @@ exports.getPendingActors = state => {
 };
 // Keep the card during reconnect grace. On expiry the room advances to the next occupied seat.
 exports.onPlayerLeft = (state, index) => {
-  if (state.currentPlayer === index) state.currentCard = null;
+  if (state.currentPlayer === index) {
+    state.currentCard = null;
+    state.pendingChoices = null;
+  }
 };
 
 Object.assign(exports, require('../public/js/truthdare')(prompts));

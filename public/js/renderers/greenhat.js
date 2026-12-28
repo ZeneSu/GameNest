@@ -93,17 +93,24 @@
       : '第三人由系统虚构，所有回复仅在游戏内生效。仅限成年情侣自愿参与，可随时跳过或停止。';
     let html = `<h1>${heading}</h1><p>${title} · 2 人 · 10 轮</p>
       <p>${desc}</p>${seats()}`;
-    if (!configured) return html + (host ? limits(settings) + button('configure', '确认房间设置') : '等待房主设置强度和禁区');
+    if (!configured) {
+      return html + (host
+        ? `<h2>${playerName(0)} · 房间边界与准备</h2>` +
+          limits(settings) +
+          `<label><input type="checkbox" id="consentBoth">本人已满 18 岁且自愿参与</label>` +
+          `<div>${button('configure', '确认设置并准备')}</div>`
+        : '等待房主设置强度和禁区');
+    }
     html += `<p>房间上限 · ${levels[settings.level - 1]}，禁区 · ${settings.blocked.join('、') || '无'}</p>`;
     if (ready.every(Boolean)) {
       const together = shared || (roster.length === 2 && roster.every(p => p.connected));
       return html + (host ? button('start', together ? '开始游戏' : '等待对方重连', !together) : '等待房主开局');
     }
     if (ready[actor]) return html + '等待对方确认';
-    return html + `<h2>${playerName(actor)} · 个人边界</h2><p>取三方最低强度，合并全部禁区。请确认自己的选择。</p>
-      ${limits(settings)}<label><input type="checkbox" id="adult">本人已满 18 岁</label>
-      <label><input type="checkbox" id="voluntary">本人自愿参与</label>
-      <div>${button('agree', '确认边界并准备')}</div>`;
+    const finalConfirm = ready.filter(Boolean).length === 1;
+    return html + `<h2>${playerName(actor)} · 个人边界</h2><p>取双方最低强度，合并全部禁区。确认后自动开局。</p>
+      ${limits(settings)}<label><input type="checkbox" id="consentBoth">本人已满 18 岁且自愿参与</label>
+      <div>${button('agree', finalConfirm ? '确认边界并开局' : '确认边界并准备')}</div>`;
   }
 
   function values(numbers, delta = false) {
@@ -119,25 +126,29 @@
   }
 
   function choices(action, labels) {
-    return '<div class="row">' + labels.map(label => button(action, label)).join('') + '</div>';
+    return '<div class="row gh-choices">' + labels.map(label => {
+      const hint = action === 'wish' ? '点击直接锁定心愿' : (effects[label] || '');
+      return `<button class="gh-choice-btn" data-action="${action}" data-choice="${label}"><strong>${label}</strong>${hint ? `<small>${hint}</small>` : ''}</button>`;
+    }).join('') + '</div>';
   }
 
   function stage(actor) {
-    const { phase, round, currentPlayer, replies, reactions } = view;
+    const { phase, round, currentPlayer, replies, reactions, shared } = view;
     if (phase === 'desire') {
       if (view.chosen) return `${playerName(actor)} 的心愿已锁定，请等待对方。`;
-      return `<h2>${playerName(actor)} · 私选心愿</h2><p>希望对方怎么做？结算时一起揭晓。</p>` +
+      return `<h2>${playerName(actor)} · 私选心愿</h2><p>希望对方怎么做？点击即锁定，结算时揭晓。</p>` +
         choices('wish', actor === (round - 1) % 2 ? reactions : replies);
     }
     if (phase === 'settle') {
       return record(view.history.at(-1)) + `<h2>情侣任务</h2><blockquote>${view.task}</blockquote>
-        <p>请先征得对方同意，双方分别确认后继续。</p>` +
-        (view.answered[actor] ? '等待对方确认' : button('done', '完成任务') + button('skip', '跳过任务'));
+        <p>${shared ? '请先征得对方同意，完成后一键进入下一轮。' : '请先征得对方同意，双方分别确认后继续。'}</p>` +
+        (view.answered[actor]
+          ? '等待对方确认'
+          : button('done', shared ? '已完成 · 下一轮' : '完成任务') + button('skip', shared ? '跳过 · 下一轮' : '跳过任务'));
     }
     let html = `<h2>轮到${playerName(currentPlayer)} · ${steps[phase]}</h2><p>虚构来客发来消息</p><blockquote>${view.scene}</blockquote>`;
     if (view.reply) html += `<p>被试探者回复 · ${view.reply}</p>`;
     if (actor !== currentPlayer) return html + `等待${playerName(currentPlayer)} 选择`;
-    if (phase === 'scene') return html + button('read', '已读，选择回复');
     return html + (phase === 'reply' ? choices('reply', replies) : choices('react', reactions));
   }
 
@@ -168,13 +179,13 @@
     freeze.hidden = ['frozen', 'ending'].includes(view.phase);
     stop.hidden = view.phase !== 'frozen';
     // Keep an online player's unfinished form when the partner confirms first.
-    const form = board.querySelector('#adult') && !view.shared && board.dataset.session === view.session &&
+    const form = board.querySelector('#consentBoth') && !view.shared && board.dataset.session === view.session &&
       board.dataset.revision === String(view.revision);
     const inputs = form ? [...board.querySelectorAll('input, select')] : [];
     board.innerHTML = '<section>' + content(me.isHost) + '</section>';
     board.dataset.session = view.session;
     board.dataset.revision = view.revision;
-    if (form && board.querySelector('#adult')) {
+    if (form && board.querySelector('#consentBoth')) {
       board.querySelectorAll('input, select').forEach((field, index) => {
         if (field.type === 'checkbox') field.checked = inputs[index].checked;
         else field.value = inputs[index].value;
@@ -195,34 +206,29 @@
   }
 
   board.onclick = ({ target }) => {
-    const action = target.dataset.action;
+    const btn = target.closest?.('button[data-action]') || target;
+    const action = btn?.dataset?.action;
     if (!action || busy || !view) return;
     if (action === 'copy') return copyRoom();
     concealed = false;
     if (action === 'show') return render();
     if (action === 'configure' || action === 'agree') {
+      const agreed = !!document.getElementById('consentBoth')?.checked;
+      if (!agreed) {
+        error.textContent = '请先勾选已满 18 岁且自愿参与，或选择离开。';
+        return;
+      }
       const data = {
         level: Number(document.getElementById('level').value),
-        blocked: [...board.querySelectorAll('[name=blocked]:checked')].map(input => input.value)
+        blocked: [...board.querySelectorAll('[name=blocked]:checked')].map(input => input.value),
+        adult: true,
+        voluntary: true,
       };
-      if (action === 'agree') {
-        data.adult = document.getElementById('adult').checked;
-        data.voluntary = document.getElementById('voluntary').checked;
-        if (!data.adult || !data.voluntary) {
-          error.textContent = '请分别确认成年和自愿参与，或选择离开。';
-          return;
-        }
-      }
       return submit(action, data);
     }
     if (['wish', 'reply', 'react'].includes(action)) {
-      const choice = target.textContent;
-      const { session, revision } = view;
-      const effect = action === 'wish' ? '锁定心愿，结算时揭晓' : effects[choice];
-      return PartyUI.dialog(`确认选择「${choice}」？`, `将${effect}。取消可重新选择。`, () => {
-        if (busy || concealed || view?.session !== session || view.revision !== revision) return;
-        submit(action, { choice });
-      });
+      const choice = btn.dataset.choice || btn.textContent;
+      return submit(action, { choice });
     }
     submit(action);
   };

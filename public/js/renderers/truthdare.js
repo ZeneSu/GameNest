@@ -20,6 +20,7 @@
             '<div class="td-card-text" id="tdCardText">' + t('td_card_prompt') + '</div>' +
             '<div class="td-card-deck" id="tdCardDeck">' + t('td_card_deck') + '</div>' +
           '</div>' +
+          '<div class="td-choices" id="tdChoices" hidden></div>' +
           '<strong id="tdTurn" aria-live="polite"></strong>' +
           '<div class="td-actions" id="tdActions"></div>' +
           '<div class="td-hint" id="tdHint"></div>' +
@@ -45,6 +46,19 @@
           '.td-card-text{position:relative;font-size:25px;font-weight:900;line-height:1.45;max-width:520px;}' +
           '.td-card-deck{position:relative;margin-top:16px;color:rgba(255,255,255,.68);font-size:13px;}' +
           '.td-actions{width:100%;display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;}' +
+          '.td-choices{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:12px;}' +
+          '.td-choices[hidden]{display:none;}' +
+          '.td-choice-card{border:1px solid var(--border);border-radius:20px;padding:16px 14px;background:var(--surface);color:var(--text);text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow-sm);transition:transform .14s,border-color .14s,box-shadow .14s;}' +
+          '.td-choice-card:not(:disabled):hover{transform:translateY(-2px);border-color:var(--accent);box-shadow:0 10px 24px rgba(0,0,0,.22);}' +
+          '.td-choice-card:disabled{opacity:.7;cursor:default;}' +
+          '.td-choice-card.truth{border-top:3px solid #3b5b92;}' +
+          '.td-choice-card.dare{border-top:3px solid #b85f4a;}' +
+          '.td-choice-head{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;color:var(--text-muted);}' +
+          '.td-choice-badge{padding:2px 8px;border-radius:999px;font-size:12px;font-weight:800;color:#fff;}' +
+          '.td-choice-badge.truth{background:#3b5b92;}.td-choice-badge.dare{background:#b85f4a;}' +
+          '.td-choice-text{font-size:16px;font-weight:700;line-height:1.5;color:var(--text);flex:1;}' +
+          '.td-choice-cta{font-size:13px;font-weight:800;color:var(--accent);}' +
+          '.td-actions.single{grid-template-columns:1fr;}' +
           '.td-btn{border:0;border-radius:18px;padding:15px 8px;font-size:16px;font-weight:900;cursor:pointer;color:#fff;box-shadow:0 8px 20px rgba(0,0,0,.16);transition:transform .1s,filter .15s;}' +
           '.td-btn:disabled{opacity:.5;cursor:default;}.td-actions.finish{grid-template-columns:1fr 1fr;}' +
           '.td-btn:active{transform:scale(.96);filter:brightness(.94);}' +
@@ -62,7 +76,7 @@
           '.td-history-meta{color:var(--text-muted);font-size:12px;margin-top:2px;}' +
           '@keyframes tdPop{0%{transform:scale(.98);opacity:.85;}60%{transform:scale(1.015);}100%{transform:scale(1);opacity:1;}}' +
           '@media(orientation:landscape) and (max-height:540px){.td-hero{display:none;}.td-card{min-height:0;padding:14px 20px;}.td-card-type{margin-bottom:6px;}.td-card-text{font-size:19px;}.td-card-deck{margin-top:6px;}.td-btn{padding:11px 8px;}}' +
-          '@media(max-width:520px){.td-actions{grid-template-columns:1fr;}.td-card-text{font-size:22px;}.td-hero h2{font-size:23px;}.td-card{min-height:200px;}}');
+          '@media(max-width:520px){.td-actions,.td-choices{grid-template-columns:1fr;}.td-card-text{font-size:22px;}.td-hero h2{font-size:23px;}.td-card{min-height:200px;}}');
     },
 
     render: function(state, container, playerIndex) {
@@ -70,21 +84,25 @@
       var typeEl = document.getElementById('tdCardType');
       var textEl = document.getElementById('tdCardText');
       var deckEl = document.getElementById('tdCardDeck');
+      var choicesEl = document.getElementById('tdChoices');
       var hintEl = document.getElementById('tdHint');
       var historyEl = document.getElementById('tdHistory');
 
       var turn = document.getElementById('tdTurn');
       var actions = document.getElementById('tdActions');
+      var enabled = false;
       if (state && turn && actions) {
         var absent = state._absentSeats || [];
         var paused = state.players - absent.length < 2;
         turn.textContent = paused ? t('td_wait_players') : tf('td_turn', seatName(state.currentPlayer));
-        var enabled = !paused && state.currentPlayer === playerIndex && !absent.includes(playerIndex);
+        enabled = !paused && state.currentPlayer === playerIndex && !absent.includes(playerIndex);
         renderActions(actions, state, enabled);
       }
 
+      var pendingChoices = state && Array.isArray(state.pendingChoices) && state.pendingChoices.length ? state.pendingChoices : null;
       if (state && state.currentCard && cardEl && typeEl && textEl && deckEl) {
         var card = state.currentCard;
+        cardEl.hidden = false;
         cardEl.className = 'td-card ' + card.kind + ' pop';
         setTimeout(function() { if (cardEl) cardEl.classList.remove('pop'); }, 360);
         typeEl.textContent = card.kind === 'truth' ? t('td_truth') : t('td_dare');
@@ -92,11 +110,28 @@
         var playerName = card.playerName || seatName(card.player);
         deckEl.textContent = playerName + ' ' + t('td_drawn_by') + ' · ' + pickDeckName(card);
         deckEl.insertAdjacentHTML('afterbegin', PartyUI.avatar(card.player, playerName));
+      } else if (pendingChoices && cardEl && typeEl && textEl && deckEl) {
+        cardEl.hidden = false;
+        cardEl.className = 'td-card';
+        typeEl.textContent = t('td_pick_title');
+        textEl.textContent = enabled ? t('td_pick_prompt') : tf('td_pick_wait', seatName(state.currentPlayer));
+        deckEl.textContent = t('td_card_deck');
       } else if (cardEl && typeEl && textEl && deckEl) {
+        cardEl.hidden = false;
         cardEl.className = 'td-card';
         typeEl.textContent = '待翻牌';
         textEl.textContent = t('td_card_prompt');
         deckEl.textContent = t('td_card_deck');
+      }
+
+      if (choicesEl) {
+        if (pendingChoices) {
+          choicesEl.hidden = false;
+          renderChoices(choicesEl, state, pendingChoices, enabled);
+        } else {
+          choicesEl.hidden = true;
+          choicesEl.replaceChildren();
+        }
       }
 
       if (hintEl) {
@@ -129,21 +164,49 @@
     return player?.name || (window.getPlayerName ? window.getPlayerName(index) : t('player') + (index + 1));
   }
 
+  function renderChoices(choicesEl, state, pendingChoices, enabled) {
+    choicesEl.replaceChildren();
+    var buttons = pendingChoices.map(function(card, index) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'td-choice-card ' + card.kind;
+      button.disabled = !enabled;
+      var kindLabel = card.kind === 'truth' ? t('td_truth') : t('td_dare');
+      button.innerHTML =
+        '<div class="td-choice-head">' +
+          '<span class="td-choice-badge ' + card.kind + '">' + escapeHtml(kindLabel) + '</span>' +
+          '<span>' + escapeHtml(pickDeckName(card)) + '</span>' +
+        '</div>' +
+        '<div class="td-choice-text">' + escapeHtml(pickCardText(card)) + '</div>' +
+        '<div class="td-choice-cta">' + (enabled ? escapeHtml(t('td_pick_btn')) : escapeHtml('备选牌 ' + (index + 1))) + '</div>';
+      button.onclick = function() {
+        if (button.disabled) return;
+        buttons.forEach(function(b) { b.disabled = true; });
+        window.makeGameMove({ action: 'pick', index: index, drawCount: state.drawCount });
+        setTimeout(function() { buttons.forEach(function(b) { b.disabled = false; }); }, 1500);
+      };
+      choicesEl.appendChild(button);
+      return button;
+    });
+  }
+
   function renderActions(actions, state, enabled) {
     var finishing = !!state.currentCard;
-    var choices = finishing ? ['complete', 'skip'] : ['truth', 'random', 'dare'];
+    var picking = !finishing && Array.isArray(state.pendingChoices) && state.pendingChoices.length > 0;
+    var choices = finishing ? ['complete', 'skip'] : (picking ? ['skip'] : ['truth', 'random', 'dare']);
     actions.classList.toggle('finish', finishing);
+    actions.classList.toggle('single', picking);
     actions.replaceChildren();
     var buttons = choices.map(function(choice) {
       var button = document.createElement('button');
-      var style = finishing ? (choice === 'complete' ? 'truth' : 'dare') : choice;
+      var style = finishing ? (choice === 'complete' ? 'truth' : 'dare') : (picking ? 'dare' : choice);
       button.className = 'td-btn ' + style;
       button.textContent = t('td_' + choice);
       button.disabled = !enabled;
       button.onclick = function() {
         if (button.disabled) return;
         buttons.forEach(b => { b.disabled = true; });
-        var move = finishing ? { action: choice } : { action: 'draw', kind: choice };
+        var move = (finishing || picking) ? { action: choice } : { action: 'deal', kind: choice };
         window.makeGameMove({ ...move, drawCount: state.drawCount });
         // Recover if a frozen room rejects the move without sending a new view.
         setTimeout(() => buttons.forEach(b => { b.disabled = false; }), 1500);

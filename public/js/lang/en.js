@@ -545,6 +545,10 @@
     'td_deck_default': 'deck',
     'td_history_empty': 'No cards drawn yet',
     'td_decks_enabled': '%s decks enabled · draws sync to everyone',
+    'td_pick_title': 'Pick 1 of 2',
+    'td_pick_prompt': 'Choose one of the two cards below',
+    'td_pick_btn': 'Pick this card',
+    'td_pick_wait': 'Waiting for %s to pick 1 of 2 cards…',
     // ---- 24 Game ----
     'tf_undo': 'Undo',
     'tf_clear': 'Clear',
