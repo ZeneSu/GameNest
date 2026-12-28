@@ -38,7 +38,8 @@ function draw(hand) {
 function enter(s, phase, actor) {
   s.phase = phase;
   s.currentPlayer = actor;
-  s.handoff = s.shared && actor >= 0;
+  // Only private wish selection requires a pass-device handoff mask on shared screens.
+  s.handoff = s.shared && phase === 'desire' && actor >= 0;
 }
 
 function finish(s) {
@@ -96,14 +97,17 @@ function settle(s, reaction) {
 
 function lobby(s, move, actor, host, together) {
   if (move.action === 'configure' && host && validLimits(move)) {
+    const hasConsent = move.adult !== undefined || move.voluntary !== undefined;
+    if (hasConsent && (move.adult !== true || move.voluntary !== true)) return invalid;
     s.settings = { level: move.level, blocked: move.blocked };
     s.configured = true;
-    s.consent = [null, null];
-    enter(s, 'lobby', 0);
+    s.consent = hasConsent ? [{ level: move.level, blocked: move.blocked }, null] : [null, null];
+    enter(s, 'lobby', hasConsent ? 1 : 0);
   } else if (move.action === 'agree' && s.configured && !s.consent[actor] &&
       move.adult === true && move.voluntary === true && validLimits(move)) {
     s.consent[actor] = { level: move.level, blocked: move.blocked };
-    enter(s, 'lobby', s.consent.indexOf(null));
+    if (s.consent.every(Boolean) && together) start(s);
+    else enter(s, 'lobby', s.consent.indexOf(null));
   } else if (move.action === 'start' && host && together && s.consent.every(Boolean)) {
     start(s);
   } else return invalid;
@@ -124,20 +128,22 @@ function play(s, move, actor) {
     s.wishes[actor] = choice;
     if (s.wishes.every(Boolean)) {
       s.scene = draw(s.decks.scenes);
-      enter(s, 'scene', tested);
+      enter(s, 'reply', tested);
     } else enter(s, 'desire', 1 - actor);
-  } else if (s.phase === 'scene' && action === 'read' && actor === tested) {
-    enter(s, 'reply', tested);
-    s.handoff = false;
   } else if (s.phase === 'reply' && action === 'reply' && actor === tested && replies.includes(choice)) {
     s.reply = choice;
     enter(s, 'reaction', 1 - tested);
   } else if (s.phase === 'reaction' && action === 'react' && actor !== tested && reactions.includes(choice)) {
     settle(s, choice);
   } else if (s.phase === 'settle' && ['done', 'skip'].includes(action) && !s.responses[actor]) {
-    s.responses[actor] = action;
-    if (s.responses.every(Boolean)) nextRound(s);
-    else enter(s, 'settle', 1 - actor);
+    if (s.shared) {
+      s.responses = [action, action];
+      nextRound(s);
+    } else {
+      s.responses[actor] = action;
+      if (s.responses.every(Boolean)) nextRound(s);
+      else enter(s, 'settle', 1 - actor);
+    }
   } else return invalid;
   return null;
 }
@@ -146,8 +152,7 @@ function handleMove(move, s, seat, host = false, together = true) {
   if (![0, 1].includes(seat) || (s.shared && seat !== 0) || move?.session !== s.session) return invalid;
   const { action } = move;
   const fields = ['session', 'revision', 'action'];
-  if (['configure', 'agree'].includes(action)) fields.push('level', 'blocked');
-  if (action === 'agree') fields.push('adult', 'voluntary');
+  if (['configure', 'agree'].includes(action)) fields.push('level', 'blocked', 'adult', 'voluntary');
   if (['wish', 'reply', 'react'].includes(action)) fields.push('choice');
   if (Object.keys(move).some(key => !fields.includes(key))) return invalid;
   // A stop can cross a phase change, even a final settlement, but never a restart.
@@ -164,7 +169,7 @@ function handleMove(move, s, seat, host = false, together = true) {
   if (s.frozenBy !== null) {
     if (action !== 'resume' || seat !== s.frozenBy) return invalid;
     s.frozenBy = null;
-    if (s.shared && s.currentPlayer >= 0) s.handoff = true;
+    if (s.shared && s.phase === 'desire' && s.currentPlayer >= 0) s.handoff = true;
     s.revision++;
     return null;
   }

@@ -298,7 +298,7 @@ test('couple mode yields zero blacklisted terms across all 20 games decks, tasks
   assert.equal(ghGame.handleMove({ session: gh.session, revision: gh.revision, action: 'configure', level: 3, blocked: [] }, gh, 0, true), null);
   assert.equal(ghGame.handleMove({ session: gh.session, revision: gh.revision, action: 'agree', level: 3, blocked: [], adult: true, voluntary: true }, gh, 0, true), null);
   assert.equal(ghGame.handleMove({ session: gh.session, revision: gh.revision, action: 'agree', level: 3, blocked: [], adult: true, voluntary: true }, gh, 1, false), null);
-  assert.equal(ghGame.handleMove({ session: gh.session, revision: gh.revision, action: 'start' }, gh, 0, true), null);
+  assert.equal(gh.phase, 'desire');
   assert.equal(gh.decks.scenes.pool.length, 36);
   assert.equal(gh.decks.tasks.pool.length, 23);
   assertClean(gh.decks.scenes.pool, 'greenhat couple scenes');

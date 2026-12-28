@@ -25,6 +25,7 @@
   }
   const key = currentMode() === 'couple' ? 'gn.partyLudo.couple.v1' : 'gn.partyLudo.v1';
   let root, state, me, library, animation, lastRoll, lastFace, loading, pendingResult, dismissedRoll;
+  let armedItem = null;
   let settings = { count: currentMode() === 'couple' ? 2 : 3, seats: [], edits: [] };
 
   function save() {
@@ -277,17 +278,58 @@
     return html + '<div class="pl-goal" role="img" aria-label="终点" style="grid-area:7/7"></div>';
   }
 
-  function move(action) {
-    if (!local) return window.makeGameMove({ action });
+  function move(action, extra = {}) {
+    const payload = { action, ...extra };
+    if (!local) return window.makeGameMove(payload);
     const mode = currentMode();
-    rules.handleMove({ action }, state, state.card?.executor ?? state.currentPlayer, permittedThemes(), Math.random, mode);
+    const err = rules.handleMove(payload, state, state.card?.executor ?? state.currentPlayer, permittedThemes(), Math.random, mode);
+    if (err) return;
+    armedItem = null;
     save();
     board();
+  }
+
+  function playerItems(player) {
+    return player?.items || { boost: 1, shield: 1, swap: 1 };
+  }
+
+  function itemsPanel(active, canAct) {
+    if (state.winner !== null || active === null) return '';
+    const meSeat = local ? active : me;
+    const player = state.players[meSeat];
+    if (!player || player.left) return '';
+    const items = playerItems(player);
+    const usable = !state.card && canAct && meSeat === active;
+    const swapTargets = state.players
+      .map((other, idx) => ({ other, idx }))
+      .filter(({ other, idx }) => idx !== active && !other.left && other.step !== player.step);
+    const buttons = (rules.ITEM_ORDER || ['boost', 'shield', 'swap']).map(id => {
+      const info = rules.ITEMS?.[id] || { name: id, short: '', desc: '' };
+      const count = items[id] ?? 0;
+      const isArmed = usable && armedItem === id;
+      const disabled = !usable || count <= 0 || (id === 'swap' && swapTargets.length === 0);
+      return `<button type="button" class="pl-item-btn${isArmed ? ' is-armed' : ''}" data-item="${id}" title="${escape(info.desc)}" ${disabled ? 'disabled' : ''}>
+        <span class="pl-item-name">${escape(info.name)}</span>
+        <small>${escape(info.short)} · ×${count}</small>
+      </button>`;
+    }).join('');
+    const swapPicker = usable && armedItem === 'swap' && swapTargets.length > 0
+      ? `<div class="pl-swap-targets"><small>选择换位目标：</small>${swapTargets.map(({ other, idx }) =>
+          `<button type="button" class="pl-swap-target" data-swap-target="${idx}">${escape(other.config?.name || ('玩家' + (idx + 1)))} (${other.step}/52)</button>`
+        ).join('')}</div>`
+      : '';
+    const hint = usable && armedItem && armedItem !== 'swap'
+      ? `<small class="pl-item-hint">已装备「${escape(rules.ITEMS[armedItem].name)}」· ${escape(rules.ITEMS[armedItem].desc)}</small>`
+      : (state.lastItem?.item === 'shield' && state.lastItem.saved
+        ? '<small class="pl-item-hint">🛡️ 护盾生效：已免除退步惩罚</small>'
+        : '');
+    return `<div class="pl-items" aria-label="道具选择"><div class="pl-item-row">${buttons}</div>${swapPicker}${hint}</div>`;
   }
 
   function board() {
     clearTimeout(animation);
     const { players, currentPlayer, card, winner } = state;
+    if (card || winner !== null) armedItem = null;
     // Older saved boards retained the last roll between tasks.
     const roll = card || winner !== null ? state.roll : null;
     const name = i => PartyUI.avatar(i, players[i].config.name) + escape(players[i].config.name);
@@ -297,12 +339,16 @@
     const prefix = card ? '执行 · ' : (roll || state.rollCount ? '轮到 ' : '先手 · ');
     const turn = winner !== null ? escape(turnName) + ' 获胜' : prefix + escape(turnName);
     const canAct = local || me === active;
-    const animate = roll && lastRoll !== undefined && roll.number !== lastRoll && (card || winner !== null);
+    const isSwapRoll = roll?.item === 'swap';
+    const animate = !isSwapRoll && roll && lastRoll !== undefined && roll.number !== lastRoll && (card || winner !== null);
     const face = roll?.face;
     if (Number.isInteger(face) && face >= 1 && face <= 6) lastFace = face;
-    const displayFace = face || lastFace || 5;
-    const action = card ? '查看任务' : '掷骰';
-    const buttonText = roll ? `${face} 点 · ${winner !== null ? '已到达' : action}` : (canAct ? action : '等待掷骰');
+    const displayFace = (face >= 1 && face <= 6) ? face : (lastFace || 5);
+    const action = card ? '查看任务' : (armedItem === 'boost' ? '疾风掷骰' : armedItem === 'shield' ? '护盾掷骰' : '掷骰');
+    const faceLabel = roll
+      ? (isSwapRoll ? '换位' : (roll.bonus ? `${face}+${roll.bonus} 点` : `${face} 点`))
+      : '';
+    const buttonText = roll ? `${faceLabel} · ${winner !== null ? '已到达' : action}` : (canAct ? action : '等待掷骰');
     lastRoll = roll?.number ?? 0;
     root.innerHTML = `<section class="pl-board">
       <div class="pl-track">${track(active)}${players.map((player, i) => player.left ? '' :
@@ -312,21 +358,42 @@
         <div class="pl-dock">
           <strong class="party-handoff" aria-live="polite">${PartyUI.avatar(turnSeat, turnName)}<span>${turn}</span></strong>
           ${local ? '<button id="stopFlight">返回配置</button>' : ''}
-          <button id="rollFlight" class="pl-roll-btn" aria-label="${action}${roll ? ' · ' + face + ' 点' : ''}" ${(card ? animate : !canAct || winner !== null) ? 'disabled' : ''}>
+          <button id="rollFlight" class="pl-roll-btn" aria-label="${action}${roll ? ' · ' + faceLabel : ''}" ${(card ? animate : !canAct || winner !== null) ? 'disabled' : ''}>
             <span class="pl-die" data-face="${displayFace}" aria-hidden="true" style="--roll-duration:${rollDuration}ms">${pips[displayFace - 1].map(pos =>
               `<i style="grid-area:${Math.ceil(pos / 3)}/${(pos - 1) % 3 + 1}"></i>`).join('')}</span><span class="pl-roll-label">${buttonText}</span></button>
         </div>
+        ${itemsPanel(active, canAct)}
         <footer>${players.map((p, i) => p.left ? '' :
           `<span class="pl-score${i === active ? ' pl-active' : ''}" data-score-seat="${i}" style="--seat:${colors[i]}"><b>${i+1}</b><span>${name(i)}</span><small>${animate && i === roll.seat ? roll.from : p.step}/52</small></span>`).join('')}</footer>
       </aside>
     </section>`;
     if (local) root.querySelector('#stopFlight').onclick = () => {
       clearTimeout(animation);
+      armedItem = null;
       lastRoll = state.roll?.number ?? 0;
       setup();
     };
+    root.querySelectorAll?.('[data-item]')?.forEach(btn => {
+      btn.onclick = () => {
+        const id = btn.dataset.item;
+        armedItem = armedItem === id ? null : id;
+        board();
+      };
+    });
+    root.querySelectorAll?.('[data-swap-target]')?.forEach(btn => {
+      btn.onclick = () => {
+        const target = Number(btn.dataset.swapTarget);
+        armedItem = null;
+        move('use_item', { item: 'swap', target });
+      };
+    });
     const dice = root.querySelector('#rollFlight');
-    dice.onclick = () => card ? showCard(canAct) : move('roll');
+    dice.onclick = () => {
+      if (card) return showCard(canAct);
+      const item = armedItem === 'boost' || armedItem === 'shield' ? armedItem : undefined;
+      armedItem = null;
+      move('roll', item ? { item } : {});
+    };
     if (!animate) return finishRoll(canAct);
     const piece = root.querySelector(`.pl-piece[data-seat="${roll.seat}"]`);
     const score = root.querySelector(`.pl-score[data-score-seat="${roll.seat}"] small`);
@@ -368,16 +435,32 @@
   function showCard(canAct) {
     const card = state.card;
     if (!card) return;
+    const executor = state.players[card.executor];
+    const shieldCount = playerItems(executor).shield || 0;
+    const rewardNote = card.rewardItem && rules.ITEMS?.[card.rewardItem]
+      ? `<small class="pl-item-reward">✦ 幸运格补给：获得「${escape(rules.ITEMS[card.rewardItem].name)}」×1</small>`
+      : '';
+    const shieldNote = card.shielded ? '<small class="pl-item-reward">🛡️ 护盾已激活：拒绝本任务免退步</small>' : '';
+    const rejectLabel = card.shielded
+      ? '护盾免罚拒绝'
+      : `拒绝（${card.collision ? '回到起点' : '退后两步'}）`;
+    const shieldBtn = !card.shielded && shieldCount > 0
+      ? `<button id="shieldReject" class="pl-shield-btn" ${canAct ? '' : 'disabled'}>使用护盾免罚拒绝（×${shieldCount}）</button>`
+      : '';
     const modal = dialog(`<small>${card.collision ? '不期而遇' : card.lucky ? '幸运格' : '任务卡'} · ${escape(card.source)}</small>
-      <h2>${escape(state.players[card.executor].config.name)} 执行</h2>
+      <h2>${escape(executor.config.name)} 执行</h2>
       <p>${escape(card.text)}</p>
-      <footer class="pl-task-actions"><button id="rejectFlight" ${canAct ? '' : 'disabled'}>拒绝（${card.collision ? '回到起点' : '退后两步'}）</button>
+      ${rewardNote}${shieldNote}
+      <footer class="pl-task-actions"><button id="rejectFlight" ${canAct ? '' : 'disabled'}>${rejectLabel}</button>
       <button class="primary" ${canAct ? '' : 'disabled'}>接受任务</button></footer>
+      ${shieldBtn}
       <button id="hideTask">暂时关闭</button>`, true);
     const number = state.roll.number;
     modal.addEventListener('close', () => { dismissedRoll = number; });
     modal.querySelector('#hideTask').onclick = () => modal.close();
     modal.querySelector('#rejectFlight').onclick = () => move('reject');
+    const shieldReject = modal.querySelector('#shieldReject');
+    if (shieldReject) shieldReject.onclick = () => move('reject', { useShield: true });
     modal.querySelector('.primary').onclick = () => move('accept');
   }
 
@@ -438,6 +521,7 @@
         if (!root) return;
         clearTimeout(animation);
         animation = pendingResult = null;
+        armedItem = null;
         lastRoll = dismissedRoll = undefined;
         lastFace = null;
         settings.seats = [];

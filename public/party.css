@@ -209,6 +209,44 @@ body #tdCard { background: linear-gradient(135deg, #28211e, #171311); color: var
 body .td-btn.truth { background: var(--accent-dim); color: var(--text); }
 body .td-btn.dare { background: var(--wine); color: var(--on-wine, #FFFCF7); }
 body .td-btn.random { background: var(--accent); color: var(--velvet); }
+.td-local-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.ps-panel .td-choice-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  text-align: left;
+  padding: 14px 12px;
+  margin: 0;
+  max-width: 100%;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.ps-panel .td-choice-card.truth { border-top: 3px solid #3b5b92; }
+.ps-panel .td-choice-card.dare { border-top: 3px solid #b85f4a; }
+.ps-panel .td-choice-badge {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: #3b5b92;
+}
+.ps-panel .td-choice-badge.dare { background: #b85f4a; }
+.ps-panel .td-choice-text { font-size: 15px; line-height: 1.5; flex: 1; }
+.ps-panel .td-choice-cta { font-size: 13px; font-weight: 700; color: var(--accent); }
+@media (max-width: 520px) {
+  .td-local-choices { grid-template-columns: 1fr; }
+}
 
 :root[data-theme="light"] .party-card {
   background: #FFFCF7;
