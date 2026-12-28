@@ -1,6 +1,7 @@
 'use strict';
 
 const { randomInt } = require('node:crypto');
+const PartyMode = require('../public/js/party-mode');
 
 const cards = [];
 function add(level, prompts) {
@@ -82,8 +83,11 @@ function initGame(state, count) {
   if (![2, 3, 4].includes(count)) throw new RangeError('需要 2 至 4 人');
   const level = state._options?.level ?? 1;
   if (![1, 2, 3].includes(level)) throw new RangeError('无效等级');
+  const mode = state._mode || state._options?.mode || 'swap';
+  const activeCards = PartyMode.filterList(cards, mode, card => card.text);
   Object.assign(state, {
-    shared: !!state._options?.shared, level, deck: cards.filter(card => card.level <= level),
+    _mode: mode,
+    shared: !!state._options?.shared, level, deck: activeCards.filter(card => card.level <= level),
     players: Array.from({ length: count }, () => ({ score: 0 })),
     round: 0, frozenBy: null, winner: null, winners: [], notice: '', revision: state.revision + 1
   });

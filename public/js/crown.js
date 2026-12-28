@@ -1,5 +1,6 @@
 const Crown = (() => {
   const server = typeof module === 'object';
+  const modeLib = server ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
   const presets = server ? require('./party-roles') : ROLE_PRESETS;
   const random = server ? require('node:crypto').randomInt : max => Math.floor(Math.random() * max);
   // Keep the entire deal out of serializable state, including debug and lobby paths.
@@ -42,21 +43,25 @@ const Crown = (() => {
     }
   };
 
-  function roles(count) {
+  function roles(count, mode = 'swap') {
+    if (![2, 3, 4].includes(count)) throw new RangeError('需要 2–4 人');
+    if (modeLib && modeLib.isCouple(mode)) return modeLib.coupleRoles(count);
     if (count === 2) return ['恋人甲', '恋人乙'];
     if (count === 3) return Object.values(presets['3p_hwb']);
     if (count === 4) return Object.values(presets['4p_swap']);
     throw new RangeError('需要 2–4 人');
   }
 
-  function templates(count, cap) {
-    const theme = count === 2 ? themes.couple : themes.masquerade;
-    return levels.slice(0, levels.indexOf(cap) + 1).flatMap(level =>
+  function templates(count, cap, mode = 'swap') {
+    const couple = modeLib && modeLib.isCouple(mode);
+    const theme = couple || count === 2 ? themes.couple : themes.masquerade;
+    const list = levels.slice(0, levels.indexOf(cap) + 1).flatMap(level =>
       theme[level].map((text, index) => ({ id: level + index, level, text })));
+    return couple ? modeLib.filterList(list, mode, card => card.text) : list;
   }
 
-  function initGame(state, count, cap = 'light') {
-    const labels = roles(count);
+  function initGame(state, count, cap = 'light', mode = state._mode || 'swap') {
+    const labels = roles(count, mode);
     const numbers = labels.map((_, i) => i + 1);
     for (let i = count - 1; i > 0; i--) {
       const j = random(i + 1);
@@ -64,6 +69,7 @@ const Crown = (() => {
     }
     deals.set(state, { numbers, king: random(count) });
     Object.assign(state, {
+      _mode: mode,
       roles: labels, cap, phase: 'command', command: null, winner: null,
       round: (state.round || 0) + 1, revision: (state.revision ?? random(1000000000)) + 1
     });
@@ -102,14 +108,14 @@ const Crown = (() => {
         move?.revision !== state.revision) return invalid;
     if (move.action === 'skip' && deals.has(state)) {
       state.skippedRounds = [state.round, ...(state.skippedRounds || [])].slice(0, 12);
-      initGame(state, count, state.cap);
+      initGame(state, count, state.cap, state._mode);
     } else if (move.action === 'next' && ['skipped', 'cancelled', 'done'].includes(state.phase)) {
-      initGame(state, count, state.cap);
+      initGame(state, count, state.cap, state._mode);
     } else if (move.action === 'complete' && state.phase === 'execute') {
       if (!state.command.targets.includes(deals.get(state).numbers[seat])) return invalid;
       finish(state, 'done');
     } else if (move.action === 'issue' && state.phase === 'command' && deals.get(state).king === seat) {
-      const card = templates(count, state.cap).find(item => item.id === move.id);
+      const card = templates(count, state.cap, state._mode).find(item => item.id === move.id);
       const { a, b } = move;
       if (!card || a === b || ![a, b].every(n => Number.isInteger(n) && n >= 1 && n <= count)) return invalid;
       state.command = {

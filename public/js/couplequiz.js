@@ -1,5 +1,6 @@
 const CoupleQuiz = (() => {
   const node = typeof module === 'object';
+  const modeLib = node ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
   const deck = node ? require('./couplequiz-deck') : CoupleQuizDeck;
   const roles = node ? require('./ghostcard').roles : OldMaid.roles;
   const levels = ['light', 'medium', 'heavy'];
@@ -16,7 +17,10 @@ const CoupleQuiz = (() => {
 
   function draw(state) {
     const table = tables.get(state);
-    const pool = deck.filter(q => levels.indexOf(q.level) <= levels.indexOf(state.cap) && !table.used.has(q));
+    const activeDeck = modeLib && modeLib.isCouple(table.mode)
+      ? modeLib.filterList(deck, table.mode, q => [q.prompt, ...(q.options || [])])
+      : deck;
+    const pool = activeDeck.filter(q => levels.indexOf(q.level) <= levels.indexOf(state.cap) && !table.used.has(q));
     state.question = pool[randomIndex(pool.length)];
     table.used.add(state.question);
     table.answers = state.roles.map(() => null);
@@ -25,17 +29,17 @@ const CoupleQuiz = (() => {
     state.revision++;
   }
 
-  function initGame(state, count, cap = 'light', total = 10) {
+  function initGame(state, count, cap = 'light', total = 10, mode = state._mode || 'swap') {
     if (!levels.includes(cap) || ![5, 10, 15].includes(total)) throw new RangeError('无效的问答设置');
     const pairs = [[0, 1]];
     if (count === 3) pairs.push([0, 2]);
     if (count === 4) pairs.push([2, 3]);
     Object.assign(state, {
-      roles: roles(count), cap, total, revision: randomIndex(2 ** 32) * 100,
+      roles: roles(count, mode), cap, total, revision: randomIndex(2 ** 32) * 100,
       history: [], winner: null,
       pairs: pairs.map(seats => ({ seats, points: 0, streak: 0, matches: 0 }))
     });
-    tables.set(state, { used: new Set() });
+    tables.set(state, { used: new Set(), mode });
     draw(state);
   }
 
@@ -47,12 +51,12 @@ const CoupleQuiz = (() => {
     return true;
   }
 
-  function rate(matches, total) {
+  function rate(matches, total, mode = 'swap') {
     const ratio = matches / total;
     if (ratio === 1) return '每一次都想到一起';
     if (ratio >= 0.8) return '一个眼神就懂';
     if (ratio >= 0.5) return '常常不谋而合';
-    return '还有好多故事可以交换';
+    return modeLib && modeLib.isCouple(mode) ? '还有好多故事可以分享' : '还有好多故事可以交换';
   }
 
   function score(pair, answers) {
@@ -70,7 +74,8 @@ const CoupleQuiz = (() => {
     if (state.phase === 'reveal') {
       if (state.history.length === state.total) {
         state.phase = 'over';
-        state.pairs.forEach(pair => { pair.rating = rate(pair.matches, state.total); });
+        const tableMode = tables.get(state)?.mode || state._mode || 'swap';
+        state.pairs.forEach(pair => { pair.rating = rate(pair.matches, state.total, tableMode); });
         state.revision++;
       } else draw(state);
       return;

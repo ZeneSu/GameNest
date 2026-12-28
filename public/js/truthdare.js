@@ -1,5 +1,6 @@
 // Both room play and pass-and-play draw from the same loaded prompt list.
 function createTruthDare(prompts) {
+  const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
   const rules = {};
   // Keep GameNest deck keys for existing rooms and clients.
   const intensityDecks = { light: 'icebreaker', medium: 'party', heavy: 'deep' };
@@ -29,10 +30,12 @@ function createTruthDare(prompts) {
 
   rules.initGame = function (state, playerCount) {
     const options = state._options || {};
+    const mode = state._mode || options.mode || 'swap';
+    state._mode = mode;
     state.players = playerCount;
     state.currentPlayer = 0;
     state.winner = null;
-    state.decks = buildDecks(options);
+    state.decks = buildDecks(options, mode);
     const intensity = options.intensity;
     state.enabledDecks = Object.hasOwn(intensityDecks, intensity)
       ? [intensityDecks[intensity]]
@@ -81,8 +84,8 @@ function createTruthDare(prompts) {
     let cards = collectCards(state, kind);
     if (cards.length === 0 && state.enabledDecks.includes('custom')) {
       // Fall back to the built-in decks for this draw only; the room's own decks stay as chosen.
-      const builtIn = buildDecks({});
-      cards = collectCards({ decks: builtIn, enabledDecks: Object.keys(builtIn) }, kind);
+      const builtIn = buildDecks({}, state._mode || 'swap');
+      cards = collectCards({ decks: builtIn, enabledDecks: Object.keys(builtIn), _mode: state._mode }, kind);
     }
     if (cards.length === 0) return 'td_empty_deck';
 
@@ -107,10 +110,10 @@ function createTruthDare(prompts) {
     return null;
   };
 
-  function buildDecks(options) {
-    const decks = cloneDecks(BUILTIN_DECKS);
-    const customTruth = splitCustomCards(options.customTruths);
-    const customDare = splitCustomCards(options.customDares);
+  function buildDecks(options, mode = 'swap') {
+    const decks = cloneDecks(BUILTIN_DECKS, mode);
+    const customTruth = filterList(splitCustomCards(options.customTruths), mode);
+    const customDare = filterList(splitCustomCards(options.customDares), mode);
     decks.custom = {
       name: '自定义',
       nameEn: 'Custom',
@@ -118,6 +121,11 @@ function createTruthDare(prompts) {
       dare: customDare,
     };
     return decks;
+  }
+
+  function filterList(list, mode) {
+    if (!modeLib || !modeLib.isCouple(mode)) return list;
+    return modeLib.filterList(list, mode, card => typeof card === 'string' ? card : [card.text, card.textEn]);
   }
 
   function normalizeEnabledDecks(enabled, decks) {
@@ -132,7 +140,8 @@ function createTruthDare(prompts) {
   }
 
   function collectCards(state, kind) {
-    const decks = state.decks && Object.keys(state.decks).length ? state.decks : buildDecks({});
+    const mode = state._mode || state._options?.mode || 'swap';
+    const decks = state.decks && Object.keys(state.decks).length ? state.decks : buildDecks({}, mode);
     const enabled = normalizeEnabledDecks(state.enabledDecks, decks);
     const cards = [];
     enabled.forEach(deckKey => {
@@ -140,8 +149,10 @@ function createTruthDare(prompts) {
       if (!deck || !Array.isArray(deck[kind])) return;
       deck[kind].forEach(card => {
         if (typeof card === 'string') {
+          if (modeLib && modeLib.isCouple(mode) && modeLib.hasBlacklistedWord(card)) return;
           cards.push({ text: card, textEn: card, deck: deckKey, deckName: deck.name || deckKey, deckNameEn: deck.nameEn || deckKey });
         } else {
+          if (modeLib && modeLib.isCouple(mode) && modeLib.containsBlacklisted([card.text, card.textEn])) return;
           cards.push({ text: card.text, textEn: card.textEn || card.text, deck: deckKey, deckName: deck.name || deckKey, deckNameEn: deck.nameEn || deckKey });
         }
       });
@@ -162,14 +173,14 @@ function createTruthDare(prompts) {
     return !!deck && ((deck.truth && deck.truth.length > 0) || (deck.dare && deck.dare.length > 0));
   }
 
-  function cloneDecks(decks) {
+  function cloneDecks(decks, mode = 'swap') {
     const out = {};
     Object.keys(decks).forEach(key => {
       out[key] = {
         name: decks[key].name,
         nameEn: decks[key].nameEn || decks[key].name,
-        truth: decks[key].truth.slice(),
-        dare: decks[key].dare.slice(),
+        truth: filterList(decks[key].truth.slice(), mode),
+        dare: filterList(decks[key].dare.slice(), mode),
       };
     });
     return out;

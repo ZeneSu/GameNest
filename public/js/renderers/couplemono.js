@@ -4,6 +4,7 @@
   const status = document.getElementById('status');
   const freeze = document.getElementById('freeze');
   const roomId = new URLSearchParams(location.search).get('room');
+  let activeMode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   const tokenKey = 'couplemono-' + roomId;
   const categories = {
     flirt: '调情', roleplay: '角色扮演', fantasy: '幻想', task: '任务', truth: '真心话', reward_penalty: '彩头'
@@ -47,7 +48,9 @@
 
   function boundaries(p, setup) {
     const values = draft || view.mine || { level: 1, disabled: game.switches };
-    const names = { 吃醋: '语言吃醋 / 嫉妒', 接触: '轻度肢体接触', 代入: '第三方 / 虚拟角色代入' };
+    const names = activeMode === 'couple'
+      ? { 吃醋: '语言吃醋 / 嫉妒', 接触: '轻度肢体接触', 代入: '虚拟角色扮演' }
+      : { 吃醋: '语言吃醋 / 嫉妒', 接触: '轻度肢体接触', 代入: '第三方 / 虚拟角色代入' };
     return `<section id="limits">
       ${setup ? `<h2>请 ${escape(p.name)} 本人设置</h2>
         <div class="row"><label>昵称 / 代称<input id="nickname" maxlength="12" value="${escape(values.name ?? p.name)}"></label>
@@ -253,9 +256,11 @@
     try {
       const response = await fetch('/api/share-url?room=' + roomId);
       url = (await response.json()).url || url;
+      if (typeof PartyMode !== 'undefined') url = PartyMode.withMode(url, activeMode);
       await navigator.clipboard.writeText(url);
       status.textContent = '已复制邀请链接';
     } catch {
+      if (typeof PartyMode !== 'undefined') url = PartyMode.withMode(url, activeMode);
       window.prompt('复制邀请链接', url);
     }
   }
@@ -281,6 +286,7 @@
     if (event.detail > 1) return;
     if (action === 'setup') {
       table = game.createState();
+      table._mode = activeMode;
       const count = +root.querySelector('#count').value;
       for (let i = 0; i < count; i++) game.addSeat(table, i);
       return localRender();
@@ -352,6 +358,11 @@
       if (msg.type === 'room_joined') {
         seat = msg.playerIndex;
         joined = true;
+        if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) {
+          activeMode = msg.mode;
+          PartyMode.syncUrl(activeMode);
+          PartyMode.applyDocumentTitle('couplemono', activeMode);
+        }
       } else if (msg.type !== 'game_state') return;
       if (pending === 'freeze' && !['freeze', 'finished'].includes(msg.state.phase)) return;
       if (view?.card?.id !== msg.state.card?.id) revealed = false;

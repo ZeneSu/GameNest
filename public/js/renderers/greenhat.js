@@ -20,6 +20,7 @@
     反客为主: '接过伴侣的话题，主导剧情并结算'
   };
   let room = new URLSearchParams(location.search).get('room');
+  let activeMode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   let socket, seat, view, retry, pendingStop;
   let roster = [];
   let busy = false;
@@ -37,9 +38,13 @@
         `<label><input name="blocked" type="checkbox" value="${tag}" ${settings.blocked.includes(tag) ? 'checked' : ''}>${tag}</label>`).join('')}</fieldset>`;
   }
 
+  function isCouple() {
+    return (view?.mode || activeMode) === 'couple';
+  }
+
   function playerName(index) {
     const name = !view.shared && roster.find(player => player.index === index)?.name;
-    if (!name) return '玩家' + (index + 1);
+    if (!name) return isCouple() ? (typeof PartyMode !== 'undefined' ? PartyMode.coupleRoleLabel(index) : '玩家' + String.fromCharCode(65 + index)) : '玩家' + (index + 1);
     const span = document.createElement('span');
     span.textContent = name;
     return span.innerHTML;
@@ -82,8 +87,12 @@
   function lobby(host, actor) {
     const { configured, settings, shared, ready } = view;
     const title = shared ? '同屏传机' : '房号 ' + room + ' ' + button('copy', '复制房号');
-    let html = `<h1>情侣绿帽·心动试探</h1><p>${title} · 2 人 · 10 轮</p>
-      <p>第三人由系统虚构，所有回复仅在游戏内生效。仅限成年情侣自愿参与，可随时跳过或停止。</p>${seats()}`;
+    const heading = isCouple() ? '心动试探 · 情侣模式' : '情侣绿帽·心动试探';
+    const desc = isCouple()
+      ? '邀约消息由系统虚构，所有回复仅在游戏内生效。仅限成年情侣自愿参与，可随时跳过或停止。'
+      : '第三人由系统虚构，所有回复仅在游戏内生效。仅限成年情侣自愿参与，可随时跳过或停止。';
+    let html = `<h1>${heading}</h1><p>${title} · 2 人 · 10 轮</p>
+      <p>${desc}</p>${seats()}`;
     if (!configured) return html + (host ? limits(settings) + button('configure', '确认房间设置') : '等待房主设置强度和禁区');
     html += `<p>房间上限 · ${levels[settings.level - 1]}，禁区 · ${settings.blocked.join('、') || '无'}</p>`;
     if (ready.every(Boolean)) {
@@ -265,7 +274,7 @@
     socket.onclose = null;
     send('leave_room');
     socket.close();
-    location.replace('/');
+    location.replace(typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', activeMode) : '/');
   };
 
   function fail(message) {
@@ -286,7 +295,7 @@
     status.textContent = '正在连接房间…';
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
     socket.onopen = () => room === null
-      ? send('create_room', { game: 'greenhat', shared: true, lang: 'zh' })
+      ? send('create_room', { game: 'greenhat', shared: true, mode: activeMode, lang: 'zh' })
       : send('join_room', { game: 'greenhat', roomId: room, resumeToken: token });
     socket.onmessage = event => {
       if (leaving) return;
@@ -308,9 +317,10 @@
       }
       if (msg.type === 'room_created') {
         room = msg.roomId;
+        if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) activeMode = msg.mode;
         try {
           sessionStorage.setItem('greenhat-' + room, msg.resumeToken);
-          history.replaceState({ board: 'greenhat-' + room }, '', '?room=' + room);
+          history.replaceState({ board: 'greenhat-' + room }, '', '?room=' + room + '&mode=' + encodeURIComponent(activeMode));
         } catch {
           socket.onclose = null;
           send('leave_room');
@@ -321,6 +331,11 @@
       if (['room_created', 'room_joined'].includes(msg.type)) {
         joined = true;
         seat = msg.playerIndex;
+        if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) {
+          activeMode = msg.mode;
+          PartyMode.syncUrl(activeMode);
+          PartyMode.applyDocumentTitle('greenhat', activeMode);
+        }
         concealed = msg.type === 'room_joined';
       }
       if (msg.players) roster = msg.players;

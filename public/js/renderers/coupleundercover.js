@@ -36,9 +36,18 @@
     return PartyUI.avatarLabel(seat, nickname, `座位 ${seat + 1} · ${name(seat)}`, window.gamePlayers);
   }
 
+  function currentMode() {
+    const online = !local && (safety?.mode || window.roomCommon?.mode);
+    if (online === 'couple' || online === 'swap') return online;
+    return typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
+  }
+
   function setup() {
+    const mode = currentMode();
+    const isCouple = mode === 'couple';
+    const backHref = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', mode) : '/';
     root.innerHTML = `<section class="gc cu gc-setup">
-      <a href="/">返回大厅</a><h1>谁是卧底·情侣绿帽版</h1>
+      <a href="${backHref}">返回大厅</a><h1>${isCouple ? '谁是卧底 · 情侣模式' : '谁是卧底·情侣绿帽版'}</h1>
       <p>18+ · 同屏传机 · 自愿参与，可暂停或跳过任何任务。</p>
       <form>
         <p>至少3人，2人不能开局</p>
@@ -64,7 +73,7 @@
     function updateNames() {
       const fields = root.querySelector('.cu-names');
       const previous = [...fields.querySelectorAll('input')].map(field => field.value);
-      fields.innerHTML = CoupleUndercover.roles(Number(count.value)).map((role, i) =>
+      fields.innerHTML = CoupleUndercover.roles(Number(count.value), mode).map((role, i) =>
         `<label>${role}<input maxlength="12" placeholder="玩家 ${i + 1}"></label>`).join('');
       fields.querySelectorAll('input').forEach((field, i) => { field.value = previous[i] || ''; });
       updateSettings();
@@ -87,8 +96,8 @@
 
   function start() {
     skipped = false;
-    table = {};
-    CoupleUndercover.initGame(table, names.length, cap, settings, drawKey);
+    table = { _mode: currentMode() };
+    CoupleUndercover.initGame(table, names.length, cap, settings, drawKey, undefined, currentMode());
     refresh();
   }
 
@@ -185,7 +194,7 @@
     } else controls = taskCard(host);
     const forcing = { deal: '跳过尚未确认的座位', describe: '跳过本次描述', vote: '未提交按弃票，立即揭晓' }[phase];
     const past = phase === 'reveal' ? view.history.slice(0, -1) : view.history;
-    return `<h1>谁是卧底·情侣绿帽版</h1>
+    return `<h1>${currentMode() === 'couple' ? '谁是卧底 · 情侣模式' : '谁是卧底·情侣绿帽版'}</h1>
       <p tabindex="-1" data-stage role="status">第 ${view.round} 轮 · ${phases[phase]} · ${view.alive.filter(Boolean).length} 人存活</p>
       ${wordCard()}${controls}
       <p class="cu-error" role="alert"></p>
@@ -240,7 +249,7 @@
         if (!button.isConnected) return;
         const { ui, action, target } = button.dataset;
         if (action) return move(action, target === undefined ? {} : { target: Number(target) });
-        if (ui === 'leave') return local ? location.assign('/') : window.doLeaveRoom();
+        if (ui === 'leave') return local ? location.assign(typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', currentMode()) : '/') : window.doLeaveRoom();
         if (ui === 'again') return local ? start() : window.doRestart();
         if (ui === 'word') {
           // Toggle only the private card so an in-progress clue keeps its text and focus.

@@ -9,7 +9,11 @@ test('undercover uses the shared category filters and seat presets without expos
   const id = game.name;
   const entry = catalog.describe({ id }, { [id]: game });
   assert.equal(entry.players, '3–6 人');
-  assert.ok(catalog.matches(entry, '白板', '推理'));
+  assert.equal(entry.vibe, '轻松破冰');
+  assert.deepEqual(entry.swapPlayers, [3, 4]);
+  assert.ok(catalog.matches(entry, '白板', '轻松破冰'));
+  assert.ok(catalog.matches(entry, '白板', '3人局', '', 'swap'));
+  assert.ok(!catalog.matches(entry, '白板', '推理'));
   const host = {};
   const player = { index: 0, name: 'A' };
   const room = { game: id, common: common.create(), players: new Map([[host, player]]), hostWS: host };

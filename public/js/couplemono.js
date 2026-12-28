@@ -1,4 +1,5 @@
 const CoupleMono = (() => {
+  const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
   const cards = typeof module === 'object' ? require('./couplemono-cards') : CoupleMonoCards;
   const colors = ['哑金', '酒红', '米白', '深灰'];
   const switches = ['吃醋', '接触', '代入'];
@@ -46,8 +47,11 @@ const CoupleMono = (() => {
 
   function addSeat(state, index) {
     const color = colors.find(c => !state.players.some(p => p.color === c));
+    const defaultName = modeLib && modeLib.isCouple(state._mode)
+      ? modeLib.coupleRoleLabel(index)
+      : '玩家' + (index + 1);
     state.players.push({
-      index, name: '玩家' + (index + 1), color, connected: true, ready: false,
+      index, name: defaultName, color, connected: true, ready: false,
       position: 0, chips: 1000, points: 0, focus: false, reviewed: false
     });
     state.players.sort((a, b) => a.index - b.index);
@@ -152,7 +156,10 @@ const CoupleMono = (() => {
     const limits = Object.values(state.limits);
     const cap = Math.min(maxLevel, ...limits.map(l => l.level));
     const banned = new Set(limits.flatMap(l => l.disabled));
-    const eligible = cards.filter(c => categories.includes(c.category) && c.level <= cap &&
+    const activeCards = modeLib && modeLib.isCouple(state._mode)
+      ? modeLib.filterList(cards, state._mode, c => [c.title, c.text])
+      : cards;
+    const eligible = activeCards.filter(c => categories.includes(c.category) && c.level <= cap &&
       !c.tags.some(tag => banned.has(tag)) && c.id !== state.card?.id);
     const atLevel = eligible.filter(c => c.level === cap);
     const allowed = matchLevel && atLevel.length ? atLevel : eligible;

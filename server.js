@@ -66,6 +66,7 @@ let activePort = PORT;
 
 // Load game registry
 const { LAUNCHED_GAMES } = require('./games/lib/launch');
+const PartyMode = require('./public/js/party-mode');
 const common = require('./games/lib/common');
 const gameRegistry = Object.create(null);
 const gamesDir = path.join(__dirname, 'games');
@@ -200,9 +201,11 @@ app.get('/api/room-exists/:roomId', (req, res) => {
 app.get('/api/rooms', (req, res) => {
   const list = [];
   const now = Date.now();
+  const filterMode = PartyMode.isValid(req.query?.mode) ? req.query.mode : null;
   for (const [roomId, room] of rooms) {
     if (room.isPrivate) continue;
     if (room.phase === 'playing') continue;
+    if (filterMode && room.mode !== filterMode) continue;
     const botCount = room.bots ? room.bots.size : 0;
     const humanCount = room.players ? room.players.size : 0;
     const totalOccupied = humanCount + botCount;
@@ -214,6 +217,7 @@ app.get('/api/rooms', (req, res) => {
       roomId,
       game: room.game,
       gameName: gameMod ? gameMod.name : room.game,
+      mode: room.mode || PartyMode.DEFAULT_MODE,
       playerCount: totalOccupied,
       humanCount,
       maxPlayers: room.maxPlayers,
@@ -466,9 +470,10 @@ const rooms = new Map();
 
 const { allocateRoomCode } = require('./games/lib/room-code');
 
-function createRoom(ws, gameType, lang) {
+function createRoom(ws, gameType, lang, mode = PartyMode.DEFAULT_MODE) {
   const gameMod = gameRegistry[gameType];
   if (!gameMod) { return null; }
+  const roomMode = PartyMode.normalize(mode, PartyMode.DEFAULT_MODE);
   let initialState;
   try {
     initialState = gameMod.createState();
@@ -477,11 +482,13 @@ function createRoom(ws, gameType, lang) {
     console.error('createState failed for game "' + gameType + '":', e && e.message);
     return null;
   }
+  if (initialState && typeof initialState === 'object') initialState._mode = roomMode;
   const roomId = allocateRoomCode(rooms);
   if (!roomId) return null;
   const room = {
     game: gameType,
-    common: common.create(gameType, gameMod),
+    mode: roomMode,
+    common: common.create(gameType, gameMod, roomMode),
     maxPlayers: gameMod.maxPlayers,
     _lang: lang || 'zh',
     players: new Map(),
@@ -495,7 +502,7 @@ function createRoom(ws, gameType, lang) {
     // Lobby phase system
     phase: 'lobby',            // 'lobby' | 'ready' | 'playing'
     readyPlayers: new Set(),   // Set of player indices that are ready
-    options: {},               // Game-specific options (e.g. requireBreak)
+    options: { mode: roomMode }, // Game-specific options (e.g. requireBreak)
     isPrivate: false,
     createdAt: Date.now(),
   };
@@ -921,10 +928,12 @@ function isYourTurn(room, gameMod, index) {
 
 function applyRuntimeState(room, totalPlayers) {
   const s = room.state;
+  const roomMode = PartyMode.normalize(room.mode, PartyMode.DEFAULT_MODE);
+  s._mode = roomMode;
   s._playerCount = totalPlayers;
   s._realPlayerCount = room.players.size;
   s._hasBots = room.bots && room.bots.size > 0;
-  s._options = { ...room.options };
+  s._options = { ...room.options, mode: roomMode };
   if (room.game === 'truthdare') s._options.intensity = common.effectiveCap(room);
   s._lang = room._lang || 'zh';
   // Mahjong multi-round: ensure tracking fields exist (first game / fresh state)
@@ -1556,7 +1565,8 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
     if (room.game === 'couplemono') return gameRegistry[room.game].syncRoom(room, broadcastGameView);
     if (LAUNCHED_GAMES.has(room.game)) broadcastCommon(room);
     if (room.game === 'greenhat' && room.phase === 'lobby') {
-      room.state = gameRegistry.greenhat.createState();
+      room.state = gameRegistry.greenhat.createState(false, room.mode);
+      room.state._mode = room.mode;
       return broadcastGameView(room);
     }
     if (seatStandIn(room, info, gaveUp ? null : info.resumeToken)) {
@@ -1662,14 +1672,19 @@ wss.on('connection', (ws) => {
 
     // --- create_room ---
     if (type === 'create_room') {
-      const { game, lang } = data || {};
+      const { game, lang, mode: rawMode } = data || {};
       if (!LAUNCHED_GAMES.has(game) || !gameRegistry[game]) {
         ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'invalid_game_type') }));
         return;
       }
+      if (rawMode !== undefined && !PartyMode.isValid(rawMode)) {
+        ws.send(JSON.stringify({ type: 'error', message: '无效的游戏模式。' }));
+        return;
+      }
+      const roomMode = PartyMode.normalize(rawMode, PartyMode.DEFAULT_MODE);
       ws._agent = !!(data && data.agent); // an AI client (mcp/): thinks slowly, cannot answer seat_waiting
       if (currentRoom) leaveCurrentRoom();
-      const result = createRoom(ws, game, typeof lang === 'string' && lang ? lang : 'zh');
+      const result = createRoom(ws, game, typeof lang === 'string' && lang ? lang : 'zh', roomMode);
       if (!result) {
         ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'create_room_failed') }));
         return;
@@ -1678,16 +1693,23 @@ wss.on('connection', (ws) => {
       currentRoom = rooms.get(result.roomId);
       if (['permission', 'ledgeraffair', 'redline', 'greenhat'].includes(game) && data.shared === true) {
         currentRoom.isPrivate = true;
-        currentRoom.options = { shared: true, count: 2 };
+        currentRoom.options = { mode: roomMode, shared: true, count: 2 };
       }
-      if (game === 'greenhat') currentRoom.state.shared = !!currentRoom.options.shared;
-      if (game === 'couplemono') gameRegistry.couplemono.syncRoom(currentRoom);
+      if (game === 'greenhat') {
+        currentRoom.state.shared = !!currentRoom.options.shared;
+        currentRoom.state._mode = roomMode;
+      }
+      if (game === 'couplemono') {
+        currentRoom.state._mode = roomMode;
+        gameRegistry.couplemono.syncRoom(currentRoom);
+      }
       ws.send(JSON.stringify({
         type: 'room_created',
         ...(game === 'greenhat' && { state: viewFor(currentRoom, 0) }),
         common: common.publicSnapshot(currentRoom, currentRoom.players.get(ws)),
         roomId: result.roomId,
         game,
+        mode: currentRoom.mode,
         maxPlayers: currentRoom.maxPlayers, minPlayers: minPlayersOf(currentRoom), botNightmare: hasNightmareBot(currentRoom),
         playerIndex: 0,
         players: roomPlayersList(currentRoom),
@@ -1920,7 +1942,7 @@ wss.on('connection', (ws) => {
         currentRoomId = roomId;
         currentRoom = room;
         if (room.game === 'couplemono') gameRegistry.couplemono.syncRoom(room);
-        ws.send(JSON.stringify({ type: 'room_joined', roomId, game: room.game, maxPlayers: room.maxPlayers, minPlayers: minPlayersOf(room), botNightmare: hasNightmareBot(room),
+        ws.send(JSON.stringify({ type: 'room_joined', roomId, game: room.game, mode: room.mode, maxPlayers: room.maxPlayers, minPlayers: minPlayersOf(room), botNightmare: hasNightmareBot(room),
           common: common.publicSnapshot(room, info),
           playerIndex: gameSeat(info), players: roomPlayersList(room), state: viewFor(room, gameSeat(info)), match: room.match || null, phase: room.phase,
           spectator: !!info.spectator, spectators: roomSpectatorsList(room),
@@ -1958,6 +1980,7 @@ wss.on('connection', (ws) => {
           common: common.publicSnapshot(room, existing[1]),
           roomId,
           game: room.game,
+          mode: room.mode,
           maxPlayers: room.maxPlayers, minPlayers: minPlayersOf(room), botNightmare: hasNightmareBot(room),
           playerIndex: gameSeat(existing[1]),
           players: roomPlayersList(room),
@@ -2019,6 +2042,7 @@ wss.on('connection', (ws) => {
         common: common.publicSnapshot(room, room.players.get(ws)),
         roomId,
         game: room.game,
+        mode: room.mode,
         maxPlayers: room.maxPlayers, minPlayers: minPlayersOf(room), botNightmare: hasNightmareBot(room),
         playerIndex: spectator ? -1 : idx,
         players: roomPlayersList(room),
@@ -2242,6 +2266,10 @@ wss.on('connection', (ws) => {
       }
       const { key, value } = data || {};
       if (typeof key !== 'string' || !key || key === '__proto__' || key === 'constructor' || key === 'prototype') return;
+      if (LAUNCHED_GAMES.has(currentRoom.game) && key === 'mode') {
+        ws.send(JSON.stringify({ type: 'error', message: '无法更改已创建房间的模式。' }));
+        return;
+      }
       if (['ledgeraffair', 'redline'].includes(currentRoom.game) && key === 'level' && value !== (currentRoom.options.level ?? 1)) {
         currentRoom.readyPlayers.clear();
       }

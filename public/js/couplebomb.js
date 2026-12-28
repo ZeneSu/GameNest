@@ -9,10 +9,11 @@ const CoupleBomb = (() => {
   // Fresh states after room restarts must also reject earlier moves.
   let revision = 0;
 
-  function initGame(state, count, cap = 'light', random = randomInt) {
-    const roles = maid.roles(count);
+  function initGame(state, count, cap = 'light', random = randomInt, mode = state._mode || 'swap') {
+    const roles = maid.roles(count, mode);
     bombs.set(state, random(100) + 1);
     Object.assign(state, {
+      _mode: mode,
       roles, cap, phase: 'guess', currentPlayer: 0, low: 1, high: 100,
       revision: ++revision, history: [], loser: null, winner: null, task: null, log: []
     });
@@ -31,7 +32,7 @@ const CoupleBomb = (() => {
   function drawTask(state) {
     const seat = state.loser;
     const partner = (seat + state.roles.length - 1) % state.roles.length;
-    return { seat, partner, ...maid.drawInteraction(state.cap, state.task) };
+    return { seat, partner, ...maid.drawInteraction(state.cap, state.task, state._mode) };
   }
 
   function handleMove(move, state, seat) {

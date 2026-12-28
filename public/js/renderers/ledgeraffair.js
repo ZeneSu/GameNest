@@ -4,17 +4,35 @@
   const freeze = document.getElementById('freeze');
   const leave = document.getElementById('leave');
   const levels = ['轻松', '进阶', '挑战'];
-  const roles = {
+  const swapRoles = {
     ANCHOR: '正宫', CONFIDANT: '暗线', AUDITOR: '账房', WILDCARD: '变量席'
   };
+  const coupleRoles = {
+    ANCHOR: '玩家A', CONFIDANT: '玩家B', AUDITOR: '玩家C', WILDCARD: '玩家D'
+  };
+  let activeMode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
+  function roleNames() {
+    const mode = view?.mode || options?.mode || activeMode;
+    return mode === 'couple' ? coupleRoles : swapRoles;
+  }
   const labels = { open: '明账', secret: '暗账', admit: '认账', hedge: '对冲', expose: '揭账', skip: '跳过' };
-  const guide = `<details data-rules><summary>角色和计分规则</summary>
-    <p>按人数取前 2–4 个角色，每回合顺移一席，所有人都要独立记账、表态。</p>
-    <p>正宫 · 守护情侣约定，负责翻到下一页。<br>暗线 · 扮演秘密邀约的来客。<br>
-    账房 · 从旁观察，猜哪笔账有人附和。<br>变量席 · 可以反着大家的心思下注。</p>
-    <p>想象自己收到密语，想坦白就记明账，想保留就记暗账。只公开选择，密语始终保密。</p>
-    <p>认账稳得 1 分。对冲猜有人同账，揭账猜自己独一份，猜中得 2 分，猜错得 0 分。两种猜法都需要其他人参与。</p>
-    <p>余额按得分增加，猜错减 1。跳过整轮不计入猜测，分数和余额不变。最终按总分排名，同分并列。</p></details>`;
+  function guideHtml() {
+    const mode = view?.mode || options?.mode || activeMode;
+    if (mode === 'couple') {
+      return `<details data-rules><summary>角色和计分规则</summary>
+        <p>按人数依次顺移席位，所有人都要独立记账、表态，每轮由玩家A翻到下一页。</p>
+        <p>想象自己收到密语，想坦白就记明账，想保留就记暗账。只公开选择，密语始终保密。</p>
+        <p>认账稳得 1 分。对冲猜有人同账，揭账猜自己独一份，猜中得 2 分，猜错得 0 分。两种猜法都需要其他人参与。</p>
+        <p>余额按得分增加，猜错减 1。跳过整轮不计入猜测，分数和余额不变。最终按总分排名，同分并列。</p></details>`;
+    }
+    return `<details data-rules><summary>角色和计分规则</summary>
+      <p>按人数取前 2–4 个角色，每回合顺移一席，所有人都要独立记账、表态。</p>
+      <p>正宫 · 守护情侣约定，负责翻到下一页。<br>暗线 · 扮演秘密邀约的来客。<br>
+      账房 · 从旁观察，猜哪笔账有人附和。<br>变量席 · 可以反着大家的心思下注。</p>
+      <p>想象自己收到密语，想坦白就记明账，想保留就记暗账。只公开选择，密语始终保密。</p>
+      <p>认账稳得 1 分。对冲猜有人同账，揭账猜自己独一份，猜中得 2 分，猜错得 0 分。两种猜法都需要其他人参与。</p>
+      <p>余额按得分增加，猜错减 1。跳过整轮不计入猜测，分数和余额不变。最终按总分排名，同分并列。</p></details>`;
+  }
   let room = new URLSearchParams(location.search).get('room');
   let socket;
   let seat;
@@ -58,10 +76,11 @@
       <p>${options.shared ? '交接时请把设备传给指定玩家。' : '邀请朋友在大厅输入六位房号加入。'}</p>
       <p>2 人玩 4 回合，3–4 人玩 6 回合。角色自动轮换，先私下记账，再猜同伴的选择。</p>
       <p>${options.shared ? '请选择人数和等级后开局。' : me.isHost ? '请房主选好等级，等全员准备后开局。' : '请确认等级后准备，等待房主开局。'}</p>
-      ${seats}<div class="row">${controls}</div>${guide}</section>`;
+      ${seats}<div class="row">${controls}</div>${guideHtml()}</section>`;
   }
 
   function page({ round, entries }) {
+    const roles = roleNames();
     const rows = entries.map(entry => {
       const choice = entry.draft ? labels[entry.draft] + ' · ' + labels[entry.call] : '已跳过';
       return `<p>${seatLabel(entry.seat)} ${roles[entry.role]} · ${choice} · +${entry.points} 分
@@ -88,6 +107,7 @@
         ${button(view.handoff ? 'accept' : 'show', '我是 ' + (actor + 1) + ' 号，确认查看')}`;
     }
     if (player.submitted) return '<p>已提交，请等待其他玩家。</p>';
+    const roles = roleNames();
     const who = `${seatLabel(actor)} · ${roles[view.mine.role]}`;
     if (view.phase === 'SETUP') {
       return `<p>${who}，本局密语等级为「${levels[view.level - 1]}」。请确认本人年满 18 岁，自愿参与虚构剧情，了解可随时跳过或暂停。互动前须征得同意。</p>
@@ -114,9 +134,10 @@
     const actor = view.shared ? view.currentPlayer : seat;
     if (view.phase === 'REVEAL_SETTLE') {
       const next = view.round === view.totalRounds ? '查看终局排名' : '进入下一回合';
-      return `<section><h1>对账结算</h1><p>请大家核对结果，由正宫 ${seatLabel(view.currentPlayer)}翻页。</p>
+      const anchorName = roleNames().ANCHOR;
+      return `<section><h1>对账结算</h1><p>请大家核对结果，由${anchorName} ${seatLabel(view.currentPlayer)}翻页。</p>
         ${page(view.ledger.at(-1))}
-        ${actor === view.currentPlayer ? button('next', next) : '等待正宫翻页'}${guide}</section>`;
+        ${actor === view.currentPlayer ? button('next', next) : '等待' + anchorName + '翻页'}${guideHtml()}</section>`;
     }
     const title = view.phase === 'SETUP' ? '开局确认' :
       `第 ${view.round} / ${view.totalRounds} 回合 · ${view.phase === 'LEDGER_DRAFT' ? '暗盘派发' : '双盲表态'}`;
@@ -124,7 +145,7 @@
       if (view.phase === 'SETUP') return `<article>${seatLabel(p.seat, true)}</article>`;
       return `<article>${seatLabel(p.seat)}<br>${p.score} 分 · 余额 ${p.balance} · ${p.submitted === undefined ? '保密' : p.submitted ? '已提交' : '待提交'}</article>`;
     });
-    return `<section><h1>${title}</h1>${choices(actor)}${guide}</section><div class="seats">${scores.join('')}</div>`;
+    return `<section><h1>${title}</h1>${choices(actor)}${guideHtml()}</section><div class="seats">${scores.join('')}</div>`;
   }
 
   function render() {
@@ -191,7 +212,7 @@
       send('leave_room');
       try { sessionStorage.removeItem('ledgeraffair-' + room); } catch {}
       socket.close();
-      location.replace('/');
+      location.replace(typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', activeMode) : '/');
     });
   };
 
@@ -204,7 +225,7 @@
     PartyUI.begin('正在连接房间');
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
     socket.onopen = () => room === null
-      ? send('create_room', { game: 'ledgeraffair', shared: true, lang: 'zh' })
+      ? send('create_room', { game: 'ledgeraffair', shared: true, mode: activeMode, lang: 'zh' })
       : send('join_room', { game: 'ledgeraffair', roomId: room, resumeToken: token });
     socket.onmessage = event => {
       const msg = JSON.parse(event.data);
@@ -227,9 +248,10 @@
       }
       if (msg.type === 'room_created') {
         room = msg.roomId;
+        if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) activeMode = msg.mode;
         try {
           sessionStorage.setItem('ledgeraffair-' + room, msg.resumeToken);
-          history.replaceState({ board: 'ledgeraffair-' + room }, '', '?room=' + room);
+          history.replaceState({ board: 'ledgeraffair-' + room }, '', '?room=' + room + '&mode=' + encodeURIComponent(activeMode));
         } catch {
           socket.onclose = null;
           socket.close();
@@ -239,6 +261,10 @@
       if (['room_created', 'room_joined'].includes(msg.type)) {
         joined = true;
         seat = msg.playerIndex;
+        if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) {
+          activeMode = msg.mode;
+          PartyMode.syncUrl(activeMode);
+        }
         freezeRevision = null;
         status.textContent = '';
       }

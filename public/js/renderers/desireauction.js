@@ -3,6 +3,7 @@
   const status = document.getElementById('status');
   const freeze = document.getElementById('freeze');
   const room = new URLSearchParams(location.search).get('room');
+  let activeMode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   const local = room ? null : DesireAuction.createState();
   const levels = ['轻', '中', '重'];
   let seat = 0;
@@ -172,7 +173,8 @@
     const { action } = target.dataset;
     if (!action) return;
     if (action === 'setup') {
-      DesireAuction.initGame(local, Number(document.getElementById('count').value), rounds);
+      local._mode = activeMode;
+      DesireAuction.initGame(local, Number(document.getElementById('count').value), rounds, activeMode);
       return updateLocal();
     }
     if (action === 'restart') {
@@ -253,6 +255,11 @@
         joined = true;
         concealed = true;
         offlineSeat = null;
+        if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) {
+          activeMode = msg.mode;
+          PartyMode.syncUrl(activeMode);
+          PartyMode.applyDocumentTitle('desireauction', activeMode);
+        }
       }
       if (msg.type === 'room_update' && msg.phase === 'lobby' && view.phase !== 'lobby') {
         view = DesireAuction.createState();

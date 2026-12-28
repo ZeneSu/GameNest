@@ -1,6 +1,7 @@
 'use strict';
 
 const { randomInt } = require('node:crypto');
+const PartyMode = require('../public/js/party-mode');
 const cards = require('./ledgeraffair-words');
 const roles = ['ANCHOR', 'CONFIDANT', 'AUDITOR', 'WILDCARD'];
 const invalid = 'g_invalid_action';
@@ -13,12 +14,17 @@ function createState() {
 function initGame(state, count) {
   const level = state._options?.level ?? 1;
   if (![2, 3, 4].includes(count) || ![1, 2, 3].includes(level)) throw new RangeError('人数或等级无效');
+  const mode = state._mode || state._options?.mode || 'swap';
+  const levelCards = cards.filter(card => card.level === level);
+  const pool = PartyMode.filterList(levelCards, mode, card => card.text);
   Object.assign(state, createState(), {
+    _mode: mode,
     shared: state._options?.shared === true, level, round: 0, totalRounds: count === 2 ? 4 : 6,
     players: Array.from({ length: count }, (_, seat) => ({
       seat, role: roles[seat], score: 0, balance: 0, submitted: false
     })),
-    deck: cards.filter(card => card.level === level), winners: [], notice: ''
+    pool,
+    deck: pool.slice(), winners: [], notice: ''
   });
   enter(state, 'SETUP');
 }
@@ -36,6 +42,7 @@ function deal(state) {
   const count = state.players.length;
   state.privateBySeat = state.players.map(player => {
     player.role = roles[(player.seat - state.round % count + count) % count];
+    if (!state.deck.length && state.pool?.length) state.deck = state.pool.slice();
     return { card: state.deck.splice(randomInt(state.deck.length), 1)[0] };
   });
   state.round++;
@@ -149,6 +156,7 @@ function playerView(state, seat) {
   }));
   const mine = visible ? { role: players[actor].role, ...state.privateBySeat[actor] } : null;
   return { phase, revision, round, totalRounds, players: roster, ledger, shared, level, handoff,
+    mode: state._mode || 'swap',
     currentPlayer: blind ? -1 : currentPlayer, frozenBy, winners, winner, notice,
     mine };
 }

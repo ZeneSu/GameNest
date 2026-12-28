@@ -1,9 +1,14 @@
 (() => {
   const local = document.getElementById('gcLocal');
   const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
-  const consent = '<p>18+ · 仅限虚构成年角色自愿互动。每次先问双方意愿，随时可跳过或停止。</p>';
-  const rules = `<details data-rules><summary>牌桌规则</summary>
-    <p>双人扮演恋人，三四人扮演虚构的吃醋舞会。十组同号部位与动作，加一张鬼牌。从先手顺时针发牌，依次自动打出开局对子。</p>
+  function currentMode() {
+    const online = !local && window.roomCommon?.mode;
+    if (online === 'couple' || online === 'swap') return online;
+    return typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
+  }
+  const consent = '<p>18+ · 仅限成年人自愿互动。每次先问双方意愿，随时可跳过或停止。</p>';
+  const rulesHtml = () => `<details data-rules><summary>牌桌规则</summary>
+    <p>${currentMode() === 'couple' ? '十组同号部位与动作，加一张鬼牌。从先手顺时针发牌，依次自动打出开局对子。' : '双人扮演恋人，三四人扮演虚构的吃醋舞会。十组同号部位与动作，加一张鬼牌。从先手顺时针发牌，依次自动打出开局对子。'}</p>
     <p>顺时针盲抽下一位有牌者一张，两人时互抽。每次牌背随机排列。成对自动打出，未配对留手。搭档固定为下一座（含已空手的旁观者），换一条会更换同档动作。传机时先遮住自己的牌。</p>
     <p>鬼牌只可被抽走，不能配对。空手即旁观，同轮按清空先后排名，被抽空者先计。首位加一分并抽奖励，最后持鬼者抽谢幕任务。中止不计分，连局轮换先手。</p>
     <p>轻松为隔空互动，进阶可轻触，挑战可亲吻。暂停一下全桌，联机由发起人解除，30 秒后房主也可解除。</p></details>`;
@@ -25,28 +30,31 @@
   }
 
   function setup() {
+    const mode = currentMode();
+    const isCouple = mode === 'couple';
+    const backHref = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', mode) : '/';
     root.innerHTML = `<section class="gc gc-setup">
-      <a href="/">返回大厅</a><img src="/assets/party/ghostcard.svg" alt="">
-      <h1>抽鬼牌</h1><b>情侣 / 绿帽版 · 同屏传机</b>${consent}
+      <a href="${backHref}">返回大厅</a><img src="/assets/party/ghostcard.svg" alt="">
+      <h1>抽鬼牌</h1><b>${isCouple ? '情侣模式 · 同屏传机' : '情侣 / 绿帽版 · 同屏传机'}</b>${consent}
       <label>人数 <select id="gcCount"><option>2</option><option>3</option><option>4</option></select></label>
       <label>全员上限 <select id="gcCap"><option value="light">轻松 · 隔空</option>
         <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲吻</option></select></label>
-      <div id="gcNames"></div>${rules}<button class="gc-gold">全员同意，洗牌开局</button></section>`;
+      <div id="gcNames"></div>${rulesHtml()}<button class="gc-gold">全员同意，洗牌开局</button></section>`;
     const count = root.querySelector('#gcCount');
     count.onchange = () => {
-      root.querySelector('#gcNames').innerHTML = OldMaid.roles(+count.value).map((role, i) =>
+      root.querySelector('#gcNames').innerHTML = OldMaid.roles(+count.value, mode).map((role, i) =>
         `<label>${role}<input maxlength="12" placeholder="玩家${i + 1}"></label>`).join('');
     };
     count.onchange();
     root.querySelector('button').onclick = () => {
       names = Array.from(root.querySelectorAll('input'), input => input.value.trim() || input.placeholder);
-      table = {};
+      table = { _mode: mode };
       start(root.querySelector('#gcCap').value);
     };
   }
 
   function start(cap) {
-    OldMaid.initGame(table, names.length, cap);
+    OldMaid.initGame(table, names.length, cap, currentMode());
     if (table.winner !== null) {
       concealed = false;
       view = OldMaid.playerView(table, -1);
@@ -134,7 +142,7 @@
         ${leave}${consent}
         <details ${done ? 'open' : ''}><summary>配对日志 · ${view.log.length}</summary>
           ${view.log.map(t => `<p>${taskText(t)} · ${t.skipped ? '已跳过' : '已完成'}</p>`).join('')}
-        </details>${rules}</section>`;
+        </details>${rulesHtml()}</section>`;
     }
     root.querySelectorAll('.gc button').forEach(button => {
       button.onclick = () => {
@@ -145,7 +153,7 @@
 
   function act({ ui, action, seat, index }) {
     if (ui === 'leave') {
-      if (local) location.href = '/';
+      if (local) location.href = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', currentMode()) : '/';
       else window.doLeaveRoom();
       return;
     }

@@ -1,4 +1,5 @@
 const Adventure = (() => {
+  const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
   const track = [
     '普通', '真心', '挑战', '事件', '捷径', '真心', '普通',
     '挑战', '陷阱', '事件', '休息', '真心', '挑战', '普通',
@@ -17,12 +18,19 @@ const Adventure = (() => {
     return { phase: 'lobby', players: [], revision: 0, winner: null };
   }
 
-  function initGame(state, count) {
+  function rolesFor(count, mode = 'swap') {
     if (!roles[count] || !Number.isInteger(count)) throw new RangeError('人数应为 2 至 4');
+    if (modeLib && modeLib.isCouple(mode)) return modeLib.coupleRoles(count);
+    return roles[count];
+  }
+
+  function initGame(state, count, mode = state._mode || state._options?.mode || 'swap') {
+    const labels = rolesFor(count, mode);
     Object.assign(state, {
+      _mode: mode,
       phase: 'setup', level: null, currentPlayer: 0, step: null, frozenBy: null,
       card: null, winner: null, die: null, notice: '', revision: state.revision + 1,
-      players: roles[count].map(role => ({ role, position: 0, score: 0, rest: false, agreed: false }))
+      players: labels.map(role => ({ role, position: 0, score: 0, rest: false, agreed: false }))
     });
   }
 
@@ -61,7 +69,10 @@ const Adventure = (() => {
     state.notice = player.role + ' 掷出 ' + state.die + ' · ' + type;
     if (type === '终点') return finish(state);
     if (['真心', '挑战', '事件'].includes(type)) {
-      const pool = cards.filter(card => card.type === type && card.level <= state.level);
+      const activeCards = modeLib && modeLib.isCouple(state._mode)
+        ? modeLib.filterList(cards, state._mode, c => c.text)
+        : cards;
+      const pool = activeCards.filter(card => card.type === type && card.level <= state.level);
       const card = pool[random(pool.length)];
       const target = state.players[(state.currentPlayer + 1) % state.players.length];
       state.card = {
