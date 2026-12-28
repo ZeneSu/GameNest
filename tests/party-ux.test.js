@@ -35,25 +35,37 @@ test('standalone pages load PartyUI once before inline calls and game renderers'
   }
 });
 
-test('every launched game uses its registered room limits and category', () => {
+test('every launched game uses its registered room limits, vibe, and swapPlayers', () => {
+  const legacyCategories = new Set(['问答', '棋盘', '转盘与抽奖', '牌类', '骰子', '推理', '拍卖']);
   for (const id of LAUNCHED_GAMES) {
     const { minPlayers, maxPlayers } = require('../games/' + id);
     const entry = catalog.describe({ id }, { [id]: { minPlayers, maxPlayers } });
-    assert.ok(entry.category);
+    assert.ok(catalog.VIBES.includes(entry.vibe), `${id} should have a Scheme A vibe`);
+    assert.equal(entry.category, entry.vibe);
+    assert.equal(legacyCategories.has(entry.category), false, `${id} should not use legacy category`);
+    const expectedSwap = [3, 4].filter(n => minPlayers <= n && maxPlayers >= n);
+    assert.deepEqual(entry.swapPlayers, expectedSwap, `${id} swapPlayers should match player limits`);
     assert.equal(entry.players, minPlayers === maxPlayers ? minPlayers + ' 人' : minPlayers + '–' + maxPlayers + ' 人');
   }
 });
 
-test('name, aliases and categories combine without exposing unrelated games', () => {
+test('name, aliases and Scheme A filters combine without exposing unrelated games', () => {
   const game = catalog.describe({ id: 'lovedice', name: '吹牛骰' });
-  assert.ok(catalog.matches(game, '吹牛', '骰子'));
-  assert.ok(catalog.matches(game, '大 话 骰', '骰子'));
+  assert.ok(catalog.matches(game, '吹牛', '棋盘博弈'));
+  assert.ok(catalog.matches(game, '大 话 骰', '棋盘博弈'));
   assert.ok(catalog.matches(game, 'LoveDice', ''));
+  assert.ok(!catalog.matches(game, '大话骰', '轻松破冰'));
+  assert.ok(!catalog.matches(game, '大话骰', '骰子'));
   assert.ok(!catalog.matches(game, '大话骰', '棋盘'));
-  assert.ok(!catalog.matches(game, '飞行棋', '骰子'));
-  assert.ok(catalog.matches(catalog.describe({ id: 'permission' }), '授权指令', '牌类'));
-  assert.ok(catalog.matches(catalog.describe({ id: 'ledgeraffair' }), '密室帐本', '推理'));
-  assert.ok(catalog.matches(catalog.describe({ id: 'redline' }), '找伪装者', '推理'));
+  assert.ok(!catalog.matches(game, '飞行棋', '亲密升温'));
+  assert.ok(catalog.matches(catalog.describe({ id: 'permission' }), '授权指令', '亲密升温'));
+  assert.ok(catalog.matches(catalog.describe({ id: 'ledgeraffair' }), '密室帐本', '棋盘博弈'));
+  assert.ok(catalog.matches(catalog.describe({ id: 'redline' }), '找伪装者', '棋盘博弈'));
+  assert.ok(catalog.matches(game, '吹牛', '3人局', '', 'swap'));
+  assert.ok(catalog.matches(game, '吹牛', '4人局', '', 'swap'));
+  assert.ok(!catalog.matches(catalog.describe({ id: 'greenhat', name: '心动试探' }), '', '3人局', '', 'swap'));
+  assert.ok(!catalog.matches(catalog.describe({ id: 'greenhat', name: '心动试探' }), '', '4人局', '', 'swap'));
+  assert.ok(catalog.matches(catalog.describe({ id: 'greenhat', name: '心动试探' }), '', '全部', '', 'swap'));
 });
 
 test('same-device truth uses the selected deck and advances once per card', () => {

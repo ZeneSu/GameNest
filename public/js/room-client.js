@@ -219,12 +219,27 @@
     return protocol + location.host;
   }
 
+  function currentRoomMode() {
+    const explicit = window.roomCommon?.mode;
+    if (explicit === 'couple' || explicit === 'swap') return explicit;
+    return typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
+  }
+
+  function displayGameName() {
+    const mode = currentRoomMode();
+    return typeof PartyMode !== 'undefined' ? PartyMode.gameName(game, gameInfo.name, mode) : gameInfo.name;
+  }
+
   function updateSharedShell() {
-    setText('activeGameName', gameInfo.name);
+    const mode = currentRoomMode();
+    const title = displayGameName();
+    const rawDesc = gameInfo.description || gameInfo.subtitle || '';
+    const desc = typeof PartyMode !== 'undefined' ? PartyMode.cleanText(rawDesc, mode) : rawDesc;
+    setText('activeGameName', title);
     setText('activeGameSubtitle', roomContextSummary());
-    setText('stageGameName', gameInfo.name);
-    setText('waitingGameName', gameInfo.name);
-    setText('waitingGameSubtitle', gameInfo.description || gameInfo.subtitle || '');
+    setText('stageGameName', title);
+    setText('waitingGameName', title);
+    setText('waitingGameSubtitle', desc);
     setText('stageRoomFacts', roomContextSummary() + ' · ' + (gameInfo.supportsAI ? _t('can_add_bot') : _t('pvp_only')));
     renderMetaPills('waitingMeta', [gameInfo.category, gameInfo.players, gameInfo.duration]);
     renderFacts('stageMeta', [gameInfo.category, gameInfo.players, gameInfo.duration]);
@@ -261,18 +276,22 @@
       counts.many = '多人（5–6人）';
     }
     const countLabel = chooseCount ? '待选人数' : c.autoCount ? '按到场人数' : counts[c.count];
+    const mode = c.mode === 'couple' ? 'couple' : 'swap';
+    const modeLabel = mode === 'couple' ? '情侣模式' : '交换模式';
     const guidance = {
-      partyludo: '轻松限 Level 1，进阶至 Level 3，挑战至 Level 5（含情境包）。',
+      partyludo: mode === 'couple'
+        ? '轻松限 Level 1，进阶至 Level 3，挑战至 Level 5（仅纯情侣主题包）。'
+        : '轻松限 Level 1，进阶至 Level 3，挑战至 Level 5（含情境包）。',
       truthdare: '抽题不超过全员最低档。',
       pairquiz: '进入第三阶段时，轻松档自动换用备用题。',
       partywheel: '任务按全员最低档抽取，下调上限会撤销超档任务。',
-      crown: '房主先选人数，到齐再开始。仅限自愿成年人扮演虚构角色，任何命令都可跳过。',
+      crown: '房主先选人数，到齐再开始。仅限自愿成年人参与，任何命令都可跳过。',
       couplequiz: '按全员最低档抽题。下调上限时，超档的待答题作废并重新抽取。',
       coupleundercover: '3–6 人，2 人不能开局。5–6 人可选两名卧底，4 人起可加白板，两者同时启用需要 6 人。若下调上限使本局词语超档，将重新发词；进行中的超档任务会撤销。',
       couplebomb: '猜中者向上一座发出互动邀请，双方都能跳过。',
       heartcards: '摸四者与出牌者互动，双方都可以跳过。',
-      ghostcard: '虚构成年角色，人数到齐后开始。轻松隔空、进阶轻触、挑战可含亲吻。',
-      lovedice: '虚构成年角色，自愿参与。默认按到场人数开局，房主选定人数后须到齐。',
+      ghostcard: '人数到齐后开始。轻松隔空、进阶轻触、挑战可含亲吻。',
+      lovedice: '自愿参与。默认按到场人数开局，房主选定人数后须到齐。',
       posedice: '轻松档隔空互动，进阶档轻触，挑战档可含亲吻。下调上限后超档任务自动取消。',
       peachslots: '转轮按生效上限选词，下调后超出边界的任务会取消。',
     };
@@ -280,7 +299,7 @@
     panel.hidden = false;
     panel.innerHTML = `
       <button class="freeze" ${spectating ? 'disabled' : ''}${hideFreeze ? ' hidden' : ''}>暂停一下</button>
-      <details ${expanded ? 'open' : ''}><summary>房间设置 · ${countLabel} · ${levels[c.effectiveCap]}<span>（${sources[c.capSource]}）</span></summary>
+      <details ${expanded ? 'open' : ''}><summary>房间设置 · ${modeLabel} · ${countLabel} · ${levels[c.effectiveCap]}<span>（${sources[c.capSource]}）</span></summary>
         <p>强度是房间上限，边界是个人可接受的最高档，取全员与房间的最低档，开局后只降不升。</p>
         <p>18+ · 先征得同意，任何人都能叫停。${guidance[game] || '请按全员最低档协商选包。'}</p>
         ${isCoupleUndercover ? `<label>卧底人数 <select id="undercoverCount" ${!c.host || c.started ? 'disabled' : ''}>
@@ -796,7 +815,13 @@
       }
 
       const handler = handlerMap.get(msg.type);
-      if (msg.common) window.roomCommon = msg.common;
+      if (msg.common) {
+        window.roomCommon = msg.common;
+        if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.common.mode)) {
+          PartyMode.syncUrl(msg.common.mode);
+          updateSharedShell();
+        }
+      }
       if (game === 'pairquiz' && (msg.type === 'room_joined' || msg.type === 'game_started' || msg.phase === 'lobby')) {
         window.gameRenderers.get(game)?.reset();
       }
@@ -1081,11 +1106,13 @@
   async function inviteUrl() {
     // Android hosts the lobby on localhost. Only the server knows its LAN address.
     const loopback = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i;
+    const mode = currentRoomMode();
+    const withMode = url => typeof PartyMode !== 'undefined' ? PartyMode.withMode(url, mode) : url;
     if (!shareUrl && !loopback.test(window.location.origin)) {
-      return window.location.origin + '/join/' + encodeURIComponent(roomId);
+      return withMode(window.location.origin + '/join/' + encodeURIComponent(roomId));
     }
     if (!shareUrl) await prefetchShareUrl();
-    if (shareUrl && !loopback.test(shareUrl)) return shareUrl;
+    if (shareUrl && !loopback.test(shareUrl)) return withMode(shareUrl);
     shareUrl = null;
     showToast(_t('invite_unavailable'));
     return null;
@@ -3688,7 +3715,8 @@
     var shell = document.querySelector('.game-page-shell');
     if (shell && !flown && !slides) shell.classList.add('exit-anim');
     setTimeout(function() {
-      window.location.replace('/');
+      const mode = currentRoomMode();
+      window.location.replace(typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', mode) : '/');
     }, flown ? 300 : slides ? 60 : 350);
   };
 

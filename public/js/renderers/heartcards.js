@@ -23,28 +23,37 @@
     return PartyUI.avatarLabel(i, nickname, safe + ' · ' + view.roles[i]);
   }
 
+  function currentMode() {
+    const online = !local && window.roomCommon?.mode;
+    if (online === 'couple' || online === 'swap') return online;
+    return typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
+  }
+
   function setup() {
-    root.innerHTML = `<section class="gc gc-setup"><a href="/">返回大厅</a>
-      <h1>心动牌局·情侣绿帽版</h1>同屏传机${consent}
+    const mode = currentMode();
+    const isCouple = mode === 'couple';
+    const backHref = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', mode) : '/';
+    root.innerHTML = `<section class="gc gc-setup"><a href="${backHref}">返回大厅</a>
+      <h1>${isCouple ? '心动牌局 · 情侣模式' : '心动牌局·情侣绿帽版'}</h1>同屏传机${consent}
       <label>人数 <select id="hcCount"><option>2</option><option>3</option><option>4</option></select></label>
       <label>全员上限 <select id="hcCap"><option value="light">轻松 · 隔空</option>
       <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲吻</option></select></label>
       <div id="hcNames"></div>${rules}<button class="gc-gold">全员同意，开始发牌</button></section>`;
     const count = root.querySelector('#hcCount');
     count.onchange = () => {
-      root.querySelector('#hcNames').innerHTML = OldMaid.roles(+count.value).map((role, i) =>
+      root.querySelector('#hcNames').innerHTML = OldMaid.roles(+count.value, mode).map((role, i) =>
         `<label>${role} <input maxlength="12" placeholder="玩家${i + 1}"></label>`).join('');
     };
     count.onchange();
     root.querySelector('button').onclick = () => {
       names = Array.from(root.querySelectorAll('input'), input => input.value.trim() || input.placeholder);
-      table = {};
+      table = { _mode: mode };
       start(root.querySelector('#hcCap').value);
     };
   }
 
   function start(cap) {
-    HeartCards.initGame(table, names.length, cap);
+    HeartCards.initGame(table, names.length, cap, undefined, currentMode());
     conceal();
   }
 
@@ -147,7 +156,7 @@
 
   function act({ action, index, color, seat }) {
     if (action === 'leave') {
-      if (local) location.href = '/';
+      if (local) location.href = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', currentMode()) : '/';
       else window.doLeaveRoom();
       return;
     }

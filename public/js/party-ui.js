@@ -4,7 +4,8 @@ const PartyUI = (() => {
   // or a reload of this history entry should reconnect directly to that seat.
   function routeInvite() {
     const page = location.pathname.match(/^\/([a-z0-9-]+)\.html$/i);
-    const code = new URLSearchParams(location.search).get('room');
+    const params = new URLSearchParams(location.search);
+    const code = params.get('room');
     if (!page || page[1] === 'index' || !code) return false;
     const key = page[1] + '-' + code;
     try {
@@ -15,7 +16,9 @@ const PartyUI = (() => {
         return false;
       }
     } catch {}
-    location.replace('/?room=' + encodeURIComponent(code));
+    const mode = params.get('mode');
+    const modePart = (mode === 'couple' || mode === 'swap') ? '&mode=' + encodeURIComponent(mode) : '';
+    location.replace('/?room=' + encodeURIComponent(code) + modePart);
     return true;
   }
 
@@ -160,7 +163,8 @@ const PartyUI = (() => {
         socket.onclose = null;
         try { sessionStorage.removeItem(game + '-' + room); } catch {}
         socket.close();
-        location.replace('/');
+        const mode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : null;
+        location.replace(mode ? '/?mode=' + encodeURIComponent(mode) : '/');
       });
     };
     enterRoom();

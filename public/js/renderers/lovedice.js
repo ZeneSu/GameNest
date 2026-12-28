@@ -1,12 +1,19 @@
 (() => {
   const local = document.getElementById('ldLocal');
   const pause = document.getElementById('ldFreeze');
-  const rules = '<details data-rules><summary>玩法与边界</summary><p>每人五骰，猜全桌至少有多少颗指定点数。数量增加可任选点，同数量按 2 → 3 → 4 → 5 → 6 → 1 递增。1 万能，叫 1 只数 1，不改变后续规则。</p><p>开盅达到上一叫，质疑者输，否则叫数者输。输家抽任务，可换或跳过。每轮重摇，输家先叫。三人起为绿帽剧场，旁白也参与叫数。只演虚构剧情，无需联系他人。</p></details>';
-  const consent = '<small>18+ · 全部角色均为虚构成年人。互动先征得同意，随时可停。</small>';
+  function currentMode() {
+    const online = !local && window.roomCommon?.mode;
+    if (online === 'couple' || online === 'swap') return online;
+    return typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
+  }
+  const rulesHtml = () => currentMode() === 'couple'
+    ? '<details data-rules><summary>玩法与边界</summary><p>每人五骰，猜全桌至少有多少颗指定点数。数量增加可任选点，同数量按 2 → 3 → 4 → 5 → 6 → 1 递增。1 万能，叫 1 只数 1，不改变后续规则。</p><p>开盅达到上一叫，质疑者输，否则叫数者输。输家抽任务，可换或跳过。每轮重摇，输家先叫。</p></details>'
+    : '<details data-rules><summary>玩法与边界</summary><p>每人五骰，猜全桌至少有多少颗指定点数。数量增加可任选点，同数量按 2 → 3 → 4 → 5 → 6 → 1 递增。1 万能，叫 1 只数 1，不改变后续规则。</p><p>开盅达到上一叫，质疑者输，否则叫数者输。输家抽任务，可换或跳过。每轮重摇，输家先叫。三人起为绿帽剧场，旁白也参与叫数。只演虚构剧情，无需联系他人。</p></details>';
+  const consent = '<small>18+ · 仅限成年人自愿参与。互动先征得同意，随时可停。</small>';
   let root = local;
   let state, me, names, cap, count;
   let frozen = false;
-  const saveKey = 'lovedice.local.v1';
+  const saveKey = currentMode() === 'couple' ? 'lovedice.local.couple.v1' : 'lovedice.local.v1';
 
   function escape(value) {
     return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
@@ -46,7 +53,7 @@
     if (![2, 3, 4].includes(n) || !Object.hasOwn(LoveDice.levels, saved.cap) ||
         !Array.isArray(saved.names) || saved.names.length !== n ||
         !saved.names.every(label => typeof label === 'string' && label.length > 0 && label.length <= 12)) return false;
-    const expected = LoveDice.roles(n);
+    const expected = LoveDice.roles(n, currentMode());
     if (!Array.isArray(game?.roles) || game.roles.length !== n ||
         game.roles.some((role, i) => role !== expected[i]) ||
         !Array.isArray(game.losses) || game.losses.length !== n ||
@@ -101,7 +108,7 @@
       <div class="ld-cup"></div><h1>吹牛骰</h1>
       <label>同屏人数 <select id="ldCount"><option>2</option><option>3</option><option>4</option></select></label>
       <label>任务上限 <select id="ldCap"><option value="light">轻松</option><option value="medium">进阶</option><option value="heavy">挑战</option></select></label>
-      <div id="ldNames"></div>${consent}${rules}
+      <div id="ldNames"></div>${consent}${rulesHtml()}
       <button class="ps-primary">全员同意，摇骰</button></section>`;
     const countSelect = root.querySelector('#ldCount');
     const capSelect = root.querySelector('#ldCap');
@@ -113,12 +120,16 @@
       return inputs.map(input => input.value.trim() || input.placeholder);
     }
     countSelect.onchange = () => {
+      const mode = currentMode();
       const nextCount = Number(countSelect.value);
-      const roles = LoveDice.roles(nextCount);
+      const roles = LoveDice.roles(nextCount, mode);
       const preserved = count === nextCount && Array.isArray(names) && names.length === nextCount ? names : null;
       count = nextCount;
       cap = capSelect.value;
-      root.querySelector('#ldNames').innerHTML = `<h2>${roles.length === 2 ? '情侣对局' : '绿帽剧场'}</h2>` +
+      const heading = mode === 'couple'
+        ? (roles.length === 2 ? '情侣对局' : '多人对局')
+        : (roles.length === 2 ? '情侣对局' : '绿帽剧场');
+      root.querySelector('#ldNames').innerHTML = `<h2>${heading}</h2>` +
         roles.map((role, i) => {
           const savedName = preserved && preserved[i] && preserved[i] !== role ? preserved[i] : '';
           return `<label>${role} <input maxlength="12" placeholder="${role}" value="${escape(savedName)}"></label>`;
@@ -139,8 +150,8 @@
       count = Number(countSelect.value);
       names = readNames();
       cap = capSelect.value;
-      state = {};
-      LoveDice.initGame(state, names.length);
+      state = { _mode: currentMode() };
+      LoveDice.initGame(state, names.length, currentMode());
       save();
       pause.hidden = false;
       handoff();
@@ -239,7 +250,7 @@
       <h2>${currentPlayer < 0 ? '玩家已离开，本局结束' : (result ? '输家 · ' : '轮到 ') + name(currentPlayer)}</h2>
       <p>${bid ? '上一叫 · ' + name(bid.seat) + ' 叫 ' + bid.qty + ' 个 ' + bid.face + ' 点' : '首叫 · 全桌共 ' + max + ' 颗骰子，至少叫 ' + min + ' 个'}</p>
       ${currentPlayer < 0 ? '' : result ? reveal() : bidding()}
-      ${rules}${consent}${local ? '<button data-again>重新开局</button>' : '<button id="ldLeave">离开房间</button>'}</section>`;
+      ${rulesHtml()}${consent}${local ? '<button data-again>重新开局</button>' : '<button id="ldLeave">离开房间</button>'}</section>`;
     if (!local) root.querySelector('#ldLeave').onclick = window.doLeaveRoom;
     const again = root.querySelector('[data-again]');
     if (again) again.onclick = () => {

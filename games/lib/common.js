@@ -4,19 +4,24 @@ const maid = require('../../public/js/ghostcard');
 const undercover = require('../coupleundercover');
 const autoRoles = { lovedice: dice.roles, ghostcard: maid.roles, heartcards: maid.roles, couplebomb: maid.roles, couplequiz: maid.roles, coupleundercover: undercover.roles, crown: crown.roles };
 const ROLE_PRESETS = require('../../public/js/party-roles');
+const PartyMode = require('../../public/js/party-mode');
 const tiers = ['light', 'medium', 'heavy'];
 const caps = { red: 'light', yellow: 'medium', green: 'heavy' };
 const countPresets = { 2: '2p_pair', 3: '3p_hwb', 4: '4p_swap', many: 'many' };
 
-function create(game, rules) {
-  const settings = { preset: '3p_hwb', intensity: 'medium', started: false, frozenBy: null };
+function create(game, rules, mode = 'swap') {
+  const normalized = PartyMode.normalize(mode, 'swap');
+  const settings = { mode: normalized, preset: normalized === 'couple' ? 'couple' : '3p_hwb', intensity: 'medium', started: false, frozenBy: null };
   if (autoRoles[game] || ['truthdare', 'pairquiz', 'partyludo', 'peachslots', 'posedice', 'partywheel'].includes(game)) {
     settings.limits = { min: rules.minPlayers, max: rules.maxPlayers };
   }
   return settings;
 }
 
-function roleFor(preset, index) {
+function roleFor(preset, index, mode = 'swap') {
+  if (mode === 'couple' || preset === 'couple') {
+    return { roleId: 'player' + index, label: PartyMode.coupleRoleLabel(index) };
+  }
   if (preset === '2p_pair' && index < 2) preset = '3p_hwb';
   const [roleId, label] = Object.entries(ROLE_PRESETS[preset] || {})[index] || ['guest', '玩家' + (index + 1)];
   return { roleId, label };
@@ -34,7 +39,8 @@ function effectiveCap(room) {
 
 function start(room, count) {
   const c = room.common;
-  if (!c.manual) c.preset = countPresets[count] || 'many';
+  if (c.mode === 'couple') c.preset = 'couple';
+  else if (!c.manual) c.preset = countPresets[count] || 'many';
   c.effectiveCap = effectiveCap(room);
   c.started = true;
 }
@@ -42,17 +48,19 @@ function start(room, count) {
 // Keep private choices on the seat object retained by resume and swap.
 function publicSnapshot(room, player) {
   const { preset, intensity, started, frozenBy, frozenAt } = room.common;
+  const mode = PartyMode.normalize(room.common.mode || room.mode, 'swap');
+  const isCouple = mode === 'couple';
   const players = seats(room);
   const assignRoles = autoRoles[room.game];
   const count = room.common.target || Math.max(2, players.length);
-  const roles = assignRoles && (room.state?.roles || assignRoles(count));
+  const roles = assignRoles && (room.state?.roles || (isCouple ? PartyMode.coupleRoles(count) : assignRoles(count, mode)));
   const many = room.game === 'coupleundercover' && (room.common.undercoverMany || roles.length > 4);
-  const presetCount = preset === 'many' ? 'many' : preset[0];
+  const presetCount = preset === 'couple' ? String(count) : preset === 'many' ? 'many' : preset[0];
   const roleCount = many ? 'many' : String(roles?.length);
   const limit = effectiveCap(room);
   const boundary = players.some(p => caps[p.calibration] === limit);
   return {
-    preset, intensity, started, effectiveCap: limit,
+    mode, preset, intensity, started, effectiveCap: limit,
     ...(room.game === 'couplequiz' && { quizTotal: room.common.quizTotal || 10 }),
     ...(room.game === 'coupleundercover' && { undercoverSettings: room.common.undercoverSettings || { undercover: 1, blank: false } }),
     count: room.common.target ? String(room.common.target) : assignRoles ? roleCount : presetCount,
@@ -67,7 +75,9 @@ function publicSnapshot(room, player) {
     readySeats: player?.calibration ? [player.index] : [],
     seats: players.map((p, position) => {
       const seat = started ? p.index : position;
-      const role = roles ? { roleId: 'seat' + seat, label: roles[seat] } : roleFor(preset, p.index);
+      const role = isCouple
+        ? roleFor('couple', seat, 'couple')
+        : roles ? { roleId: 'seat' + seat, label: roles[seat] } : roleFor(preset, p.index, mode);
       return { index: p.index, nickname: p.name, skipCount: p.skipCount || 0, ...role };
     }),
   };
@@ -105,7 +115,7 @@ function update(room, ws, type, data = {}, now = Date.now()) {
         delete c.target;
         delete c.undercoverMany;
         room.maxPlayers = c.limits?.max || (room.game === 'coupleundercover' ? undercover.maxPlayers : 4);
-        c.preset = countPresets[Math.max(c.limits?.min || 2, room.players.size)] || 'many';
+        c.preset = c.mode === 'couple' ? 'couple' : (countPresets[Math.max(c.limits?.min || 2, room.players.size)] || 'many');
         c.manual = false;
         break;
       }
@@ -119,11 +129,11 @@ function update(room, ws, type, data = {}, now = Date.now()) {
       } else if (!Object.hasOwn(countPresets, data.count)) {
         return 'ERR_COUNT';
       }
-      c.preset = countPresets[data.count] || 'many';
+      c.preset = c.mode === 'couple' ? 'couple' : (countPresets[data.count] || 'many');
       c.manual = false;
       break;
     case 'common:set_preset':
-      if (autoRoles[room.game]) return 'ERR_PRESET';
+      if (c.mode === 'couple' || autoRoles[room.game]) return 'ERR_PRESET';
       if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (c.started) return 'ERR_PRESET_LOCKED';
       if (typeof data.preset !== 'string' || !Object.hasOwn(ROLE_PRESETS, data.preset)) return 'ERR_PRESET';

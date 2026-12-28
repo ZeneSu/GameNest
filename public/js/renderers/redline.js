@@ -12,6 +12,7 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
   let room = new URLSearchParams(location.search).get('room');
+  let activeMode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   let socket;
   let seat;
   let roster = [];
@@ -195,7 +196,7 @@
       send('leave_room');
       try { sessionStorage.removeItem('redline-' + room); } catch {}
       socket.close();
-      location.replace('/');
+      location.replace(typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', activeMode) : '/');
     });
   };
 
@@ -208,7 +209,7 @@
     PartyUI.begin('正在连接房间');
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
     socket.onopen = () => room === null
-      ? send('create_room', { game: 'redline', shared: true, lang: 'zh' })
+      ? send('create_room', { game: 'redline', shared: true, mode: activeMode, lang: 'zh' })
       : send('join_room', { game: 'redline', roomId: room, resumeToken: token });
     socket.onmessage = event => {
       const msg = JSON.parse(event.data);
@@ -231,9 +232,10 @@
       }
       if (msg.type === 'room_created') {
         room = msg.roomId;
+        if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) activeMode = msg.mode;
         try {
           sessionStorage.setItem('redline-' + room, msg.resumeToken);
-          history.replaceState({ board: 'redline-' + room }, '', '?room=' + room);
+          history.replaceState({ board: 'redline-' + room }, '', '?room=' + room + '&mode=' + encodeURIComponent(activeMode));
         } catch {
           socket.onclose = null;
           socket.close();
@@ -243,6 +245,10 @@
       if (['room_created', 'room_joined'].includes(msg.type)) {
         joined = true;
         seat = msg.playerIndex;
+        if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) {
+          activeMode = msg.mode;
+          PartyMode.syncUrl(activeMode);
+        }
         freezeRevision = null;
         status.textContent = '';
       }

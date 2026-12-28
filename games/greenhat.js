@@ -1,6 +1,7 @@
 'use strict';
 
 const { randomInt, randomUUID } = require('node:crypto');
+const PartyMode = require('../public/js/party-mode');
 const cards = require('./greenhat-cards');
 
 const replies = ['明确拒绝', '暧昧拉扯', '顺势推进'];
@@ -13,8 +14,9 @@ const matrix = [
 ];
 const invalid = 'g_invalid_action';
 
-function createState(shared = false) {
+function createState(shared = false, mode = 'swap') {
   return {
+    _mode: mode,
     session: randomUUID(), revision: 0, shared, phase: 'lobby', configured: false,
     settings: { level: 1, blocked: [] }, consent: [null, null], level: null,
     round: 0, scores: [20, 20, 50], history: [], outcome: null, gameOver: false,
@@ -54,7 +56,7 @@ function finish(s) {
 }
 
 function stop(s) {
-  Object.assign(s, createState(s.shared), { phase: 'ending', outcome: '已安全停止', gameOver: true });
+  Object.assign(s, createState(s.shared, s._mode), { phase: 'ending', outcome: '已安全停止', gameOver: true });
 }
 
 function nextRound(s) {
@@ -71,7 +73,8 @@ function start(s) {
   s.level = Math.min(...limits.map(limit => limit.level));
   const blocked = new Set(limits.flatMap(limit => limit.blocked));
   for (const key of ['scenes', 'tasks']) {
-    const pool = cards[key].filter(card => card.level <= s.level && !card.tags.some(tag => blocked.has(tag)));
+    const clean = PartyMode.filterList(cards[key], s._mode, card => card.text);
+    const pool = clean.filter(card => card.level <= s.level && !card.tags.some(tag => blocked.has(tag)));
     s.decks[key] = { pool, remaining: [] };
   }
   nextRound(s);
@@ -155,7 +158,7 @@ function handleMove(move, s, seat, host = false, together = true) {
   if (move.revision !== s.revision) return invalid;
   if (s.phase === 'ending') {
     if (action !== 'restart' || !host) return invalid;
-    Object.assign(s, createState(s.shared));
+    Object.assign(s, createState(s.shared, s._mode));
     return null;
   }
   if (s.frozenBy !== null) {
@@ -191,10 +194,10 @@ function playerView(s, seat) {
   const { session, revision, shared, phase, configured, settings, level, round, scores, history,
     outcome, currentPlayer, handoff, scene, reply, task } = s;
   if (s.frozenBy !== null) {
-    return { session, revision, shared, phase: 'frozen', canResume: seat === s.frozenBy };
+    return { session, revision, shared, mode: s._mode || 'swap', phase: 'frozen', canResume: seat === s.frozenBy };
   }
   const actor = shared ? currentPlayer : seat;
-  return { session, revision, shared, phase, configured, settings, level, round, scores, history,
+  return { session, revision, shared, mode: s._mode || 'swap', phase, configured, settings, level, round, scores, history,
     outcome, currentPlayer, handoff, scene, reply, task, tags: cards.tags, replies, reactions,
     ready: s.consent.map(Boolean), answered: s.responses.map(Boolean),
     chosen: !shared && [0, 1].includes(actor) && Boolean(s.wishes[actor]) };

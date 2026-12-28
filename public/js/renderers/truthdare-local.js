@@ -1,7 +1,9 @@
 (() => {
   const root = document.getElementById('turn');
   const restart = document.getElementById('restart');
-  const saveKey = 'truthdare.local.v1';
+  const mode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
+  const isCouple = mode === 'couple';
+  const saveKey = isCouple ? 'truthdare.local.couple.v1' : 'truthdare.local.v1';
   const { minPlayers, maxPlayers } = window.partyLimits.truthdare;
   let rules, state;
 
@@ -19,7 +21,8 @@
           !history.every(card => typeof card?.text === 'string' && ['truth', 'dare'].includes(card.kind)) ||
           (screen === 'card' && history[0]?.player !== currentPlayer)) return false;
       state = rules.createState();
-      state._options = { intensity };
+      state._mode = mode;
+      state._options = { intensity, mode };
       rules.initGame(state, players);
       Object.assign(state, { currentPlayer, history, drawCount });
       if (screen === 'card') state.currentCard = history[0];
@@ -44,7 +47,9 @@
 
   function render(screen) {
     restart.hidden = false;
-    const name = '玩家 ' + (state.currentPlayer + 1);
+    const name = isCouple && typeof PartyMode !== 'undefined'
+      ? PartyMode.coupleRoleLabel(state.currentPlayer)
+      : '玩家 ' + (state.currentPlayer + 1);
     if (screen === 'pass') pass(name);
     else if (screen === 'choose') choose(name);
     else question(name);
@@ -85,7 +90,8 @@
     for (let n = minPlayers; n <= maxPlayers; n++) count.add(new Option(n, n));
     root.querySelector('button').onclick = () => {
       state = rules.createState();
-      state._options = { intensity: root.querySelector('#level').value };
+      state._mode = mode;
+      state._options = { intensity: root.querySelector('#level').value, mode };
       rules.initGame(state, Number(count.value));
       show('pass');
     };

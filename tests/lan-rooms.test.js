@@ -197,7 +197,7 @@ test('a couplemono invite hands a fresh guest seat to the dedicated board', asyn
     const invite = await openInvite('/?room=' + room.roomId, null, null);
     const { url, sessionStorage } = await invite.joined;
     const key = 'couplemono-' + room.roomId;
-    assert.equal(url, '/couplemono.html?room=' + room.roomId);
+    assert.equal(url, '/couplemono.html?room=' + room.roomId + '&mode=couple');
     assert.equal(sessionStorage.getItem('pendingBoard'), key);
     const token = sessionStorage.getItem(key);
     assert.ok(token);
@@ -360,7 +360,8 @@ test('common snapshots survive resume, freeze both clients and cap Truth or Dare
   await withServer('server.js', async () => {
     const host = await client();
     const created = await requestRoom(host, 'truthdare');
-    assert.equal(created.common.preset, '3p_hwb');
+    assert.equal(created.common.mode, 'couple');
+    assert.equal(created.common.preset, 'couple');
     const guest = await client();
     const roomId = created.roomId;
     guest.send({ type: 'join_room', data: { roomId } });
@@ -441,7 +442,8 @@ test('pair quiz resumes only the seat progress and Freeze blocks certificate req
     resumed.send({ type: 'join_room', data: { roomId, resumeToken: guest.token } });
     const joined = await waitForMessage(resumed, 'room_joined');
     assert.equal(joined.state.index, 1);
-    assert.equal(joined.common.seats[1].label, '妻子');
+    assert.equal(joined.common.mode, 'couple');
+    assert.equal(joined.common.seats[1].label, '玩家B');
     host.send({ type: 'common:freeze' });
     while (!resumed.msgs.some(m => m.common?.frozen)) await once(resumed.ws, 'message', { signal: AbortSignal.timeout(3000) });
     resumed.send({ type: 'game_move', data: { action: 'certificate', ticket: 1 } });
@@ -710,7 +712,8 @@ async function verifyPartyTurn(game, action) {
     resumed.send({ type: 'join_room', data: { roomId, resumeToken } });
     const joined = await waitForMessage(resumed, 'room_joined');
     assert.deepEqual(joined.state.task, state.task);
-    assert.equal(joined.common.preset, '2p_pair');
+    assert.equal(joined.common.mode, 'couple');
+    assert.equal(joined.common.preset, 'couple');
     assert.equal(joined.common.mine, true);
     host.msgs.length = 0;
     resumed.send({ type: 'common:unfreeze' });

@@ -1,6 +1,7 @@
 // Shared by the GameNest server and pass-and-play. Paths adapted from
 // zainsu-bot/party-ludo (MIT), see /party-ludo-LICENSE.txt.
 const PartyLudo = (() => {
+  const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
   const roles = { GENTLEMAN: '丈夫', LADY: '妻子', KNIGHT: '单男' };
   const stars = [7, 16, 25, 34, 43];
   const ring = [];
@@ -22,21 +23,31 @@ const PartyLudo = (() => {
 
   // Unrated scenario packs are available only at the highest tier.
   const themeLevels = new Map([['sweet', 1], ['love', 2], ['couple', 3], ['intimate', 4], ['advanced', 5]]);
-  function allowedThemes(library, cap) {
+  function allowedThemes(library, cap, mode = 'swap') {
     const max = cap === 'heavy' ? 5 : cap === 'medium' ? 3 : 1;
-    return library.filter(theme => (themeLevels.get(theme.id) ?? 5) <= max);
+    const filtered = library.filter(theme => (themeLevels.get(theme.id) ?? 5) <= max);
+    if (!modeLib || !modeLib.isCouple(mode)) return filtered;
+    return filtered.reduce((acc, theme) => {
+      if (theme.audience !== 'common' || modeLib.hasBlacklistedWord(theme.name)) return acc;
+      const tasks = modeLib.filterTextPool(theme.tasks || [], mode);
+      if (tasks.length) acc.push({ ...theme, tasks });
+      return acc;
+    }, []);
   }
 
-  function eligible(theme, role) {
+  function eligible(theme, role, mode = 'swap') {
+    if (modeLib && modeLib.isCouple(mode)) {
+      return theme.audience === 'common' && !modeLib.hasBlacklistedWord(theme.name);
+    }
     return typeof role === 'string' && Object.hasOwn(roles, role) && (theme.audience === 'common' || theme.audience === role);
   }
 
-  function valid(config, library) {
+  function valid(config, library, mode = 'swap') {
     if (!config || typeof config.name !== 'string' || !config.name.trim() || config.name.length > 20 ||
         typeof config.mixed !== 'boolean' || !Array.isArray(config.ids) ||
         config.ids.length !== (config.mixed ? 2 : 1) || new Set(config.ids).size !== config.ids.length) return false;
     return config.ids.every(id => library.some(theme => theme.id === id &&
-      eligible(theme, config.role) && theme.tasks.length));
+      eligible(theme, config.role, mode) && theme.tasks.length));
   }
 
   function createState() {
@@ -49,10 +60,11 @@ const PartyLudo = (() => {
     state.players = Array.from({ length: count }, () => ({ step: 0, config: null }));
   }
 
-  function configure(state, seat, config, library, random) {
-    if (!valid(config, library)) return 'g_invalid_action';
+  function configure(state, seat, config, library, random, mode = state._mode || 'swap') {
+    if (!valid(config, library, mode)) return 'g_invalid_action';
     const { name, role, mixed, ids } = config;
-    state.players[seat].config = { name: name.trim(), role, mixed, ids: ids.slice() };
+    const storedRole = modeLib && modeLib.isCouple(mode) ? 'PLAYER' : role;
+    state.players[seat].config = { name: name.trim(), role: storedRole, mixed, ids: ids.slice() };
     state.packs[seat] = library.filter(theme => ids.includes(theme.id));
     startIfReady(state, random);
     return null;
@@ -130,16 +142,17 @@ const PartyLudo = (() => {
     state.card = { ...draw(state, seat, lucky, random), executor, lucky, collision: opponent >= 0 };
   }
 
-  function handleMove(move, state, seat, library, random = Math.random) {
+  function handleMove(move, state, seat, library, random = Math.random, mode = state._mode || 'swap') {
     if (state.winner !== null || !state.players[seat] || state.players[seat].left) return 'g_invalid_action';
     if (move.action === 'stop') {
       const players = state.players.map(player => ({ step: 0, config: null, left: player.left }));
-      Object.assign(state, createState(), { players, first: null });
+      const keptMode = state._mode;
+      Object.assign(state, createState(), { players, first: null, ...(keptMode && { _mode: keptMode }) });
       return null;
     }
     if (state.phase === 'setup') {
       if (move.action !== 'configure') return 'g_invalid_action';
-      return configure(state, seat, move.config, library, random);
+      return configure(state, seat, move.config, library, random, mode);
     }
     const card = state.card;
     if (seat !== (card?.executor ?? state.currentPlayer)) return 'g_not_your_turn';

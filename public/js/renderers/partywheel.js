@@ -14,13 +14,21 @@
   let loading = false;
   let frozen = false;
   let pendingSpin = false;
-  const saveKey = 'partywheel.local.v1';
+  function currentMode() {
+    const online = !local && window.roomCommon?.mode;
+    if (online === 'couple' || online === 'swap') return online;
+    return typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
+  }
+  const saveKey = currentMode() === 'couple' ? 'partywheel.local.couple.v1' : 'partywheel.local.v1';
 
   function escape(text) {
     return String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   }
 
   function localRoles(count) {
+    if (currentMode() === 'couple') {
+      return typeof PartyMode !== 'undefined' ? PartyMode.coupleRoles(count) : Array.from({ length: count }, (_, i) => '玩家' + String.fromCharCode(65 + i));
+    }
     return Object.values(ROLE_PRESETS[count === 4 ? '4p_swap' : '3p_hwb']).slice(0, count);
   }
 
@@ -98,7 +106,7 @@
   function setup() {
     state = null;
     localSkips = null;
-    const selectedCount = roles?.length || 3;
+    const selectedCount = roles?.length || (currentMode() === 'couple' ? 2 : 3);
     document.getElementById('pwFreeze').hidden = true;
     root.innerHTML = `<section class="ps-panel pw-panel">
       <h1>情趣转盘</h1>${notice}${wheel()}
@@ -123,6 +131,7 @@
     root.querySelector('button').onclick = () => {
       cap = intensity.value;
       state = PartyWheel.createState();
+      state._mode = currentMode();
       PartyWheel.initGame(state, roles.length);
       localSkips = roles.map(() => 0);
       document.getElementById('pwFreeze').hidden = false;

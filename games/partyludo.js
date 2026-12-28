@@ -6,14 +6,18 @@ exports.minPlayers = 2;
 exports.maxPlayers = 4;
 exports.createState = rules.createState;
 exports.initGame = rules.initGame;
-exports.handleMove = (move, state, seat, cap = 'heavy') =>
-  rules.handleMove(move, state, seat, rules.allowedThemes(themes, cap));
+exports.handleMove = (move, state, seat, cap = 'heavy') => {
+  const mode = state._mode || 'swap';
+  return rules.handleMove(move, state, seat, rules.allowedThemes(themes, cap, mode), Math.random, mode);
+};
 
 exports.limit = (state, cap) => {
-  const allowed = rules.allowedThemes(themes, cap);
+  const mode = state._mode || 'swap';
+  const allowed = rules.allowedThemes(themes, cap, mode);
+  const allowedIds = new Set(allowed.map(theme => theme.id));
   let changed = false;
   state.packs.forEach((packs, seat) => {
-    const remaining = packs.filter(pack => allowed.includes(pack));
+    const remaining = packs.filter(pack => allowedIds.has(pack.id));
     if (remaining.length === packs.length) return;
     changed = true;
     const player = state.players[seat];

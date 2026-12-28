@@ -1,5 +1,6 @@
 // Shared turn rules for the local table and the Node room adapter.
 const LoveDice = (() => {
+  const modeLib = typeof module === 'object' ? require('./party-mode') : (typeof PartyMode !== 'undefined' ? PartyMode : null);
   const faces = [2, 3, 4, 5, 6, 1];
   const minOpening = { 2: 2, 3: 4, 4: 5 };
   const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
@@ -31,8 +32,9 @@ const LoveDice = (() => {
   const random = typeof module === 'object' ? require('node:crypto').randomInt :
     max => Math.floor(Math.random() * max);
 
-  function roles(count) {
+  function roles(count, mode = 'swap') {
     if (![2, 3, 4].includes(count)) throw new RangeError('需要 2–4 人');
+    if (modeLib && modeLib.isCouple(mode)) return modeLib.coupleRoles(count);
     return count === 2 ? ['恋人 A', '恋人 B'] : ['女主', '男主', '第三者', '旁白'].slice(0, count);
   }
 
@@ -62,8 +64,8 @@ const LoveDice = (() => {
     ));
   }
 
-  function initGame(state, count) {
-    Object.assign(state, { roles: roles(count), losses: Array(count).fill(0), left: Array(count).fill(false),
+  function initGame(state, count, mode = state._mode || 'swap') {
+    Object.assign(state, { _mode: mode, roles: roles(count, mode), losses: Array(count).fill(0), left: Array(count).fill(false),
       winner: null, currentPlayer: 0, round: 0, revision: 0 });
     deal(state);
   }
@@ -86,9 +88,11 @@ const LoveDice = (() => {
   }
 
   function draw(state, cap) {
+    const couple = modeLib && modeLib.isCouple(state._mode);
     const pool = [];
     for (const level of Object.keys(levels)) {
-      const texts = state.roles.length > 2 ? cards[level].concat(theatre[level]) : cards[level];
+      const base = couple ? cards[level] : (state.roles.length > 2 ? cards[level].concat(theatre[level]) : cards[level]);
+      const texts = couple ? modeLib.filterTextPool(base, state._mode) : base;
       for (const text of texts) if (text !== state.task?.text) pool.push({ level, text });
       if (level === cap) break;
     }

@@ -4,7 +4,15 @@
   const stages = ['相识', '换位', '相约'];
   const letter = seat => 'ABCD'[seat];
   const percent = value => value == null ? '—' : value + '%';
-  const saveKey = 'pairquiz.local.v1';
+  const mode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
+  const isCouple = mode === 'couple';
+  const couplePresets = {
+    '2p_couple': { p0: '玩家A', p1: '玩家B' },
+    '3p_couple': { p0: '玩家A', p1: '玩家B', p2: '玩家C' },
+    '4p_couple': { p0: '玩家A', p1: '玩家B', p2: '玩家C', p3: '玩家D' },
+  };
+  const presetTable = isCouple ? couplePresets : (typeof ROLE_PRESETS !== 'undefined' ? ROLE_PRESETS : couplePresets);
+  const saveKey = isCouple ? 'pairquiz.local.couple.v1' : 'pairquiz.local.v1';
   let root, view, me, state, roles, light, frozen, locked, timer, pendingTicket, deck, preset;
 
   function save() {
@@ -20,13 +28,20 @@
   }
 
   function validSaved(saved, count) {
+    const expectedMode = count === 2 ? 'couple' : count === 3 ? 'triangle' : 'all_pairs';
     if (!saved || ![1, 2, 3].includes(saved.stage) ||
-        saved.mode !== (count === 3 ? 'triangle' : 'all_pairs') ||
+        saved.mode !== expectedMode ||
         !Number.isFinite(saved.startedAt)) return false;
+    const cleanDeck = rules.filterDeck ? rules.filterDeck(deck, mode) : deck;
+    const main = cleanDeck.filter(q => !q.id.startsWith('light'));
+    const res = cleanDeck.filter(q => q.id.startsWith('light'));
+    const stageCounts = [1, 2, 3].map(s => main.filter(q => q.stage === s).length);
+    if (saved.stage === 3 && light) stageCounts[2] = res.length;
+    const ends = [stageCounts[0], stageCounts[0] + stageCounts[1], stageCounts[0] + stageCounts[1] + stageCounts[2]];
     if (saved.phase === 'answer') {
       if (!Array.isArray(saved.answers) || saved.answers.length !== count) return false;
-      const min = (saved.stage - 1) * 12;
-      const max = saved.stage * 12;
+      const min = saved.stage > 1 ? ends[saved.stage - 2] : 0;
+      const max = ends[saved.stage - 1];
       return saved.answers.every(row => Array.isArray(row) && row.length >= min && row.length <= max &&
           row.every(choice => [0, 1, 2, null].includes(choice))) &&
         saved.answers.some(row => row.length < max);
@@ -36,7 +51,7 @@
       return Array.isArray(saved.results) && saved.results.length === pairs &&
         saved.results.every(pair => Number.isInteger(pair?.a) && Number.isInteger(pair.b) &&
           pair.a >= 0 && pair.b > pair.a && pair.b < count &&
-          Number.isInteger(pair.count) && pair.count >= 0 && pair.count <= 36 &&
+          Number.isInteger(pair.count) && pair.count >= 0 && pair.count <= ends[2] &&
           (pair.percent === null || Number.isInteger(pair.percent)) &&
           Array.isArray(pair.dimensions) && pair.dimensions.length === rules.dimensions.length);
     }
@@ -44,15 +59,19 @@
   }
 
   function rebuildState(saved, count) {
-    const questions = deck.filter(q => !q.id.startsWith('light'));
-    const reserve = deck.filter(q => q.id.startsWith('light'));
-    if (saved.stage === 3 && light) questions.splice(24, 12, ...reserve);
-    return {
-      phase: saved.phase, winner: null, stage: saved.stage, mode: saved.mode, startedAt: saved.startedAt,
-      answers: saved.phase === 'answer' ? saved.answers.map(row => row.slice()) : Array.from({ length: count }, () => []),
-      left: [], tickets: [], results: saved.phase === 'over' ? saved.results : undefined,
-      questions, reserve,
-    };
+    const s = rules.createState();
+    rules.initGame(s, count, deck, mode);
+    s.phase = saved.phase;
+    s.stage = saved.stage;
+    s.startedAt = saved.startedAt;
+    if (saved.stage === 3 && light) {
+      const start = s.stageEnds[1];
+      s.questions.splice(start, s.questions.length - start, ...s.reserve);
+      s.stageEnds = [s.stageEnds[0], s.stageEnds[1], s.questions.length];
+    }
+    s.answers = saved.phase === 'answer' ? saved.answers.map(row => row.slice()) : Array.from({ length: count }, () => []);
+    s.results = saved.phase === 'over' ? saved.results : undefined;
+    return s;
   }
 
   function bindPause() {
@@ -127,9 +146,13 @@
 
   function question() {
     const q = view.question;
-    card(`<header>${stages[view.stage - 1]} · ${q.dimension}<span>${letter(me)} 席 · ${view.index % 12 + 1} / 12</span></header>
-      <div class="pq-progress-meta"><span>第 ${view.stage} / 3 阶段</span><span>总进度 ${view.index + 1} / 36</span></div>
-      <progress value="${view.index + 1}" max="36" aria-label="总进度 ${view.index + 1} / 36"></progress><h2></h2>
+    const total = view.total || 36;
+    const stageTotal = view.stageTotal || 12;
+    const stageStart = view.stageStart ?? (view.stage - 1) * 12;
+    const stageIndex = view.index - stageStart + 1;
+    card(`<header>${stages[view.stage - 1]} · ${q.dimension}<span>${letter(me)} 席 · ${stageIndex} / ${stageTotal}</span></header>
+      <div class="pq-progress-meta"><span>第 ${view.stage} / 3 阶段</span><span>总进度 ${view.index + 1} / ${total}</span></div>
+      <progress value="${view.index + 1}" max="${total}" aria-label="总进度 ${view.index + 1} / ${total}"></progress><h2></h2>
       <div class="pq-choices"></div>
       ${q.allow_free_text ? '<input maxlength="100" aria-label="私人补充" autocomplete="off" placeholder="可选补充，仅本题可见，离开即清空">' : ''}
       <div class="pq-actions"><button>跳过</button><button disabled class="pq-primary">确认答案</button></div>
@@ -245,15 +268,15 @@
   function showSetup() {
     state = null;
     card(`<header>同屏轮玩 · 18+</header><h2>色心成双</h2>
-      <p>三阶段，每人每次接手答 12 题。全部完成后看两两默契。请先确认每个人同意参与，随时可跳过或暂停。</p>
-      <label>座位预设<select>${Object.entries(ROLE_PRESETS).map(([id, preset]) =>
-        `<option value="${id}">${Object.values(preset).join(' / ')}</option>`).join('')}</select></label>
+      <p>三阶段轮流私密作答，全部完成后看两两默契。请先确认每个人同意参与，随时可跳过或暂停。</p>
+      <label>${isCouple ? '参与人数' : '座位预设'}<select>${Object.entries(presetTable).map(([id, entry]) =>
+        `<option value="${id}">${Object.values(entry).join(' / ')}</option>`).join('')}</select></label>
       <label><input type="checkbox"> 第三阶段使用轻松备用题</label>
       <details data-rules><summary>如何计分</summary>相同选项 1 分，相邻 0.7 分，相隔两档 0.2 分。跳过的题不计分。</details>
       <button class="pq-primary">开始交接</button>`);
     const select = root.querySelector('select');
     const input = root.querySelector('input');
-    if (preset && Object.hasOwn(ROLE_PRESETS, preset)) select.value = preset;
+    if (preset && Object.hasOwn(presetTable, preset)) select.value = preset;
     if (light !== undefined) input.checked = light;
     select.onchange = input.onchange = () => {
       preset = select.value;
@@ -262,10 +285,10 @@
     };
     root.querySelector('button').onclick = () => {
       preset = select.value;
-      roles = Object.values(ROLE_PRESETS[preset]);
+      roles = Object.values(presetTable[preset]);
       light = !!input.checked;
       state = rules.createState();
-      rules.initGame(state, roles.length, deck);
+      rules.initGame(state, roles.length, deck, mode);
       save();
       bindPause();
       render(rules.playerView(state, 0), root, 0);
@@ -279,11 +302,11 @@
     } catch {
       return showSetup();
     }
-    if (!saved || typeof saved.preset !== 'string' || !Object.hasOwn(ROLE_PRESETS, saved.preset) ||
+    if (!saved || typeof saved.preset !== 'string' || !Object.hasOwn(presetTable, saved.preset) ||
         typeof saved.light !== 'boolean') return showSetup();
     preset = saved.preset;
     light = saved.light;
-    roles = Object.values(ROLE_PRESETS[preset]);
+    roles = Object.values(presetTable[preset]);
     if (!validSaved(saved.state, roles.length)) return showSetup();
     state = rebuildState(saved.state, roles.length);
     bindPause();

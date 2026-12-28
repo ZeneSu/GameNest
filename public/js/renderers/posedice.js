@@ -11,13 +11,21 @@
   let deck, state, me, roles, cap;
   let loading = false;
   let frozen = false;
-  const saveKey = 'posedice.local.v1';
+  function currentMode() {
+    const online = !local && window.roomCommon?.mode;
+    if (online === 'couple' || online === 'swap') return online;
+    return typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
+  }
+  const saveKey = currentMode() === 'couple' ? 'posedice.local.couple.v1' : 'posedice.local.v1';
 
   function escape(text) {
     return String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   }
 
   function localRoles(count) {
+    if (currentMode() === 'couple') {
+      return typeof PartyMode !== 'undefined' ? PartyMode.coupleRoles(count) : Array.from({ length: count }, (_, i) => '玩家' + String.fromCharCode(65 + i));
+    }
     return Object.values(ROLE_PRESETS[count === 4 ? '4p_swap' : '3p_hwb']).slice(0, count);
   }
 
@@ -84,7 +92,7 @@
 
   function setup() {
     state = null;
-    const selectedCount = roles?.length || 3;
+    const selectedCount = roles?.length || (currentMode() === 'couple' ? 2 : 3);
     document.getElementById('pdFreeze').hidden = true;
     root.innerHTML = `<section class="ps-panel pd-panel">
       <h1>姿势骰</h1>${notice}
