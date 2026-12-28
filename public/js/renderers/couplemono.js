@@ -285,10 +285,11 @@
   document.addEventListener('visibilitychange', conceal);
 
   function connect() {
+    if (PartyUI.redirecting) return;
     let resumeToken;
     try { resumeToken = sessionStorage.getItem(tokenKey); } catch {}
     if (!resumeToken) {
-      status.textContent = '请从大厅输入房间码加入。';
+      status.textContent = '无法恢复座位，请检查会话存储。';
       return;
     }
     status.textContent = '座位重连中…';

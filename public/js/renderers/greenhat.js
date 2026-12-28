@@ -233,9 +233,10 @@
   }
 
   function connect() {
+    if (PartyUI.redirecting) return;
     let token;
     try { token = sessionStorage.getItem('greenhat-' + room); } catch {}
-    if (room !== null && (!/^\d{6}$/.test(room) || !token)) return fail('请在大厅输入六位房号加入。');
+    if (room !== null && (!/^\d{6}$/.test(room) || !token)) return fail('无法恢复座位，请检查会话存储。');
     let joined = false;
     status.textContent = '正在连接房间…';
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
@@ -245,10 +246,12 @@
     socket.onmessage = event => {
       if (leaving) return;
       const msg = JSON.parse(event.data);
+      if (['room_created', 'room_joined', 'error', 'kicked', 'seat_replaced'].includes(msg.type)) PartyUI.end();
       if (['kicked', 'seat_replaced'].includes(msg.type) || (msg.type === 'error' && !joined)) {
         socket.onclose = null;
         socket.close();
         forget();
+        PartyUI.notice(msg.message || '房间或座位已失效。');
         return fail('房间或座位已失效，请回大厅重新加入。');
       }
       if (msg.type === 'error') {
@@ -262,7 +265,7 @@
         room = msg.roomId;
         try {
           sessionStorage.setItem('greenhat-' + room, msg.resumeToken);
-          history.replaceState(null, '', '?room=' + room);
+          history.replaceState({ board: 'greenhat-' + room }, '', '?room=' + room);
         } catch {
           socket.onclose = null;
           send('leave_room');

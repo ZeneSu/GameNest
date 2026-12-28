@@ -26,7 +26,8 @@
     const role = local ? roles[me] : window.roomCommon?.seats.find(p => p.index === me)?.label;
     const done = view.phase === 'over';
     card(`<header>色心成双 · ${done ? '本局结束' : '第 ' + view.stage + ' 阶段'}</header>
-      <h2>${done ? '请大家一起查看' : '请 ' + PartyUI.avatar(me, role) + letter(me) + ' 席 · ' + (role || '玩家') + ' 接手'}</h2>
+      <h2 class="party-handoff">${done ? '请大家一起查看' : `${PartyUI.avatar(me, role)}
+        <span>请 ${letter(me)} 席 · ${role || '玩家'} 接手</span>`}</h2>
       <p>${done ? '确认全员同意后查看汇总。' : '请其他人移开视线。接手后连续作答，想略过的问题可以跳过。'}</p>
       <button class="pq-primary" disabled>交接保护中…</button>`);
     const button = root.querySelector('button');

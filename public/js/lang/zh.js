@@ -39,7 +39,7 @@
     'ready_nudge_msg': '%s 想开始了，点「准备」',
     'leave_confirm_title': '离开对局？',
     'leave_confirm_body': '座位会为你保留 2 分钟，期间可以从大厅回来。',
-    'leave_confirm_stay': '留下',
+    'leave_confirm_stay': '继续留下',
     'leave_confirm_leave': '离开',
     'list_sep': '、',
     'last_game_chip': '继续玩：%s',

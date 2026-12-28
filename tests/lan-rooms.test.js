@@ -73,6 +73,8 @@ async function openInvite(path, saved, name, session) {
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /id="roomCodeInput"[^>]*maxlength="6"/);
+  const socket = html.slice(html.indexOf('function roomSocket('), html.indexOf('function rememberLastGame('));
+  const board = html.slice(html.indexOf('function openCoupleBoard('), html.indexOf('function createRoom('));
   const join = html.slice(html.indexOf('function joinRoom('), html.indexOf('function fetchLanRooms('));
   const start = html.indexOf('(function() {\n  const params = new URLSearchParams');
   const init = html.slice(start, html.indexOf('})();', start) + 5);
@@ -84,8 +86,12 @@ async function openInvite(path, saved, name, session) {
     meBtn: { click() { profileOpened = true; } },
   };
   const joined = new Promise((resolve, reject) => {
-    vm.runInNewContext(join + '\n' + init, {
-      location: new URL(response.url), URLSearchParams,
+    const sessionStorage = storage();
+    const location = new URL(response.url);
+    location.replace = url => resolve({ url, sessionStorage });
+    vm.runInNewContext(socket + board + join + '\n' + init, {
+      location, sessionStorage, URLSearchParams, setTimeout, clearTimeout,
+      PartyUI: { enterRoom: () => true, end() {} },
       history: { replaceState() { assert.ok(saved, 'keep the invite URL during profile setup'); } },
       document: {
         getElementById: id => elements[id],
@@ -129,6 +135,7 @@ test('QR and HTTPS share URL encode the same six digits, including leading zeros
     assert.equal(new URL(url).pathname, '/join/004217');
     const lobby = await openInvite(new URL(url).pathname, null, null);
     assert.equal(lobby.elements.roomCodeInput.value, '004217');
+    await assert.rejects(lobby.joined, /房间不存在或已结束/);
     const qr = await fetch(base + '/qr?room=004217', options);
     assert.equal(qr.headers.get('content-type'), 'image/png');
     const expected = await QRCode.toBuffer(url, {
@@ -138,16 +145,31 @@ test('QR and HTTPS share URL encode the same six digits, including leading zeros
   });
 });
 
-test('GET /join/:code opens profile setup and Join enters the invited room', { timeout: 8000 }, async () => {
+test('GET /join/:code automatically joins without a saved profile', { timeout: 8000 }, async () => {
   await withServer('server.js', async () => {
     const host = await client();
     const { roomId } = await requestRoom(host, 'truthdare');
     assert.match(roomId, /^\d{6}$/);
     const invite = await openInvite('/join/' + roomId, null, null);
-    assert.equal(invite.profileOpened, true);
+    assert.equal(invite.profileOpened, false);
     assert.equal(invite.elements.roomCodeInput.value, roomId);
-    invite.elements.joinBtn.click();
     assert.equal((await invite.joined).roomId, roomId);
+    host.ws.close();
+  });
+});
+
+test('a couplemono invite hands a fresh guest seat to the dedicated board', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const room = await requestRoom(host, 'couplemono');
+    const invite = await openInvite('/?room=' + room.roomId, null, null);
+    const { url, sessionStorage } = await invite.joined;
+    const key = 'couplemono-' + room.roomId;
+    assert.equal(url, '/couplemono.html?room=' + room.roomId);
+    assert.equal(sessionStorage.getItem('pendingBoard'), key);
+    const token = sessionStorage.getItem(key);
+    assert.ok(token);
+    assert.notEqual(token, room.resumeToken);
     host.ws.close();
   });
 });
@@ -177,6 +199,30 @@ function storage() {
     removeItem: key => items.delete(key),
   };
 }
+
+test('game links use the lobby even with a copied seat, but handoff and reload resume directly', () => {
+  const source = fs.readFileSync(require.resolve('../public/js/party-ui.js'), 'utf8');
+  const sessionStorage = storage();
+  const history = { replaceState(state) { this.state = state; } };
+  function open(page) {
+    let target;
+    vm.runInNewContext(source, {
+      location: { pathname: '/' + page + '.html', search: '?room=083592', replace(url) { target = url; } },
+      sessionStorage, history, URLSearchParams,
+      document: { addEventListener() {} }, window: { addEventListener() {} },
+    });
+    return target;
+  }
+  const key = 'couplemono-083592';
+  assert.equal(open('couplemono'), '/?room=083592');
+  sessionStorage.setItem(key, 'copied');
+  assert.equal(open('couplemono'), '/?room=083592');
+  sessionStorage.setItem('pendingBoard', key);
+  assert.equal(open('couplemono'), undefined);
+  assert.equal(sessionStorage.getItem('pendingBoard'), null);
+  assert.equal(open('couplemono'), undefined);
+  assert.equal(open('game'), '/?room=083592');
+});
 
 function loadTab(localStorage, sessionStorage) {
   const window = { localStorage, sessionStorage };

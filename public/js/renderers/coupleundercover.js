@@ -207,7 +207,9 @@
     if (frozen) content = '<h2 tabindex="-1" data-stage>全桌已暂停</h2>';
     else if (masked) {
       const force = { deal: '跳过尚未确认的座位', describe: '跳过本次描述', vote: '未提交按弃票，立即揭晓' }[view.phase];
-      content = `<h2 tabindex="-1" data-stage>请把设备交给<br>${seatLabel(me)}</h2>
+      content = `<h2 class="party-handoff" tabindex="-1" data-stage>
+        ${PartyUI.avatar(me, names[me], window.gamePlayers)}
+        <span>请把设备交给<br>座位 ${me + 1} · ${name(me)}</span></h2>
         <button class="gc-gold" data-ui="show">本人确认接手</button>
         <button data-action="force">${force}</button>`;
     } else content = board(host);
