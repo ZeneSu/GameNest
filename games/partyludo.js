@@ -29,7 +29,6 @@ exports.limit = (state, cap) => {
     player.config.mixed = remaining.length === 2;
   });
   if (changed) {
-    state.bags = {};
     if (state.card && !allowed.some(theme => theme.name === state.card.source)) rules.advanceTurn(state);
   }
   return changed;

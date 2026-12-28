@@ -84,6 +84,19 @@ test('lowering a cap during play retires a pending task and switches to a permit
   assert.equal(state.card.source, themes[0].name);
 });
 
+test('lowering another seat keeps undrawn cards in an unaffected theme bag', () => {
+  const state = game.createState();
+  game.initGame(state, 2);
+  const high = { ...config, ids: ['advanced'] };
+  rules.handleMove({ action: 'configure', config }, state, 0, themes, () => 0);
+  rules.handleMove({ action: 'configure', config: high }, state, 1, themes, () => 0);
+  assert.equal(game.handleMove({ action: 'roll' }, state, 0, 'heavy'), null);
+  const before = structuredClone(state.bags);
+  assert.ok(Object.keys(before).length);
+  assert.equal(game.limit(state, 'light'), true);
+  assert.deepEqual(state.bags, before);
+});
+
 test('roll, resolve and reject are turn gated, rejection moves back two with a floor at zero', () => {
   const state = start();
   assert.equal(game.handleMove({ action: 'roll' }, state, 1), 'g_not_your_turn');
