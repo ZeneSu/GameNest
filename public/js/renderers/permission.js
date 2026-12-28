@@ -3,9 +3,10 @@
   const status = document.getElementById('status');
   const freeze = document.getElementById('freeze');
   const leave = document.getElementById('leave');
-  const phases = { apply: '申请', authorize: '授权', execute: '执行', report: '回报' };
-  const results = { grant: '已授权', deny: '已拒绝，无需执行', skipped: '已跳过，无需执行', executed: '已执行，等待回报' };
+  const phases = { apply: '抽卡宣读', authorize: '长按许可', execute: '执行', report: '回报' };
+  const results = { grant: '已长按许可', deny: '已拒绝，无需执行', skipped: '已跳过，无需执行', executed: '已执行，等待回报' };
   const levels = ['轻松', '交流', '深谈'];
+  const HOLD_MS = 800;
   let room = new URLSearchParams(location.search).get('room');
   let activeMode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   let socket;
@@ -16,6 +17,35 @@
   let receivedAt;
   let concealed = false;
   let freezeRevision = null;
+  let holdTimer = null;
+  let holdTick = null;
+  let holdActive = false;
+
+  function cancelHold(showEarlyHint = false) {
+    const wasHolding = holdActive;
+    holdActive = false;
+    if (holdTimer) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+    if (holdTick) {
+      clearInterval(holdTick);
+      holdTick = null;
+    }
+    const btn = board.querySelector?.('.perm-hold-btn');
+    const fill = btn?.querySelector?.('.perm-hold-fill');
+    const label = btn?.querySelector?.('.perm-hold-label');
+    const hint = board.querySelector?.('#permHoldHint');
+    if (btn) {
+      btn.classList?.remove('is-holding');
+      btn.setAttribute?.('aria-pressed', 'false');
+    }
+    if (fill?.style) fill.style.width = '0%';
+    if (label) label.textContent = '长按许可（0.8 秒）';
+    if (showEarlyHint && wasHolding && hint) {
+      hint.textContent = '松手过早，请持续按住约 0.8 秒确认许可。';
+    }
+  }
 
   function seatLabel(index) {
     return PartyUI.seatLabel(index, options.shared ? [] : roster);
@@ -47,24 +77,53 @@
     const controls = me.isHost
       ? count + select('level', '最高等级', levels.map((name, i) => [i + 1, name]), level) + button('start', '开始游戏', !ready)
       : `<p>最高等级 · ${levels[level - 1]}</p>` + button('ready', me.ready ? '取消准备' : '准备');
-    return `<section><h1>${options.shared ? '同屏轮玩' : '房间 ' + room} · ${PartyUI.range('permission')}</h1>
-      <p>${options.shared ? '交接时请把设备传给指定玩家。' : '邀请朋友在大厅输入六位房号加入。'}</p>
+    return `<section><h1>${options.shared ? '同屏共玩' : '房间 ' + room} · ${PartyUI.range('permission')}</h1>
+      <p>${options.shared ? '一人抽卡口头宣读，对方直接长按许可，全程无需反复传机。' : '邀请朋友在大厅输入六位房号加入。'}</p>
       <p>仅限 18 岁以上自愿参与。</p>
-      <details data-rules><summary>玩法与计分</summary><p>共 10 回合，轮流申请，由下一席授权。申请者执行并回报后得 1 分。拒绝、跳过和中止均不扣分。</p></details>
+      <details data-rules><summary>玩法与计分</summary><p>共 10 回合，轮流由一人抽卡并口头宣读，下一席长按许可确认（同屏免传机）。申请者执行并回报后得 1 分。拒绝、跳过和中止均不扣分。</p></details>
       ${seats}${controls}</section>`;
+  }
+
+  function phaseGuide() {
+    if (!view.shared && seat !== view.currentPlayer) return '';
+    switch (view.phase) {
+      case 'apply':
+        return view.shared
+          ? `<p class="perm-guide"><strong>一人抽卡 · 口头宣读</strong>：由 ${seatLabel(view.applicant)} 持机口头念出下方指令给 ${seatLabel(view.authorizer)}，无需传机。</p>`
+          : `<p class="perm-guide"><strong>抽卡宣读</strong>：查看本回合指令，确认后发起申请。</p>`;
+      case 'authorize':
+        if (view.result) return '';
+        return view.shared
+          ? `<p class="perm-guide"><strong>对方长按许可</strong>：请 ${seatLabel(view.authorizer)} 直接长按下方许可键确认（无需接过手机），或随时点拒绝/跳过。</p>`
+          : `<p class="perm-guide"><strong>长按许可</strong>：请长按下方按钮确认许可，或随时拒绝/跳过。</p>`;
+      case 'execute':
+        return view.result === 'grant'
+          ? `<p class="perm-guide"><strong>执行指令</strong>：${seatLabel(view.applicant)} 完成后点击“已执行”。</p>`
+          : '';
+      case 'report':
+        return `<p class="perm-guide"><strong>回报结算</strong>：确认本回合完成情况并进入下一回合。</p>`;
+      default:
+        return '';
+    }
   }
 
   function actions() {
     if (!view.shared && seat !== view.currentPlayer) return `<p>等待 ${seatLabel(view.currentPlayer)}操作</p>`;
     if (view.handoff || concealed) {
-      return `<h2>${view.shared ? '请交给 ' : '请由 '}${seatLabel(view.currentPlayer)}本人操作</h2>
-        ${button(view.handoff ? 'accept' : 'show', '确认查看')}`;
+      return `<h2>${view.shared ? '屏幕已临时遮蔽，请由 ' : '请由 '}${seatLabel(view.currentPlayer)}继续操作</h2>
+        ${button(view.handoff ? 'accept' : 'show', '继续查看')}`;
     }
     const skip = button('skip', '跳过', false, true);
     switch (view.phase) {
-      case 'apply': return button('apply', '提交申请') + skip;
+      case 'apply': return button('apply', view.shared ? '已口头宣读，请对方许可' : '提交申请') + skip;
       case 'authorize': return view.result ? button('ack', '确认免授权')
-        : button('grant', '允许') + button('deny', '拒绝', false, true) + skip;
+        : `<div class="perm-hold-wrap">
+            <button type="button" class="perm-hold-btn" data-hold-action="grant" data-hold-ms="${HOLD_MS}" aria-pressed="false" aria-label="长按 0.8 秒确认许可">
+              <span class="perm-hold-fill" aria-hidden="true"></span>
+              <span class="perm-hold-label">长按许可（0.8 秒）</span>
+            </button>
+            <p class="perm-hold-hint" id="permHoldHint" aria-live="polite">按住约 0.8 秒即确认许可；松手即取消，防止误触。</p>
+          </div>` + button('deny', '拒绝', false, true) + skip;
       case 'execute': return view.result === 'grant' ? button('execute', '已执行') + skip : button('ack', '确认免执行');
       case 'report': return view.result === 'executed' ? button('report', '回报完成 · 得 1 分') + skip : button('report', '回报未执行');
     }
@@ -81,7 +140,7 @@
     }
     const frozen = view.frozenBy !== null;
     const header = `<h1>第 ${view.round} / 10 回合 · ${phases[view.phase]}</h1>
-      <p>申请者 ${seatLabel(view.applicant)} · 授权者 ${seatLabel(view.authorizer)} · <span id="clock"></span></p>`;
+      <p>宣读 / 申请 ${seatLabel(view.applicant)} · 许可方 ${seatLabel(view.authorizer)} · <span id="clock"></span></p>`;
     if (frozen || freezeRevision !== null) {
       const controls = frozen && (view.shared || view.frozenBy === seat)
         ? button('resume', '确认安全，继续') + button('end', '安全结束', false, true)
@@ -89,8 +148,67 @@
       return `<section>${header}<h2>${frozen ? '已暂停' : '正在暂停'} · 指令已遮蔽</h2><div class="row">${controls}</div></section>`;
     }
     const card = view.card && !concealed ? `<blockquote>${levels[view.card.level - 1]} · ${view.card.text}</blockquote>` : '';
-    return `<section>${header}${view.result ? '<p>' + results[view.result] + '</p>' : ''}${card}
+    return `<section>${header}${phaseGuide()}${view.result ? '<p>' + results[view.result] + '</p>' : ''}${card}
       <div class="row">${actions()}</div></section><div class="seats">${scores}</div>`;
+  }
+
+  function bindHoldGrant() {
+    const btn = board.querySelector?.('.perm-hold-btn');
+    if (!btn) return;
+    const fill = btn.querySelector?.('.perm-hold-fill');
+    const label = btn.querySelector?.('.perm-hold-label');
+    const hint = board.querySelector?.('#permHoldHint');
+
+    function startHold(event) {
+      if (!view || view.phase !== 'authorize' || view.result || view.frozenBy !== null || freezeRevision !== null || holdActive) return;
+      event?.preventDefault?.();
+      if (event?.pointerId != null) btn.setPointerCapture?.(event.pointerId);
+      const expectedRev = view.revision;
+      const startedAt = Date.now();
+      holdActive = true;
+      btn.classList?.add('is-holding');
+      btn.setAttribute?.('aria-pressed', 'true');
+      if (label) label.textContent = '按住许可中…';
+      if (hint) hint.textContent = '继续按住，即将确认许可…';
+
+      holdTick = setInterval(() => {
+        if (!holdActive) return;
+        const pct = Math.min(100, Math.round(((Date.now() - startedAt) / HOLD_MS) * 100));
+        if (fill?.style) fill.style.width = pct + '%';
+        if (label) label.textContent = `按住许可中… ${pct}%`;
+      }, 40);
+
+      holdTimer = setTimeout(() => {
+        if (!holdActive) return;
+        holdActive = false;
+        if (holdTick) {
+          clearInterval(holdTick);
+          holdTick = null;
+        }
+        holdTimer = null;
+        if (fill?.style) fill.style.width = '100%';
+        if (label) label.textContent = '已许可';
+        btn.classList?.remove('is-holding');
+        btn.setAttribute?.('aria-pressed', 'false');
+        if (view && view.revision === expectedRev && view.phase === 'authorize' && !view.result && view.frozenBy === null && freezeRevision === null) {
+          send('game_move', { action: 'grant', revision: expectedRev });
+        }
+      }, HOLD_MS);
+    }
+
+    btn.onpointerdown = startHold;
+    btn.onpointerup = () => cancelHold(true);
+    btn.onpointercancel = () => cancelHold(true);
+    btn.onpointerleave = () => cancelHold(true);
+    btn.onkeydown = event => {
+      if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) startHold(event);
+    };
+    btn.onkeyup = event => {
+      if (event.key === 'Enter' || event.key === ' ') cancelHold(true);
+    };
+    btn.onclick = event => {
+      event?.preventDefault?.();
+    };
   }
 
   function tick() {
@@ -103,16 +221,19 @@
   setInterval(tick, 500);
 
   function render() {
+    cancelHold(false);
     const me = roster.find(p => p.index === seat);
     if (!me) return;
     const active = !!phases[view?.phase];
     freeze.hidden = !active;
     freeze.disabled = freezeRevision !== null || (active && view.frozenBy !== null);
     board.innerHTML = view && view.phase !== 'lobby' ? play(me) : lobby(me);
+    bindHoldGrant();
     tick();
   }
 
   function requestFreeze() {
+    cancelHold(false);
     freezeRevision = view.revision;
     render();
     send('game_move', { action: 'freeze', revision: freezeRevision });
@@ -120,7 +241,8 @@
   freeze.onclick = requestFreeze;
   board.onchange = ({ target }) => send('set_option', { key: target.id, value: Number(target.value) });
   board.onclick = ({ target }) => {
-    const action = target.dataset.action;
+    const btn = target.closest?.('button[data-action]') || target;
+    const action = btn?.dataset?.action;
     if (!action) return;
     if (action === 'show') {
       concealed = false;
@@ -133,11 +255,11 @@
     }
     if (action === 'ready') return send('player_ready');
     if (action === 'restart') return send('return_to_room');
-    if (view.shared && view.card) board.querySelector('blockquote')?.remove();
     send('game_move', { action, revision: view.revision });
   };
 
   function hideCard() {
+    cancelHold(false);
     if (!view?.card || concealed) return;
     concealed = true;
     render();
@@ -147,6 +269,7 @@
   document.addEventListener('visibilitychange', hideCard);
 
   function clearBoard(message) {
+    cancelHold(false);
     board.replaceChildren();
     view = null;
     freeze.hidden = true;

@@ -2,15 +2,27 @@
   const local = document.getElementById('coupleBombLocal');
   const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
   const consent = '<p>18+ · 仅限自愿参与的虚构成年角色。互动前请征得双方同意，随时可以跳过。</p>';
-  const rules = '<p>从 1–100 开始，按座次轮流猜数，每次排除一侧。猜中即输，与上一座互动，首猜命中则与末座互动。</p>';
+  const rules = '<p>从 1–100 开始，同屏轮流拖动区间滑杆选数，双指同时按住确认即可锁定（无需传机）。每次排除一侧，猜中即引爆并与上一座互动，首猜命中则与末座互动。</p>';
+  const LATCH_MS = 2500;
   let root = local;
   let table, names, view, me;
-  let concealed = false;
   let frozen = false;
+  let selectedGuess = 50;
+  let lastRevision = null;
+  let latchTimer = null;
+
+  function escapeHtml(text) {
+    return String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  }
+
+  function rawName(seat) {
+    const nickname = local ? names?.[seat] : window.roomCommon?.seats.find(p => p.index === seat)?.nickname;
+    return nickname || ('玩家' + (seat + 1));
+  }
 
   function label(seat) {
     const nickname = local ? names[seat] : window.roomCommon?.seats.find(p => p.index === seat)?.nickname;
-    const safe = (nickname || '玩家' + (seat + 1)).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    const safe = escapeHtml(nickname || '玩家' + (seat + 1));
     return PartyUI.avatarLabel(seat, nickname, safe + ' · ' + view.roles[seat]);
   }
 
@@ -20,12 +32,29 @@
     return typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   }
 
+  function defaultGuess(v) {
+    return Math.floor((v.low + v.high) / 2);
+  }
+
+  function clampGuess(value, v) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return defaultGuess(v);
+    return Math.min(v.high, Math.max(v.low, Math.round(n)));
+  }
+
+  function clearLatch() {
+    if (latchTimer) {
+      clearTimeout(latchTimer);
+      latchTimer = null;
+    }
+  }
+
   function setup() {
     const mode = currentMode();
     const isCouple = mode === 'couple';
     const backHref = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', mode) : '/';
     root.innerHTML = `<section class="gc gc-setup">
-      <a href="${backHref}">返回大厅</a><h1>数字炸弹</h1>${isCouple ? '情侣模式 · 同屏传机' : '情侣绿帽版 · 同屏传机'}
+      <a href="${backHref}">返回大厅</a><h1>数字炸弹</h1>${isCouple ? '情侣模式 · 双人同屏不传机' : '情侣绿帽版 · 同屏不传机'}
       ${consent}<details data-rules><summary>玩法与边界</summary>${rules}</details>
       <label>人数 <select id="cbCount"><option>2</option><option>3</option><option>4</option></select></label>
       <label>全员上限 <select id="cbCap"><option value="light">轻松 · 隔空</option>
@@ -46,37 +75,97 @@
   function start(cap) {
     table = { _mode: currentMode() };
     CoupleBomb.initGame(table, names.length, cap, undefined, currentMode());
+    lastRevision = null;
     refreshLocal();
   }
 
+  function syncSelection(nextView) {
+    if (nextView.revision !== lastRevision) {
+      lastRevision = nextView.revision;
+      selectedGuess = defaultGuess(nextView);
+    } else {
+      selectedGuess = clampGuess(selectedGuess, nextView);
+    }
+  }
+
   function refreshLocal() {
+    clearLatch();
     view = CoupleBomb.playerView(table);
     me = view.currentPlayer;
-    concealed = view.phase === 'guess';
+    syncSelection(view);
     render();
   }
 
   function submit(action, guess) {
-    if (frozen || concealed) return;
+    if (frozen) return;
+    clearLatch();
     const move = { action, revision: view.revision };
     if (action === 'guess') move.guess = guess;
     if (!local) return window.makeGameMove(move);
     if (!CoupleBomb.handleMove(move, table, me)) refreshLocal();
   }
 
+  function seatsBar() {
+    return `<div class="gc-seats cb-seats" aria-label="同屏座次">${view.roles.map((_, i) => {
+      const current = view.phase === 'guess' && i === view.currentPlayer;
+      const badge = view.phase === 'guess'
+        ? (current ? '当前猜数' : '同屏观战')
+        : (view.loser === i ? '引爆者' : '安全');
+      return `<div class="${current ? 'active' : ''}">${label(i)}<br><small>${badge}</small></div>`;
+    }).join('')}</div>`;
+  }
+
   function turn() {
     const { low, high, currentPlayer } = view;
     const active = me === currentPlayer;
     const disabled = active ? '' : 'disabled';
-    return `<h2>${active ? '轮到你了' : '等待对方猜数'} · ${label(currentPlayer)}</h2>
-      <div style="font: bold clamp(42px, 12vw, 76px)/1.2 serif; color: #ffda98">${low}–${high}</div>
-      ${high - low < 10 ? '<p>危险区 · 只剩 ' + (high - low + 1) + ' 个数</p>' : ''}
-      <form novalidate>
-        <input aria-label="输入 ${low} 到 ${high} 的整数" aria-describedby="cbError"
-          inputmode="numeric" autocomplete="off" placeholder="输入整数" ${disabled}>
-        <button type="submit" class="gc-gold" ${disabled}>猜测</button>
-        <div id="cbError" role="alert"></div>
-      </form>`;
+    const danger = high - low < 10;
+    const guess = clampGuess(selectedGuess, view);
+    selectedGuess = guess;
+    const spanLeft = low - 1;
+    const spanWidth = Math.max(1, high - low + 1);
+    const markerLeft = guess - 1;
+    const leftPadTitle = local && view.roles.length === 2 ? `左指按住 · ${escapeHtml(rawName(0))}` : '左指按住';
+    const rightPadTitle = local && view.roles.length === 2 ? `右指按住 · ${escapeHtml(rawName(1))}` : '右指按住';
+
+    const confirmBlock = local
+      ? `<div class="cb-dual-wrap">
+          <div class="cb-dual-pads" role="group" aria-label="双指同时按住确认猜数">
+            <button type="button" class="cb-pad" data-pad="left" aria-pressed="false">
+              <span>${leftPadTitle}</span>
+              <small>按住确认</small>
+            </button>
+            <button type="button" class="cb-pad" data-pad="right" aria-pressed="false">
+              <span>${rightPadTitle}</span>
+              <small>按住确认</small>
+            </button>
+          </div>
+          <p class="cb-confirm-hint" id="cbConfirmHint" aria-live="polite">双指同时按住左右键锁定猜数 <strong>${guess}</strong>（同屏不传机）</p>
+        </div>`
+      : `<button type="button" class="gc-gold cb-online-submit" data-action="guess" ${disabled}>确认猜数 · ${guess}</button>`;
+
+    return `${seatsBar()}
+      <h2>${active ? (local ? '同屏轮到' : '轮到你了') : '等待对方猜数'} · ${label(currentPlayer)}</h2>
+      <div class="cb-range-display ${danger ? 'is-danger' : ''}">${low}–${high}</div>
+      ${danger ? '<p class="cb-danger-note">危险区 · 只剩 ' + (high - low + 1) + ' 个数</p>' : ''}
+      <div class="cb-track ${danger ? 'is-danger' : ''}" aria-hidden="true">
+        <span class="cb-track-active" style="left:${spanLeft}%;width:${spanWidth}%"></span>
+        <span class="cb-track-marker" id="cbMarker" style="left:${markerLeft}%"></span>
+      </div>
+      <div class="gc-focus cb-slider-box">
+        <div class="cb-picked-row">
+          <small>当前区间滑杆选数</small>
+          <strong class="cb-picked" id="cbPicked" aria-live="polite">${guess}</strong>
+        </div>
+        <div class="cb-slider-row">
+          <button type="button" class="cb-step" data-step="-1" aria-label="减 1" ${!active || guess <= low ? 'disabled' : ''}>−1</button>
+          <input id="cbSlider" class="cb-slider" type="range" min="${low}" max="${high}" step="1" value="${guess}"
+            aria-label="在 ${low} 到 ${high} 之间选择猜数" ${disabled}>
+          <button type="button" class="cb-step" data-step="1" aria-label="加 1" ${!active || guess >= high ? 'disabled' : ''}>+1</button>
+        </div>
+        <div class="cb-bounds"><span>${low}</span><span>可猜区间</span><span>${high}</span></div>
+        ${confirmBlock}
+      </div>`;
   }
 
   function result() {
@@ -101,13 +190,140 @@
       ).join('')}</div>`;
   }
 
+  function bindGuessControls() {
+    if (view.phase !== 'guess') return;
+    const slider = root.querySelector('#cbSlider');
+    const picked = root.querySelector('#cbPicked');
+    const marker = root.querySelector('#cbMarker');
+    const hint = root.querySelector('#cbConfirmHint');
+    const onlineSubmit = root.querySelector('.cb-online-submit');
+    const decBtn = root.querySelector('button[data-step="-1"]');
+    const incBtn = root.querySelector('button[data-step="1"]');
+    const leftPad = root.querySelector('button[data-pad="left"]');
+    const rightPad = root.querySelector('button[data-pad="right"]');
+    const activePointers = { left: new Set(), right: new Set() };
+    let armedPad = null;
+
+    function syncPadVisuals() {
+      if (!leftPad || !rightPad) return;
+      const leftOn = activePointers.left.size > 0 || armedPad === 'left';
+      const rightOn = activePointers.right.size > 0 || armedPad === 'right';
+      leftPad.classList?.toggle('is-held', leftOn);
+      rightPad.classList?.toggle('is-held', rightOn);
+      leftPad.setAttribute?.('aria-pressed', String(leftOn));
+      rightPad.setAttribute?.('aria-pressed', String(rightOn));
+    }
+
+    function resetConfirmState() {
+      clearLatch();
+      armedPad = null;
+      activePointers.left.clear();
+      activePointers.right.clear();
+      syncPadVisuals();
+      if (hint) hint.innerHTML = `双指同时按住左右键锁定猜数 <strong>${selectedGuess}</strong>（同屏不传机）`;
+    }
+
+    function updateSelected(nextVal) {
+      selectedGuess = clampGuess(nextVal, view);
+      if (slider) slider.value = String(selectedGuess);
+      if (picked) picked.textContent = String(selectedGuess);
+      if (marker) marker.style.left = (selectedGuess - 1) + '%';
+      if (onlineSubmit) onlineSubmit.textContent = `确认猜数 · ${selectedGuess}`;
+      if (decBtn) decBtn.disabled = me !== view.currentPlayer || selectedGuess <= view.low;
+      if (incBtn) incBtn.disabled = me !== view.currentPlayer || selectedGuess >= view.high;
+      resetConfirmState();
+    }
+
+    if (slider) {
+      slider.oninput = () => updateSelected(slider.value);
+      slider.onchange = () => updateSelected(slider.value);
+    }
+    if (decBtn) decBtn.onclick = () => { if (me === view.currentPlayer) updateSelected(selectedGuess - 1); };
+    if (incBtn) incBtn.onclick = () => { if (me === view.currentPlayer) updateSelected(selectedGuess + 1); };
+
+    if (local && leftPad && rightPad) {
+      const pads = { left: leftPad, right: rightPad };
+      function confirmGuess() {
+        const guess = clampGuess(selectedGuess, view);
+        resetConfirmState();
+        submit('guess', guess);
+      }
+
+      function pressPad(side, pointerType, pointerId) {
+        if (frozen || me !== view.currentPlayer) return;
+        const pid = pointerId ?? side;
+        activePointers[side].add(pid);
+        syncPadVisuals();
+        if (activePointers.left.size > 0 && activePointers.right.size > 0) {
+          return confirmGuess();
+        }
+        if (pointerType === 'touch') {
+          clearLatch();
+          armedPad = null;
+          if (hint) {
+            hint.innerHTML = `已按住${side === 'left' ? '左' : '右'}侧，请另一指同时按住${side === 'left' ? '右' : '左'}侧确认 <strong>${selectedGuess}</strong>`;
+          }
+          return;
+        }
+        // Single-pointer fallback (mouse/keyboard) still requires both distinct pads.
+        if (armedPad && armedPad !== side) {
+          return confirmGuess();
+        }
+        clearLatch();
+        armedPad = side;
+        syncPadVisuals();
+        if (hint) {
+          hint.innerHTML = `已按${side === 'left' ? '左' : '右'}侧，请再按${side === 'left' ? '右' : '左'}侧完成确认 <strong>${selectedGuess}</strong>`;
+        }
+        latchTimer = setTimeout(() => {
+          armedPad = null;
+          latchTimer = null;
+          syncPadVisuals();
+          if (hint && activePointers.left.size === 0 && activePointers.right.size === 0) {
+            hint.innerHTML = `双指同时按住左右键锁定猜数 <strong>${selectedGuess}</strong>（同屏不传机）`;
+          }
+        }, LATCH_MS);
+      }
+
+      function releasePad(side, pointerId) {
+        const pid = pointerId ?? side;
+        activePointers[side].delete(pid);
+        syncPadVisuals();
+        if (activePointers.left.size === 0 && activePointers.right.size === 0 && !armedPad && hint) {
+          hint.innerHTML = `双指同时按住左右键锁定猜数 <strong>${selectedGuess}</strong>（同屏不传机）`;
+        }
+      }
+
+      for (const side of ['left', 'right']) {
+        const pad = pads[side];
+        pad.onpointerdown = event => {
+          event.preventDefault?.();
+          pad.setPointerCapture?.(event.pointerId);
+          pressPad(side, event.pointerType || 'touch', event.pointerId);
+        };
+        pad.onpointerup = event => releasePad(side, event.pointerId);
+        pad.onpointercancel = event => releasePad(side, event.pointerId);
+        pad.onkeydown = event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault?.();
+            pressPad(side, 'keyboard', 'kbd-' + side);
+          }
+        };
+        pad.onkeyup = event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            releasePad(side, 'kbd-' + side);
+          }
+        };
+      }
+    }
+  }
+
   function render() {
+    clearLatch();
     const pause = local ? '<button data-ui="freeze">暂停一下</button>' : '';
     let content;
     if (frozen) {
       content = '<h2>全桌已暂停</h2>' + (local ? '<button data-ui="resume">解除暂停</button>' : '');
-    } else if (concealed) {
-      content = `<h2>请把设备交给<br>${label(me)}</h2><button class="gc-gold" data-ui="show">本人确认，开始猜数</button>${pause}`;
     } else {
       const again = view.winner !== null ? '<button data-ui="again" class="gc-gold">再来一局</button>' : '';
       const modeTitle = currentMode() === 'couple' ? '数字炸弹 · 情侣模式' : '数字炸弹·情侣绿帽版';
@@ -115,20 +331,9 @@
         <div aria-live="polite">${view.phase === 'guess' ? turn() : result()}</div>
         ${again}${pause}${historyList()}<details data-rules><summary>玩法与边界</summary>${rules}${consent}</details>`;
     }
-    root.innerHTML = `<section class="gc ${local && (concealed || frozen) ? 'gc-mask' : ''}">
+    root.innerHTML = `<section class="gc ${local && frozen ? 'gc-mask' : ''}">
       <div>${content}<button data-ui="leave">离开房间</button></div></section>`;
-    const form = root.querySelector('form');
-    if (form) form.onsubmit = event => {
-      event.preventDefault();
-      if (!form.isConnected || me !== view.currentPlayer) return;
-      const value = form.querySelector('input').value.trim();
-      const guess = Number(value);
-      if (!/^\d+$/.test(value) || guess < view.low || guess > view.high) {
-        form.querySelector('#cbError').textContent = `请输入 ${view.low} 到 ${view.high} 之间的整数。`;
-        return;
-      }
-      submit('guess', guess);
-    };
+    bindGuessControls();
     root.querySelectorAll('button[data-ui], button[data-action]').forEach(button => {
       button.onclick = () => {
         if (!button.isConnected) return;
@@ -139,8 +344,8 @@
           return;
         }
         if (ui === 'again') return local ? start(view.cap) : window.doRestart();
+        if (action === 'guess') return submit('guess', clampGuess(selectedGuess, view));
         if (action) return submit(action);
-        if (ui === 'show') concealed = false;
         if (ui === 'freeze') frozen = true;
         if (ui === 'resume') frozen = false;
         render();
@@ -149,15 +354,6 @@
   }
 
   if (local) {
-    function conceal() {
-      if (view?.phase === 'guess') {
-        concealed = true;
-        render();
-      }
-    }
-    window.addEventListener('blur', conceal);
-    window.addEventListener('pagehide', conceal);
-    document.addEventListener('visibilitychange', conceal);
     setup();
   } else {
     window.gameRenderers = window.gameRenderers || new Map();
@@ -167,13 +363,18 @@
         view = next;
         me = index;
         frozen = !!window.roomCommon?.frozen;
+        syncSelection(next);
         render();
       },
       onSafety(common) {
         frozen = common.frozen;
         if (root && view) render();
       },
-      onReturnToLobby() { root = view = null; }
+      onReturnToLobby() {
+        clearLatch();
+        root = view = null;
+        lastRevision = null;
+      }
     });
   }
 })();
