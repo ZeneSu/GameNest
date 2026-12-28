@@ -1703,7 +1703,7 @@ wss.on('connection', (ws) => {
         targetGame = pickRandomGame({
           candidates: data?.candidates,
           excludeGame: currentRoom.game,
-          playerCount,
+          minMaxPlayers: playerCount,
           mode: currentRoom.mode,
         });
         if (!targetGame) {
@@ -1719,15 +1719,7 @@ wss.on('connection', (ws) => {
         return;
       }
       const targetMod = gameRegistry[targetGame];
-      const targetMin = targetMod.minPlayers || 2;
       const targetMax = targetMod.maxPlayers || 4;
-      if (playerCount < targetMin) {
-        ws.send(JSON.stringify({
-          type: 'error',
-          message: `当前房间有 ${playerCount} 人，不足该游戏最低人数（至少 ${targetMin} 人）。`,
-        }));
-        return;
-      }
       if (playerCount > targetMax) {
         ws.send(JSON.stringify({
           type: 'error',

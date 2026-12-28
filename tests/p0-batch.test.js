@@ -226,15 +226,40 @@ test('random room creation respects candidates, excludeGame, and couple/swap mod
   assert.equal(errSwapOnly2p.type, 'error');
 });
 
-test('switch_game enforces host-only, min/max player count, state reset, broadcast, and couple isolation', { timeout: 15000 }, async t => {
+test('switch_game allows under-minPlayers waiting room switches and enforces host-only, maxPlayers, freeze, state reset, broadcast, and couple isolation', { timeout: 15000 }, async t => {
   const { connect, waitForType, request } = await startServer(t);
   const host = await connect();
-  const guest1 = await connect();
 
   const created = await request(host, 'create_room', { game: 'truthdare', mode: 'couple' }, 'room_created');
   const roomId = created.roomId;
   const hostToken = created.resumeToken;
 
+  // 1. 1-player waiting room can switch to a minPlayers=2 game (minPlayers is checked on start, not switch).
+  const soloSwitched = await request(host, 'switch_game', { game: 'lovedice' }, 'game_switched');
+  assert.equal(soloSwitched.roomId, roomId);
+  assert.equal(soloSwitched.previousGame, 'truthdare');
+  assert.equal(soloSwitched.game, 'lovedice');
+  assert.equal(soloSwitched.mode, 'couple');
+  assert.equal(soloSwitched.phase, 'lobby');
+  assert.equal(soloSwitched.minPlayers, 2);
+  assert.equal(soloSwitched.players.length, 1);
+  assert.equal(soloSwitched.resumeToken, hostToken);
+  assert.ok(!PartyMode.containsBlacklisted(soloSwitched.common.seats), 'couple mode seats must not leak swap roles');
+
+  // 2. 1-player waiting room random switch works (filters by maxPlayers & mode, excludes current game).
+  const soloRand = await request(host, 'switch_game', { game: 'random' }, 'game_switched');
+  assert.equal(soloRand.roomId, roomId);
+  assert.notEqual(soloRand.game, 'lovedice');
+  assert.equal(soloRand.mode, 'couple');
+  assert.equal(soloRand.players.length, 1);
+  assert.ok(soloRand.minPlayers <= 2 && soloRand.maxPlayers >= 1);
+  assert.ok(!PartyMode.containsBlacklisted(soloRand.common.seats));
+
+  if (soloRand.game !== 'truthdare') {
+    await request(host, 'switch_game', { game: 'truthdare' }, 'game_switched');
+  }
+
+  const guest1 = await connect();
   const joined1 = await request(guest1, 'join_room', { roomId }, 'room_joined');
   const guest1Token = joined1.resumeToken;
   assert.equal(joined1.roomId, roomId);
@@ -243,15 +268,11 @@ test('switch_game enforces host-only, min/max player count, state reset, broadca
   await request(host, 'common:set_intensity', { intensity: 'heavy' }, 'common:snapshot');
   await request(guest1, 'player_ready', {}, 'room_update');
 
-  // 1. Non-host is rejected.
+  // 3. Non-host is rejected.
   const nonHostErr = await request(guest1, 'switch_game', { game: 'lovedice' }, 'error');
   assert.match(nonHostErr.message, /房主/);
 
-  // 2. Player count below target minPlayers (2 players -> coupleundercover min 3) is rejected.
-  const tooFewErr = await request(host, 'switch_game', { game: 'coupleundercover' }, 'error');
-  assert.match(tooFewErr.message, /最低人数|至少 3 人/);
-
-  // 3. Successful switch keeps roomId, players, tokens, mode & intensity, resets ready/phase, and broadcasts to all.
+  // 4. Successful switch keeps roomId, players, tokens, mode & intensity, resets ready/phase, and broadcasts to all.
   const hostSwitchP = waitForType(host, 'game_switched');
   const guestSwitchP = waitForType(guest1, 'game_switched');
   host.send(JSON.stringify({ type: 'switch_game', data: { game: 'lovedice' } }));
@@ -273,7 +294,7 @@ test('switch_game enforces host-only, min/max player count, state reset, broadca
   assert.ok(hostSwitched.players.every(p => !p.ready), 'ready state must reset on switch_game');
   assert.ok(!PartyMode.containsBlacklisted(hostSwitched.common.seats), 'couple mode seats must not leak swap roles');
 
-  // 4. Random switch excludes current game and keeps couple mode & 2-player fit.
+  // 5. Random switch excludes current game and keeps couple mode & 2-player fit.
   const randHostP = waitForType(host, 'game_switched');
   const randGuestP = waitForType(guest1, 'game_switched');
   host.send(JSON.stringify({ type: 'switch_game', data: { game: 'random' } }));
@@ -285,7 +306,7 @@ test('switch_game enforces host-only, min/max player count, state reset, broadca
   assert.ok(randHost.minPlayers <= 2 && randHost.maxPlayers >= 2);
   assert.ok(!PartyMode.containsBlacklisted(randHost.common.seats));
 
-  // 5. Switch to standalone couplemono in couple mode uses couple labels (玩家A/玩家B) and marks standalone: true.
+  // 6. Switch to standalone couplemono in couple mode uses couple labels (玩家A/玩家B) and marks standalone: true.
   const monoHostP = waitForType(host, 'game_switched');
   const monoGuestP = waitForType(guest1, 'game_switched');
   host.send(JSON.stringify({ type: 'switch_game', data: { game: 'couplemono' } }));
@@ -307,13 +328,13 @@ test('switch_game enforces host-only, min/max player count, state reset, broadca
   assert.equal(backHost.isPrivate, false);
   assert.equal(backHost.standalone, false);
 
-  // 6. Player count above target maxPlayers (3 players -> greenhat max 2) is rejected.
+  // 7. Player count above target maxPlayers (3 players -> greenhat max 2) is rejected.
   const guest2 = await connect();
   await request(guest2, 'join_room', { roomId }, 'room_joined');
   const tooManyErr = await request(host, 'switch_game', { game: 'greenhat' }, 'error');
   assert.match(tooManyErr.message, /上限|最多 2 人/);
 
-  // 7. Frozen room rejects switch_game until unfrozen.
+  // 8. Frozen room rejects switch_game until unfrozen.
   await request(host, 'common:freeze', {}, 'common:snapshot');
   const frozenErr = await request(host, 'switch_game', { game: 'lovedice' }, 'error');
   assert.match(frozenErr.message, /暂停/);
