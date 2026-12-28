@@ -250,15 +250,16 @@
       (panel.dataset.started === String(c.started) && panel.querySelector('details')?.open);
     panel.dataset.started = c.started;
     const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
-    const counts = { 2: '2人', 3: '3人', 4: '4人', many: '多人' };
-    if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown', 'partywheel'].includes(game)) delete counts.many;
+    const counts = {};
+    const { min, max } = c.limits || { min: 2, max: 4 };
+    for (let n = min; n <= max; n++) counts[n] = n + '人';
     const sources = { room: '房间设置', boundary: '玩家边界', locked: '本局已锁定' };
     const colors = { red: '红 · 轻松', yellow: '黄 · 进阶', green: '绿 · 挑战' };
     const isCoupleUndercover = game === 'coupleundercover';
     if (isCoupleUndercover) {
-      counts[2] = '2人（不能开局）';
       counts.many = '多人（5–6人）';
     }
+    const countLabel = chooseCount ? '待选人数' : c.autoCount ? '按到场人数' : counts[c.count];
     const guidance = {
       truthdare: '抽题不超过全员最低档。',
       pairquiz: '进入第三阶段时，轻松档自动换用备用题。',
@@ -276,15 +277,15 @@
     panel.hidden = false;
     panel.innerHTML = `
       <button class="freeze" ${spectating ? 'disabled' : ''}>暂停一下</button>
-      <details ${expanded ? 'open' : ''}><summary>房间设置 · ${chooseCount ? '待选人数' : counts[c.count]} · ${levels[c.effectiveCap]}<span>（${sources[c.capSource]}）</span></summary>
+      <details ${expanded ? 'open' : ''}><summary>房间设置 · ${countLabel} · ${levels[c.effectiveCap]}<span>（${sources[c.capSource]}）</span></summary>
         <p>强度是房间上限，边界是个人可接受的最高档，取全员与房间的最低档，开局后只降不升。</p>
         <p>生效上限 · ${levels[c.effectiveCap]}（${sources[c.capSource]}）</p>
         <p>18+ · 先征得同意，任何人都能叫停。${guidance[game] || '请按全员最低档协商选包。'}</p>
         ${isCoupleUndercover ? `<label>卧底人数 <select id="undercoverCount" ${!c.host || c.started ? 'disabled' : ''}>
           <option>1</option><option>2</option></select></label>
           <label><input id="undercoverBlank" type="checkbox" ${!c.host || c.started ? 'disabled' : ''}>加入一名白板</label>` : ''}
-        <label>人数 <select id="partyCount" ${!c.host || c.started ? 'disabled' : ''}>
-          ${['lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover'].includes(game) ? '<option value="auto">按到场人数</option>' : ''}
+        <label>人数（${min}–${max} 人） <select id="partyCount" ${!c.host || c.started ? 'disabled' : ''}>
+          ${c.autoCount !== undefined && game !== 'crown' ? '<option value="auto">按到场人数</option>' : ''}
           ${game === 'crown' ? '<option value="auto" disabled>请选择人数</option>' : ''}
           ${Object.entries(counts).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
         </select></label>
@@ -300,8 +301,10 @@
       </details>`;
     const count = panel.querySelector('#partyCount');
     count.value = c.autoCount ? 'auto' : c.count;
-    if (['lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown', 'coupleundercover'].includes(game)) {
-      for (const option of count.options) option.disabled = Number(option.value) < c.seats.length;
+    if (c.limits) {
+      for (const option of count.options) {
+        if (Number(option.value) < c.seats.length) option.disabled = true;
+      }
     }
     count.onchange = () => send('common:set_count', { count: count.value });
     if (isCoupleUndercover) {
@@ -411,7 +414,7 @@
         if (!msg.players || roomPhase === 'playing') return;
         const changed = msg.phase !== roomPhase || msg.players.length !== players.length ||
           msg.players.some((p, i) => p.index !== players[i].index || p.ready !== players[i].ready);
-        if (changed) handlers.room_update(msg);
+        if (changed || msg.common?.limits) handlers.room_update(msg);
       },
       room_joined(msg) {
         handleRoomJoined(msg);
@@ -2220,12 +2223,15 @@
     // the game's max). This avoids wasting screen space on a wall of empty
     // seats when only a couple of people are in the room.
     // Always show at least the seats needed to start, so the host sees what is missing.
-    const defaultSlots = gameInfo.maxPlayers || 4;
-    const needSeats = roomMinPlayers || (SOLO_GAMES.indexOf(game) >= 0 ? 1 : 2);
+    const settings = window.roomCommon;
+    const defaultSlots = settings?.limits?.max || gameInfo.maxPlayers || 4;
+    const selectedSeats = settings?.target || (game === 'coupleundercover' && !settings?.autoCount && settings?.count === 'many' ? 5 : 0);
+    const needSeats = selectedSeats || roomMinPlayers || (SOLO_GAMES.indexOf(game) >= 0 ? 1 : 2);
     let maxSlots = defaultSlots;
     if (players && players.length > 0) {
       maxSlots = Math.min(defaultSlots, Math.max(players.length + 1, needSeats, 2));
     }
+    if (settings?.target) maxSlots = settings.target;
     // An empty seat doubles as the "+ add AI" button for the host (the separate button hides then).
     const canAddBotHere = isHost && !!gameInfo.supportsAI;
     let addCardShown = false;
@@ -2411,11 +2417,10 @@
       if (isHost) {
         // Enough seats is all Start needs; if someone is not ready yet, tapping it lists them (startOrAskReady).
         const totalPlayers = players ? players.length : 0;
-        const minPlayers = roomMinPlayers || (SOLO_GAMES.indexOf(game) >= 0 ? 1 : 2);
-        const canStart = totalPlayers >= minPlayers;
+        const canStart = totalPlayers >= needSeats;
         startBtn.disabled = !canStart;
         startBtn.classList.toggle('disabled', !canStart);
-        setInlineHint(startBtn, 'startHint', canStart ? '' : _t(gameInfo.supportsAI === false ? 'need_more_humans' : 'need_more_players').replace('%s', minPlayers));
+        setInlineHint(startBtn, 'startHint', canStart ? '' : _t(gameInfo.supportsAI === false ? 'need_more_humans' : 'need_more_players').replace('%s', needSeats));
       } else {
         setInlineHint(startBtn, 'startHint', '');
       }
@@ -2440,8 +2445,7 @@
     if (waitingStatus) {
       const waiting = (players || []).filter(p => !p.isBot && !p.isHost && !p.ready);
       const totalPlayers = players ? players.length : 0;
-      const minNeeded = roomMinPlayers || (SOLO_GAMES.indexOf(game) >= 0 ? 1 : 2);
-      if (waiting.length === 0 && totalPlayers >= minNeeded) {
+      if (waiting.length === 0 && totalPlayers >= needSeats) {
         waitingStatus.textContent = isHost ? _t('all_ready_start') : _t('waiting_host_start');
       } else if (isHost && waiting.length > 0) {
         waitingStatus.textContent = waiting.map(function(p) { return p.name; }).join(_t('list_sep')) + ' ' + _t('not_ready');

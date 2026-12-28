@@ -10,7 +10,7 @@ test('every launched game uses its registered room limits and category', () => {
     const { minPlayers, maxPlayers } = require('../games/' + id);
     const entry = catalog.describe({ id }, { [id]: { minPlayers, maxPlayers } });
     assert.ok(entry.category);
-    assert.equal(entry.players, minPlayers + '–' + maxPlayers + ' 人');
+    assert.equal(entry.players, minPlayers === maxPlayers ? minPlayers + ' 人' : minPlayers + '–' + maxPlayers + ' 人');
   }
 });
 

@@ -98,7 +98,19 @@
   font-size: 13px;
 }
 .ps-scores .ps-active { color: #ffe5ad; border-color: #dfc086; box-shadow: 0 0 12px #dfc08640; }
-.ps-scores progress { display: block; width: 100%; height: 9px; accent-color: #cd505f; }
+.ps-scores progress {
+  display: block;
+  width: 100%;
+  height: 9px;
+  appearance: none;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #291a24;
+}
+.ps-scores progress::-webkit-progress-bar { background: #291a24; }
+.ps-scores progress::-webkit-progress-value { background: #ed7885; }
+.ps-scores progress::-moz-progress-bar { background: #ed7885; }
 .ps-effect { color: #ffcc8c; }
 .ps-result { margin: 14px 0; }
 #psPaused { background: #161312; color: #ffeacc; border: 1px solid #dfc086; border-radius: 14px; }
