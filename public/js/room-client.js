@@ -297,7 +297,6 @@
         <div>我的边界 ${Object.entries(colors).map(([color, label]) =>
           `<button data-color="${color}" aria-pressed="${c.calibration === color}" ${spectating ? 'disabled' : ''}>${label}</button>`).join('')}</div>
         ${c.seats.map(p => `<small>${PartyUI.avatar(p.index, p.nickname)} ${escapeHtml(p.nickname)} · ${p.label} · 跳过 ${p.skipCount}${c.readySeats.includes(p.index) ? ' · 已校准' : ''}</small>`).join('')}
-        ${c.started && !spectating && game === 'truthdare' ? '<button id="countSkip">记一次跳过</button>' : ''}
       </details>`;
     const count = panel.querySelector('#partyCount');
     count.value = c.autoCount ? 'auto' : c.count;
@@ -328,8 +327,6 @@
     panel.querySelectorAll('[data-color]').forEach(btn => {
       btn.onclick = () => send('common:calibration', { color: btn.dataset.color });
     });
-    const skip = panel.querySelector('#countSkip');
-    if (skip) skip.onclick = () => send('common:skip');
     panel.querySelector('.freeze').onclick = () => send('common:freeze');
     clearTimeout(thawTimer);
     if (!c.frozen) return paused.close();

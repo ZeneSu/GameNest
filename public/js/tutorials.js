@@ -447,10 +447,10 @@
       sections: [
         { h: '入座', p: '邀请 2 至 10 位成年朋友，用房间号或二维码入座。' },
         { h: '题目强度', p: '房主在开局前选择轻松、进阶或挑战。第一次玩，建议从轻松开始。' },
-        { h: '顺序', p: '大家可以轮流抽牌，也可以用场外剪刀石头布决定顺序。' },
+        { h: '顺序', p: '按座位顺序轮流抽牌，每人每轮只能抽一题。' },
         { h: '翻牌', p: '想聊聊就选真心话，想即兴表演就选大冒险。拿不定主意可以随机抽一张。' },
         { h: '回看', p: '新题会出现在所有人的屏幕上。向下滑动可查看最近 12 次抽取记录。' },
-        { h: '跳过', p: '不想回答或表演时，直接抽下一张就好。' },
+        { h: '跳过', p: '完成或跳过后轮到下一位。在线玩家不足两人时暂停。' },
         { h: '自定义牌库', p: '站点维护者可编辑题库文件。房主选定的强度适用于整局。' },
       ]
     },
@@ -992,11 +992,11 @@
     },
     truthdare: {
       sections: [
-        { h: 'What Is This', p: 'A party prompt tool with no winner and no end condition. Decide who loses outside the app (for example rock-paper-scissors); the loser comes back and draws a card.' },
-        { h: 'Drawing', p: 'Any player can tap Truth, Dare or Random at any time; there is no turn order. Random picks truth or dare 50/50 (or whichever kind has cards). The card is shown on every screen and the last 12 draws are kept in the history.' },
+        { h: 'What Is This', p: 'A party prompt tool with no winner and no end condition. Players take turns in seat order.' },
+        { h: 'Drawing', p: 'On your turn, tap Truth, Dare or Random once. Random picks truth or dare 50/50 (or whichever kind has cards). The card is shown on every screen and the last 12 draws are kept in the history.' },
         { h: 'Intensity', p: 'Before starting, the host selects light, medium or heavy prompts for everyone.' },
         { h: 'Players', p: '2 to 10 players. Agree on the house rules; the person who draws completes the card, or follow whatever play style your group likes.' },
-        { h: 'Tips', p: 'Pick decks to match the crowd: icebreakers for new acquaintances, deep truths for close friends. Redraw or agree to skip a card nobody is comfortable with.' },
+        { h: 'Tips', p: 'Pick decks to match the crowd: icebreakers for new acquaintances, deep truths for close friends. Complete or skip the card to pass the turn.' },
       ]
     },
     hearts: {

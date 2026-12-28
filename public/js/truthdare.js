@@ -49,9 +49,20 @@ function createTruthDare(prompts) {
     state.enabledDecks = filtered.length ? filtered : [intensityDecks[cap]];
   };
 
-  rules.handleMove = function (data, state, playerIndex) {
+  rules.handleMove = function (data, state, playerIndex, playerName) {
     if (!state || state.winner !== null) return 'g_game_over';
+    const absent = state._absentSeats || [];
+    if (state.players - absent.length < 2) return 'td_wait_players';
+    if (playerIndex !== state.currentPlayer || absent.includes(playerIndex)) return 'g_not_your_turn';
+    if (data?.drawCount !== undefined && data.drawCount !== state.drawCount) return 'g_invalid_action';
+
     const action = data && data.action;
+    if (action === 'complete' || action === 'skip') {
+      if (!state.currentCard) return 'g_invalid_action';
+      rules.advance(state);
+      return null;
+    }
+    if (state.currentCard) return 'td_finish_first';
     if (action !== 'draw') return 'g_unknown_action';
 
     let kind = data.kind || 'random';
@@ -85,6 +96,7 @@ function createTruthDare(prompts) {
       deckName: picked.deckName,
       deckNameEn: picked.deckNameEn || picked.deckName,
       player: playerIndex,
+      playerName,
       at: Date.now(),
     };
 

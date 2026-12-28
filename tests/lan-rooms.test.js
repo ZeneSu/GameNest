@@ -355,6 +355,10 @@ test('common snapshots survive resume, freeze both clients and cap Truth or Dare
     host.send(draw);
     assert.equal((await waitForMessage(host, 'common:error')).code, 'ERR_ROOM_FROZEN');
     guest.ws.close();
+    const offline = await waitForMessage(host, 'game_state');
+    assert.deepEqual(offline.state._absentSeats, [1]);
+    assert.equal(offline.yourTurn, false);
+    host.msgs.length = 0;
     const resumed = await client();
     resumed.send({ type: 'join_room', data: { roomId, resumeToken } });
     const { common } = await waitForMessage(resumed, 'room_joined');
@@ -364,10 +368,13 @@ test('common snapshots survive resume, freeze both clients and cap Truth or Dare
     assert.equal(common.effectiveCap, 'light');
     assert.equal(common.capSource, 'boundary');
     assert.equal(common.count, '2');
+    assert.deepEqual((await waitForMessage(host, 'game_state')).state._absentSeats, []);
     host.msgs.length = 0;
     resumed.send({ type: 'common:unfreeze' });
     resumed.send({ type: 'common:skip' });
     resumed.send(draw);
+    assert.equal((await waitForMessage(resumed, 'error')).code, 'g_not_your_turn');
+    host.send(draw);
     const { state } = await waitForMessage(host, 'game_state');
     assert.equal(state.currentCard.deck, 'icebreaker');
     assert.equal(state.drawCount, 1);
@@ -474,10 +481,10 @@ test('a second tab joins as an independent guest and both tabs start Truth or Da
     host.send({ type: 'start_game' });
     await Promise.all([host, peer].map(player => waitForMessage(player, 'game_started')));
 
-    peer.send({ type: 'game_move', data: { action: 'draw', kind: 'truth' } });
+    host.send({ type: 'game_move', data: { action: 'draw', kind: 'truth' } });
     for (const player of [host, peer]) {
       const { state } = await waitForMessage(player, 'game_state');
-      assert.equal(state.currentCard.player, seat.playerIndex);
+      assert.equal(state.currentCard.player, created.playerIndex);
       assert.equal(state.history.length, 1);
       player.msgs.length = 0;
     }
@@ -926,5 +933,39 @@ test('heartcards broadcasts and resume use only the requesting seat hand', async
     assert.equal(JSON.stringify(joined).match(/"face":/g).length, 8);
     host.ws.close();
     resumed.ws.close();
+  });
+});
+
+test('truthdare double draw, host departure and single-player pause preserve authorship', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const guest = await client();
+    const { roomId } = await requestRoom(host, 'truthdare');
+    guest.send({ type: 'join_room', data: { roomId } });
+    const { players } = await waitForMessage(guest, 'room_joined');
+    const author = players.find(p => p.isHost).name;
+    guest.send({ type: 'player_ready' });
+    await waitForMessage(guest, 'room_update');
+    host.send({ type: 'player_ready' });
+    host.send({ type: 'start_game' });
+    await waitForMessage(guest, 'game_started');
+    const draw = { type: 'game_move', data: { action: 'draw', kind: 'truth', playerName: 'forged' } };
+    host.send(draw);
+    host.send(draw);
+    assert.equal((await waitForMessage(host, 'error')).code, 'td_finish_first');
+    const { state } = await waitForMessage(guest, 'game_state');
+    assert.equal(state.currentCard.playerName, author);
+    guest.msgs.length = 0;
+    host.send({ type: 'leave_room', data: { release: true } });
+    const paused = (await waitForMessage(guest, 'game_state')).state;
+    assert.deepEqual(paused._absentSeats, [0]);
+    assert.equal(paused.currentPlayer, 1);
+    assert.equal(paused.currentCard, null);
+    assert.equal(paused.drawCount, 1);
+    assert.deepEqual(paused.history, [state.currentCard]);
+    guest.send(draw);
+    assert.equal((await waitForMessage(guest, 'error')).code, 'td_wait_players');
+    host.ws.close();
+    guest.ws.close();
   });
 });
