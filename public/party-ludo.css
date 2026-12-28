@@ -409,3 +409,29 @@ body:has(.pl-board) { padding-block: env(safe-area-inset-top) 0; }
   .pl-score { padding: 1px 4px; font-size: 12px; }
   .pl-root #rollFlight { padding: 4px 12px; }
 }
+
+:root[data-theme="light"] .pl-root button.primary,
+:root[data-theme="light"] #localPause button { color: #FFFCF7; }
+:root[data-theme="light"] #localFreeze {
+  background: #fffcf7e6;
+  color: #6B1829;
+  border-color: #6b182938;
+}
+:root[data-theme="light"] .pl-packs label { background: #FFFCF7; }
+:root[data-theme="light"] .pl-packs label:hover { background: #F2E7DA; border-color: #6B1829; }
+:root[data-theme="light"] .pl-packs label.is-selected,
+:root[data-theme="light"] .pl-packs label:has(input:checked) {
+  background: linear-gradient(135deg, #6B1829, #852236);
+}
+:root[data-theme="light"] .pl-tile {
+  background: linear-gradient(145deg, #FFFCF7, #EFE5D8 75%);
+  box-shadow: inset 0 0 0 1px #6b182930;
+}
+:root[data-theme="light"] .pl-dir { color: #6b182988; }
+:root[data-theme="light"] .pl-tower { background: #fffcf7fa; border-color: #6b182933; }
+:root[data-theme="light"] .pl-track {
+  border-color: #6b182940;
+  box-shadow: 0 8px 28px rgba(38, 16, 22, 0.12), inset 0 0 0 3px #F7F2EB;
+}
+:root[data-theme="light"] .pl-root:has(.pl-dialog[open])::before,
+:root[data-theme="light"] #localPause::backdrop { background: rgba(38, 16, 22, 0.45); }

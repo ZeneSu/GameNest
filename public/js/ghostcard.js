@@ -73,7 +73,7 @@ const OldMaid = (() => {
       roles: seats, first, currentPlayer: first, winner: null, loser: null,
       scores: repeat ? state.scores : seats.map(() => 0),
       round: repeat ? state.round + 1 : 1, revision: (state.revision ?? -1) + 1,
-      order: [], log: [], task: null, reward: null, penalty: null, phase: 'deal', cap
+      order: [], log: [], task: null, reward: null, penalty: null, feedback: null, phase: 'deal', cap
     });
     const hands = seats.map(() => []);
     const words = parts.map((_, key) => phrase(key, cap, mode));
@@ -127,6 +127,7 @@ const OldMaid = (() => {
       state.loser = seat;
       state.winner = state.order[0];
       state.scores[state.winner]++;
+      state.feedback = { event: 'over', winner: state.winner, loser: state.loser, delta: 1 };
       state.reward = prize(rewards, state.cap, undefined, state._mode);
       state.penalty = prize(finales, state.cap, undefined, state._mode);
       return;
@@ -140,11 +141,11 @@ const OldMaid = (() => {
     const table = tables.get(state);
     if (!table) return null;
     const { roles, first, currentPlayer, winner, loser, scores, round, revision,
-      order, log, task, reward, penalty, phase, cap } = state;
+      order, log, task, reward, penalty, feedback, phase, cap } = state;
     const mine = (table.hands[seat] || []).map(({ kind, key }) => kind === 'ghost'
       ? { kind } : { kind, key, text: table.words[key][kind] });
     return { roles, first, currentPlayer, winner, loser, scores, round, revision,
-      order, log, task, reward, penalty, phase, cap, mine,
+      order, log, task, reward, penalty, feedback, phase, cap, mine,
       source: phase === 'draw' ? state.source : null, counts: table.hands.map(hand => hand.length) };
   }
 
@@ -166,6 +167,7 @@ const OldMaid = (() => {
     state.phase = 'stopped';
     state.winner = -1;
     state.task = null;
+    state.feedback = { event: 'stopped', delta: 0 };
     state.revision++;
   }
 
@@ -187,16 +189,24 @@ const OldMaid = (() => {
       if (move.source !== state.source) return invalid;
       const source = hands[state.source];
       if (!Number.isInteger(index) || index < 0 || index >= source.length) return invalid;
+      const drawnFrom = state.source;
       // The displayed backs never correspond to the owner's display order.
       hands[seat].push(shuffle(source).splice(index, 1)[0]);
       rank(state, state.source);
       discard(state, seat);
-      if (!state.task) advance(state);
+      if (!state.task) {
+        state.feedback = { event: 'draw', actor: seat, source: drawnFrom, paired: false };
+        advance(state);
+      } else {
+        state.feedback = { event: 'pair', actor: seat, source: drawnFrom, paired: true };
+      }
     } else if (state.task && action === 'replace') {
       const task = state.task;
       task.action = pick(actions[levels.indexOf(task.level)], task.action);
     } else if (state.task && ['complete', 'skip'].includes(action)) {
-      state.log.push({ ...state.task, skipped: action === 'skip' });
+      const doneTask = state.task;
+      state.log.push({ ...doneTask, skipped: action === 'skip' });
+      state.feedback = { event: action, actor: doneTask.seat, partner: doneTask.partner };
       state.task = null;
       advance(state);
     } else return invalid;

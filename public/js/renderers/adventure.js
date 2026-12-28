@@ -39,13 +39,13 @@
   function setup() {
     const player = view.players[seat];
     if (!view.level) {
-      if (seat !== 0) return '<section>等待 1 号选择等级上限</section>';
-      return `<section><h1>选择等级上限</h1><p>所有人确认后开始，卡池包含所选等级及以下内容。</p>
+      if (seat !== 0) return '<section>等待 1 号选择强度等级</section>';
+      return `<section><h1>选择强度等级</h1><p>所有人确认后开始，仅抽取所选等级的卡牌。</p>
         <label>强度<select id="level">${levels.map((title, i) => `<option value="${i + 1}">L${i + 1} · ${title}</option>`).join('')}</select></label>
         ${button('level', '确认等级')}</section>`;
     }
     const ready = view.players.filter(p => p.agreed).length;
-    const info = `<p>L${view.level} · ${levels[view.level - 1]}及以下 · 已确认 ${ready} / ${view.players.length}</p>`;
+    const info = `<p>L${view.level} · ${levels[view.level - 1]} · 已确认 ${ready} / ${view.players.length}</p>`;
     if (!player || player.agreed) return `<section>${info}等待其他玩家确认</section>`;
     return `<section><h1>${local ? '请传给 ' : ''}${seat + 1} 号 · ${player.role}</h1>${info}
       <label><input type="checkbox" id="adult">我已满 18 岁</label>

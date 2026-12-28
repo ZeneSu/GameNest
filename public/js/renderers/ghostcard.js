@@ -94,18 +94,53 @@
       ${entry.skipped ? '已跳过' : local || me === seat ? options(seat) : ''}</div>`;
   }
 
+  function plainName(i) {
+    const nickname = local ? names[i] : window.roomCommon?.seats.find(s => s.index === i)?.nickname;
+    return escape(nickname || '玩家' + (i + 1)) + ' · ' + view.roles[i];
+  }
+
+  function feedbackHtml() {
+    const fb = view.feedback;
+    if (!fb || view.phase === 'over' || view.phase === 'stopped') return '';
+    if (fb.event === 'draw') {
+      return `<p class="gc-feedback" role="status">${plainName(fb.actor)} 从 ${plainName(fb.source)} 抽了 1 张牌，未成对，轮到下一位。</p>`;
+    }
+    if (fb.event === 'complete') {
+      return `<p class="gc-feedback" role="status">${plainName(fb.actor)} 与 ${plainName(fb.partner)} 已完成配对互动（本轮不加分，最先清空手牌 +1 分）。</p>`;
+    }
+    if (fb.event === 'skip') {
+      return `<p class="gc-feedback" role="status">已跳过配对互动（不扣分）。</p>`;
+    }
+    return '';
+  }
+
+  function scoreboardHtml() {
+    const { winner, loser, scores, round, order } = view;
+    const rows = order.map((seat, idx) => {
+      const isWinner = seat === winner;
+      const isLoser = seat === loser;
+      const badge = isWinner ? '<span class="gc-delta">+1 分</span>' : isLoser ? '（持鬼 · 不扣分）' : '（+0 分）';
+      return `<p>第 ${idx + 1} 名 · ${plainName(seat)} ${badge} · 累计 <strong>${scores[seat]} 分</strong></p>`;
+    }).join('');
+    return `<div class="gc-scoreboard" role="status">
+      <strong>第 ${round} 局比分反馈 · ${plainName(winner)} 胜出 +1 分</strong>
+      <p>规则：每局最先清空手牌 +1 分，最后持鬼者不扣分。</p>
+      ${rows}
+    </div>`;
+  }
+
   function stage() {
     const { phase, task, currentPlayer, source, counts, winner, loser } = view;
     const active = currentPlayer === me;
-    if (phase === 'stopped') return '<h2>本局已中止 · 不计分</h2>';
-    if (phase === 'over') return result('赢家奖励', winner, view.reward) + result('持鬼者谢幕', loser, view.penalty);
+    if (phase === 'stopped') return '<div class="gc-scoreboard"><h2>本局已中止 · 不计分</h2><p>累计比分保持不变。</p></div>';
+    if (phase === 'over') return scoreboardHtml() + result('赢家奖励', winner, view.reward) + result('持鬼者谢幕', loser, view.penalty);
     if (task) return `<div class="gc-focus">配对任务<p>${taskText(task)}</p>
       ${active ? '<button class="gc-gold" data-action="complete">双方已完成</button>' + options(me)
         : me === task.partner ? '<button data-action="skip">跳过</button>' : '等待确认'}</div>`;
     if (frozen) return '<p>全桌已暂停</p>';
-    if (phase !== 'draw' || !active) return `<p>等待 ${name(currentPlayer)} 抽牌</p>`;
+    if (phase !== 'draw' || !active) return `${feedbackHtml()}<p>等待 ${name(currentPlayer)} 抽牌</p>`;
     if (pendingDraw === view.revision) return '<p>等待抽牌结果</p>';
-    return `<p>请抽一张牌 · 顺时针盲抽 → ${name(source)} · ${counts[source]} 张</p>
+    return `${feedbackHtml()}<p>请抽一张牌 · 顺时针盲抽 → ${name(source)} · ${counts[source]} 张</p>
       <div class="gc-cards">${Array.from({ length: counts[source] }, (_, i) =>
         `<button type="button" class="gc-card back" aria-label="抽第 ${i + 1} 张牌背"
           data-action="draw" data-index="${i}">◇</button>`).join('')}</div>`;
@@ -124,14 +159,20 @@
     } else {
       const seats = view.roles.map((_, i) => {
         const rank = view.order.indexOf(i) + 1;
-        return `<div class="${!done && i === view.currentPlayer ? 'active' : ''}">
+        const cls = !done && i === view.currentPlayer ? 'active'
+          : view.phase === 'over' && i === view.winner ? 'winner'
+          : view.phase === 'over' && i === view.loser ? 'loser' : '';
+        const delta = view.phase === 'over' && i === view.winner ? ' <span class="gc-delta">+1</span>' : '';
+        return `<div class="${cls}">
           ${name(i)}${i === me && !local ? '（我）' : ''}<br>
-          ${rank ? '第 ' + rank + ' 名 · ' : ''}${view.counts[i]} 张 · ${view.scores[i]} 分</div>`;
+          ${rank ? '第 ' + rank + ' 名 · ' : ''}${view.counts[i]} 张 · ${view.scores[i]} 分${delta}</div>`;
       });
+      const scoreSummary = view.scores.map((s, i) => `${plainName(i)} ${s}`).join(' : ');
       root.innerHTML = `<section class="gc">
         <small>抽鬼牌 · 第 ${view.round} 局 · ${levels[view.cap]} · ${frozen ? '已暂停' : '未暂停'}</small>
         <div class="gc-seats">${seats.join('')}</div>
-        <h2>${done ? '本局结算' : '轮到 ' + name(view.currentPlayer)}</h2>
+        <p class="gc-scorebar">当前比分：${scoreSummary} · 最先清空手牌 +1 分</p>
+        <h2>${done ? (view.phase === 'over' ? '本局结算 · ' + name(view.winner) + ' +1 分' : '本局结算') : '轮到 ' + name(view.currentPlayer)}</h2>
         <div aria-live="polite">${stage()}</div>
         ${done ? '<button class="gc-gold" data-ui="again">再来一局</button>' :
           `<p>我的手牌 · ${view.counts[me] ?? 0} 张</p>

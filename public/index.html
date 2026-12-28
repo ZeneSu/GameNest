@@ -7,7 +7,8 @@
 <title>烛光小聚</title>
 <link rel="icon" href="/assets/party/crown.webp" type="image/webp">
 <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } } /* here, not in style.css: the browser decides before that has loaded */</style>
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
+<script src="/js/theme.js"></script>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/party.css">
 <!-- 字体已内嵌到 assets/fonts(离线可用),不再依赖 Google Fonts -->
@@ -174,22 +175,22 @@ const __isMobileData = (function () {
   return w === '0';
 })();
 const __allGames = [
-  window.gameCatalog.byId('truthdare'),
   window.gameCatalog.byId('partyludo'),
-  window.gameCatalog.byId('peachslots'),
+  window.gameCatalog.byId('adventure'),
+  window.gameCatalog.byId('lovedice'),
+  window.gameCatalog.byId('posedice'),
+  window.gameCatalog.byId('desireauction'),
+  window.gameCatalog.byId('couplemono'),
   window.gameCatalog.byId('ghostcard'),
+  window.gameCatalog.byId('crown'),
+  window.gameCatalog.byId('peachslots'),
+  window.gameCatalog.byId('truthdare'),
+  window.gameCatalog.byId('partywheel'),
   window.gameCatalog.byId('couplebomb'),
   window.gameCatalog.byId('couplequiz'),
   window.gameCatalog.byId('coupleundercover'),
   window.gameCatalog.byId('heartcards'),
-  window.gameCatalog.byId('lovedice'),
-  window.gameCatalog.byId('posedice'),
-  window.gameCatalog.byId('partywheel'),
-  window.gameCatalog.byId('crown'),
-  window.gameCatalog.byId('couplemono'),
-  window.gameCatalog.byId('adventure'),
   window.gameCatalog.byId('pairquiz'),
-  window.gameCatalog.byId('desireauction'),
   window.gameCatalog.byId('permission'),
   window.gameCatalog.byId('ledgeraffair'),
   window.gameCatalog.byId('redline'),
@@ -206,7 +207,7 @@ function playable(g) {
 }
 const catalog = __allGames.filter(playable);
 const featuredGames = __allFeatured.filter(playable);
-const iconGames = new Set(['couplemono', 'adventure', 'permission', 'ledgeraffair', 'redline', 'greenhat']);
+const iconGames = new Set(['couplemono']);
 const lobbyCovers = new Map();
 for (const game of catalog) {
   if (iconGames.has(game.id)) continue;
@@ -397,11 +398,11 @@ function buildBrowseCard(game) {
   const title = '<strong>' + escapeHtml(displayName) + '</strong>';
   const modeQuery = '?mode=' + encodeURIComponent(activeMode);
   const cardMeta = activeMode === 'couple' ? (game.vibe || '') : (game.players || '');
-  if (game.id === 'truthdare') {
+  if (game.id === 'partyludo') {
     return '<div class="party-card party-feature">' + art +
-      '<div><small>' + escapeHtml(cardMeta ? cardMeta + ' · 三档强度' : '三档强度') + '</small>' + title +
-      (__isMobileData ? '' : '<button class="party-cta" data-game="truthdare">联机开房</button>') +
-      '<a class="party-cta" href="/truthdare.html' + modeQuery + '">同屏轮玩</a></div></div>';
+      '<div><small>' + escapeHtml(cardMeta) + '</small>' + title +
+      (__isMobileData ? '' : '<button class="party-cta" data-game="partyludo">联机开房</button>') +
+      '<a class="party-cta" href="/party-ludo.html' + modeQuery + '">同屏轮玩</a></div></div>';
   }
   const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
   const cover = iconGames.has(game.id)

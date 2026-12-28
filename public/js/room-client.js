@@ -3460,6 +3460,10 @@
       isWin = !chdAllTie && chdWinners.indexOf(playerIndex) >= 0;
       txt = chdAllTie ? _t('draw') : isWin ? _t('you_win') : _t('you_lose');
       subHtml = (chdWinners.length > 1 && !chdAllTie ? '<div class="res-camp">' + esc(_t('chd_result_tie')) + '</div>' : '') + scoreRankTable(chdWinners, 'chd_tbl_rank', 'chd_tbl_player', 'chd_tbl_score');
+    } else if (game === 'peachslots' && state && Array.isArray(state.scores)) {
+      isWin = (winner === playerIndex);
+      txt = isWin ? _t('you_win') : _t('you_lose');
+      subHtml = scoreRankTable([winner], 'pdk_tbl_rank', 'pdk_tbl_player', 'pdk_tbl_total', state.scores);
     } else if (game === 'turtlesoup' && state && Array.isArray(state.scores)) {
       var tsWinners = Array.isArray(state.winners) ? state.winners : [winner];
       var tsAllTie = state.scores.length > 0 && tsWinners.length >= state.scores.length;

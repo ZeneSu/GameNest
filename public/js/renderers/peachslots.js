@@ -13,8 +13,10 @@
   const effects = {
     wild: '任选一列，换一个同档词。',
     hold: '选一列保留，另外两列重新转动。',
-    double: '本次完成可获得 20 点。',
-    swap: currentMode() === 'couple' ? '本轮已重新配对，改由另一位执行。' : '本轮已重新配对，双人时交换执行者。',
+    double: `本次完成可获得 ${rules.DOUBLE_POINTS} 点（上限 ${rules.WIN_SCORE}）。`,
+    swap: currentMode() === 'couple'
+      ? `本轮已重新配对，改由另一位执行（完成仍计入当前摇奖者 +${rules.BASE_POINTS}）。`
+      : `本轮已重新配对，双人时交换执行者（完成仍计入当前摇奖者 +${rules.BASE_POINTS}）。`,
   };
   const credit = '<a class="ps-credit" href="/peachslots-LICENSE.txt">转轮 · Johannes Kronmüller · MIT</a>';
   const escape = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
@@ -109,7 +111,7 @@
       <p id="psSeats"></p>
       <label>共同上限 <select id="psCap"><option value="light">轻松 · 隔空互动</option>
         <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲吻</option></select></label>
-      <p>按参与者能接受的最低档选择。完成加 10，跳过不扣分，先到 100 获胜。</p>
+      <p>按参与者能接受的最低档选择。当前摇奖者完成加 ${rules.BASE_POINTS}（双倍加 ${rules.DOUBLE_POINTS}），跳过不扣分，先到 ${rules.WIN_SCORE} 获胜。</p>
       <button class="ps-primary">开始轮玩</button>${credit}</section>`;
     const count = root.querySelector('#psCount');
     const intensity = root.querySelector('#psCap');
@@ -223,22 +225,30 @@
     const mode = currentMode();
     const isCouple = mode === 'couple';
     const swapTitle = isCouple ? '确认换位' : '确认换搭档';
+    const points = task ? rules.pointsFor(task) : rules.BASE_POINTS;
     const action = task?.swap
       ? `<button data-action="skip">跳过</button><button data-action="confirm_swap">${swapTitle}</button>`
       : task ? `<div>${specialControls(task)}</div>
       <button data-action="skip">跳过</button>
-      <button class="ps-primary" data-action="complete">双方已完成 +${task.special === 'double' ? 20 : 10}</button>`
+      <button class="ps-primary" data-action="complete">已完成（${name(currentPlayer, false)} +${points}）</button>`
       : '<button class="ps-primary" data-action="spin">转动三列</button>';
     const effect = task?.swap
-      ? `待确认：本轮改由 ${name(task.swap.actor, false)} 执行，搭档为 ${name(task.swap.partner, false)}。`
-      : (task?.special === 'swap' && isCouple ? '本轮已重新配对，改由另一位执行。' : effects[task?.special]);
+      ? `待确认：本轮改由 ${name(task.swap.actor, false)} 执行，搭档为 ${name(task.swap.partner, false)}。完成仍计入当前摇奖者（${name(currentPlayer, false)}）+${points}。`
+      : (task?.special === 'swap' && isCouple ? `本轮已重新配对，改由另一位执行（完成仍计入当前摇奖者 +${points}）。` : effects[task?.special]);
     const specialName = task?.special ? (rules.specialLabel ? rules.specialLabel(task.special, mode) : rules.specials[task.special]) : '';
+    const last = state.lastScore;
+    const feedback = !task && last
+      ? `<p class="ps-feedback" role="status">${last.action === 'complete'
+        ? `${name(last.seat, false)} 完成${last.double ? '双倍' : ''}任务，欲望值 +${last.delta}（当前 ${last.total} / ${rules.WIN_SCORE}）`
+        : `已跳过本轮，${name(last.seat, false)} 欲望值不变（${last.total} / ${rules.WIN_SCORE}）`}</p>`
+      : '';
     root.innerHTML = `<section class="ps-panel">
-      <small>桃色老虎机 · 欲望值先到 100 获胜</small>
+      <small>桃色老虎机 · 欲望值先到 ${rules.WIN_SCORE} 获胜</small>
       <h2>${done ? (winner === -1 ? '本局结束' : name(winner) + ' 获胜') : '轮到 ' + name(currentPlayer)}</h2>
       <div class="ps-scores">${scores.map((score, i) => state.left[i] ? '' :
-        `<div class="${i === currentPlayer ? 'ps-active' : ''}">${name(i)} <b>${score}</b>
-          <progress value="${score}" max="100" aria-label="欲望值"></progress></div>`).join('')}</div>
+        `<div class="${i === currentPlayer ? 'ps-active' : ''}">${name(i)} <b>${score}</b> / ${rules.WIN_SCORE}
+          <progress value="${score}" max="${rules.WIN_SCORE}" aria-label="欲望值"></progress></div>`).join('')}</div>
+      ${feedback}
       <div class="ps-machine">${columns.map((label, i) => `<div><small>${label}</small>
         <div class="ps-reel"><div class="ps-strip"><span>${task ? escape(task.words[i]) : '✦'}</span></div></div></div>`).join('')}</div>
       <div class="ps-progress" role="status"></div>
@@ -248,7 +258,7 @@
           ${task.special ? `<p class="ps-effect">✦ ${specialName} · ${task.used ? '已使用' : effect}</p>` : ''}` : ''}
         ${done ? (local ? '<button data-again>重新开局</button>' : '') : active ? action : waiting}
       </div>
-      <small>18+ · 双方自愿，随时暂停。完成加 10，跳过不扣分。</small>
+      <small>18+ · 双方自愿，随时暂停。当前摇奖者完成加 ${rules.BASE_POINTS}（双倍加 ${rules.DOUBLE_POINTS}），跳过不扣分，先到 ${rules.WIN_SCORE} 获胜。</small>
       ${credit}</section>`;
     root.querySelectorAll('[data-action]').forEach(button => {
       button.onclick = () => {

@@ -94,3 +94,43 @@
   .royal-setup p { margin: 10px 0; font-size: 14px; }
   .royal-setup label { margin: 8px 0; }
 }
+
+:root[data-theme="light"] .royal-local {
+  background: radial-gradient(ellipse at 50% 25%, #ebd9c688, #F7F2EB 70%);
+  color: #261016;
+}
+:root[data-theme="light"] .royal-local nav {
+  background: #f7f2ebee;
+  border-bottom-color: #6b18292b;
+  color: #6B1829;
+}
+:root[data-theme="light"] .royal,
+:root[data-theme="light"] .royal-local dialog {
+  background: #FFFCF7;
+  border-color: #6b182933;
+  box-shadow: 0 12px 32px rgba(38, 16, 22, 0.1);
+  color: #261016;
+}
+:root[data-theme="light"] .royal h1,
+:root[data-theme="light"] .royal h2 { color: #6B1829; }
+:root[data-theme="light"] .royal p { color: #261016; }
+:root[data-theme="light"] .royal .royal-note { color: #6C4E54; }
+:root[data-theme="light"] .royal input,
+:root[data-theme="light"] .royal select {
+  background: #F7F2EB;
+  color: #261016;
+  border-color: #6b182938;
+}
+:root[data-theme="light"] .royal button,
+:root[data-theme="light"] .royal-local button {
+  background: #6B1829;
+  color: #FFFCF7;
+  border-color: #6B1829;
+}
+:root[data-theme="light"] .royal button.royal-order {
+  background: #F7F2EB;
+  color: #261016;
+  border-color: #6b182933;
+}
+:root[data-theme="light"] .royal-order b { color: #6B1829; }
+:root[data-theme="light"] #royalFreeze { background: transparent; color: #6B1829; border-color: #6b182938; }

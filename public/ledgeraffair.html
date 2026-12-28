@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>密室账本 | 烛光小聚</title>
+  <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/css/desireauction.css">
   <style>
     :root { --gold: #f6d28b; --line: #76613d; background: #100f0d; color: #fff7e6; font-size: 17px; }
@@ -14,6 +15,10 @@
     .row, details, summary { margin-top: 12px; }
     summary { cursor: pointer; color: var(--gold); }
     article p { margin: 4px 0; }
+    :root[data-theme="light"] { --gold: #6B1829; --line: #6b182933; background: #F7F2EB; color: #261016; }
+    :root[data-theme="light"] nav, :root[data-theme="light"] select, :root[data-theme="light"] .secondary { background: #F7F2EB; color: #6B1829; }
+    :root[data-theme="light"] section, :root[data-theme="light"] article { background: #FFFCF7; color: #261016; }
+    :root[data-theme="light"] blockquote { background: #F7F2EB; color: #261016; border: 1px solid #6b182926; }
   </style>
   <link rel="stylesheet" href="/party-ui.css">
   <script src="/js/party-mode.js"></script>

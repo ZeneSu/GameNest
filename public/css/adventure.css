@@ -75,3 +75,27 @@ header { color: var(--seat); font-size: .92rem; margin-bottom: 7px; }
 .track .special { color: var(--gold); background: #493620; }
 .track .piece { background: var(--seat); color: #141012; font-weight: bold; border-radius: 50%; }
 details { margin-top: 12px; }
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  background: #F7F2EB;
+  color: #261016;
+  --gold: #6B1829;
+  --edge: 1px solid #6b182930;
+}
+:root[data-theme="light"] body { background: radial-gradient(ellipse at top, #ebd9c688, transparent 480px); }
+:root[data-theme="light"] nav { background: #F7F2EB; }
+:root[data-theme="light"] section,
+:root[data-theme="light"] article { background: #FFFCF7; }
+:root[data-theme="light"] button { background: #6B1829; color: #FFFCF7; }
+:root[data-theme="light"] select,
+:root[data-theme="light"] .secondary { background: #FFFCF7; color: #6B1829; }
+:root[data-theme="light"] #freeze { background: #6B1829; border-color: #6B1829; color: #FFFCF7; }
+:root[data-theme="light"] blockquote { background: #F7F2EB; color: #261016; border: 1px solid #6b182926; }
+:root[data-theme="light"] article { --seat: #9e3a20; }
+:root[data-theme="light"] article:nth-of-type(2) { --seat: #156e5f; }
+:root[data-theme="light"] article:nth-of-type(3) { --seat: #8e244d; }
+:root[data-theme="light"] article:nth-of-type(4) { --seat: #48428c; }
+:root[data-theme="light"] .track span { background: #EFE6DA; color: #261016; }
+:root[data-theme="light"] .track .special { color: #6B1829; background: #F0DFD3; }
+:root[data-theme="light"] .track .piece { background: var(--seat); color: #FFFCF7; }

@@ -129,3 +129,42 @@ body > #status:not(:empty), .party-message[role=status] {
   overflow-wrap: anywhere;
 }
 body > main:not(:has(*)):not(:empty) { padding-block: 2rem; }
+
+:root[data-theme="light"] .party-message,
+:root[data-theme="light"] dialog.party-dialog {
+  background: #FFFCF7;
+  color: #261016;
+  border-color: #6B1829;
+  box-shadow: 0 8px 24px rgba(38, 16, 22, 0.14);
+}
+:root[data-theme="light"] .party-dialog::backdrop { background: rgba(38, 16, 22, 0.45); }
+:root[data-theme="light"] .party-message.party-entry {
+  background: #f7f2ebf5;
+  color: #261016;
+}
+:root[data-theme="light"] .party-message[role=alert] {
+  background: #FFFCF7;
+  color: #6B1829;
+  border-color: #6B1829;
+}
+:root[data-theme="light"] #readySheet .ui-sheet,
+:root[data-theme="light"] #leaveConfirmSheet .ui-sheet,
+:root[data-theme="light"] dialog.party-leave {
+  background: #FFFCF7;
+  color: #261016;
+}
+:root[data-theme="light"] #readySheet :is(.ready-missing-names, .ui-sheet-title),
+:root[data-theme="light"] #leaveConfirmSheet :is(.ready-missing-names, .ui-sheet-title),
+:root[data-theme="light"] dialog.party-leave :is(h2, .party-body) { color: #261016; }
+:root[data-theme="light"] #leaveConfirmSheet [data-act],
+:root[data-theme="light"] dialog.party-leave button {
+  background: #F7F2EB;
+  color: #261016;
+  border-color: #6b182940;
+}
+:root[data-theme="light"] #leaveConfirmSheet [data-act=leave],
+:root[data-theme="light"] dialog.party-leave button[value=confirm] {
+  background: #6B1829;
+  border-color: #6B1829;
+  color: #FFFCF7;
+}
