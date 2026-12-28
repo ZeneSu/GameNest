@@ -207,13 +207,14 @@ const PartyUI = (() => {
       btn.type = 'button';
       btn.className = 'party-switch-item' + (isCurrent ? ' is-current' : '');
       btn.dataset.pick = item.id;
-      btn.disabled = tooFew || tooMany || isCurrent;
-      if (!btn.disabled && ((mode === 'couple' && minP <= 2) || (mode === 'swap' && maxP >= 3) || (mode !== 'couple' && mode !== 'swap'))) {
+      btn.disabled = tooMany || isCurrent;
+      const modeOk = (mode === 'couple' && minP <= 2) || (mode === 'swap' && maxP >= 3) || (mode !== 'couple' && mode !== 'swap');
+      if (!tooMany && !isCurrent && modeOk) {
         eligibleRandomCount++;
       }
       const title = displaySwitchName(item.id, item.name, mode);
       const rangeText = lim ? (minP === maxP ? `${minP} 人` : `${minP}–${maxP} 人`) : '';
-      const meta = isCurrent ? '当前游戏' : tooFew ? `至少 ${minP} 人` : tooMany ? `最多 ${maxP} 人` : rangeText;
+      const meta = isCurrent ? '当前游戏' : tooMany ? `最多 ${maxP} 人` : tooFew ? `至少 ${minP} 人` : rangeText;
       btn.innerHTML = '<strong></strong><small></small>';
       btn.querySelector('strong').textContent = title;
       btn.querySelector('small').textContent = meta;
