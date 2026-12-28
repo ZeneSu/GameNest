@@ -5,6 +5,17 @@
   const pips = [[5], [1, 9], [1, 5, 9], [1, 3, 7, 9], [1, 3, 5, 7, 9], [1, 3, 4, 6, 7, 9]];
   const rollDuration = 650;
   const roles = Object.keys(rules.roles);
+  const stepArrow = (from, to) => {
+    const dr = to[0] - from[0];
+    const dc = to[1] - from[1];
+    if (dc > 0) return '→';
+    if (dc < 0) return '←';
+    if (dr > 0) return '↓';
+    return '↑';
+  };
+  const starts = new Map(rules.paths.map((path, seat) =>
+    [rules.ring.indexOf(path[1]), { seat, arrow: stepArrow(path[1], path[2]) }]
+  ));
   const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const key = 'gn.partyLudo.v1';
@@ -64,7 +75,7 @@
     const available = permittedThemes().filter(t => rules.eligible(t, config.role) && t.tasks.length);
     const modal = dialog(`<h2>${escape(config.name)} · 选择主题</h2>
       <label class="pl-mixed-toggle"><input type="checkbox" id="mixed" ${available.length < 2 ? 'disabled' : ''} ${config.mixed ? 'checked' : ''}> 混合模式（恰选两包）</label>
-      <div class="pl-packs">${available.map(t => `<label class="${draft.has(t.id) ? 'is-selected' : ''}">
+      <div class="pl-packs">${available.map(t => `<label class="pl-pack${draft.has(t.id) ? ' is-selected' : ''}">
         <input type="checkbox" value="${escape(t.id)}" ${draft.has(t.id) ? 'checked' : ''}>
         <span>${escape(t.name)} · ${t.tasks.length} 题<small>${escape(t.desc || '')}</small></span>
       </label>`).join('')}</div>
@@ -75,7 +86,7 @@
       for (const check of checks) {
         const selected = draft.has(check.value);
         check.checked = selected;
-        check.closest?.('label')?.classList?.toggle('is-selected', selected);
+        (check.closest?.('label') || check.parentElement)?.classList?.toggle('is-selected', selected);
       }
       modal.querySelector('.primary').disabled = draft.size !== (mixed.checked ? 2 : 1);
     }
@@ -206,29 +217,18 @@
     return `grid-area:${row + 1}/${col + 1}`;
   }
 
-  const startIndexBySeat = [0, 12, 36, 24];
   const guideIndices = new Set([3, 6, 9, 15, 18, 21, 27, 30, 33, 39, 42, 45]);
-
-  function stepArrow(from, to) {
-    const dr = to[0] - from[0];
-    const dc = to[1] - from[1];
-    if (dc > 0) return '→';
-    if (dc < 0) return '←';
-    if (dr > 0) return '↓';
-    return '↑';
-  }
 
   function track(active) {
     let html = rules.ring.map((point, i) => {
-      const startSeat = startIndexBySeat.indexOf(i);
-      const nextPoint = rules.ring[(i + 1) % rules.ring.length];
-      const dir = stepArrow(point, nextPoint);
-      if (startSeat >= 0) {
-        return `<div class="pl-tile pl-start" data-start-seat="${startSeat}" aria-label="玩家${startSeat + 1}起点" style="${place(point)};--seat:${colors[startSeat]}"><span class="pl-start-tag">起</span><span class="pl-dir" aria-hidden="true">${dir}</span></div>`;
+      const start = starts.get(i);
+      if (start) {
+        return `<div class="pl-tile pl-start" data-start-seat="${start.seat}" aria-label="玩家${start.seat + 1}起点" style="${place(point)};--seat:${colors[start.seat]}"><span class="pl-start-label">起</span><span class="pl-start-arrow" aria-hidden="true">${start.arrow}</span></div>`;
       }
+      const nextPoint = rules.ring[(i + 1) % rules.ring.length];
       const content = rules.stars.includes(i)
         ? '<span class="pl-star">✦</span>'
-        : guideIndices.has(i) ? `<span class="pl-dir" aria-hidden="true">${dir}</span>` : '';
+        : guideIndices.has(i) ? `<span class="pl-dir" aria-hidden="true">${stepArrow(point, nextPoint)}</span>` : '';
       return `<div class="pl-tile" style="${place(point)}">${content}</div>`;
     }).join('');
     rules.paths.forEach((path, i) => {

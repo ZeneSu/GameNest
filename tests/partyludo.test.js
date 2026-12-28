@@ -355,7 +355,7 @@ test('flying chess renders start/direction markers, reject copy, and theme selec
   const renderer = fs.readFileSync(require.resolve('../public/js/renderers/partyludo'), 'utf8');
   const css = fs.readFileSync(require.resolve('../public/party-ludo.css'), 'utf8');
 
-  assert.match(css, /\.pl-tile\.pl-start/);
+  assert.match(css, /\.pl-track \.pl-start/);
   assert.match(css, /\.pl-packs label\.is-selected/);
   assert.match(css, /\.pl-seat button\.is-selected/);
 
@@ -448,8 +448,192 @@ test('flying chess renders start/direction markers, reject copy, and theme selec
   for (let s = 0; s < 4; s++) {
     assert.ok(boardHtml.includes(`data-start-seat="${s}"`));
   }
-  assert.equal(boardHtml.match(/class="pl-start-tag">起<\/span>/g).length, 4);
+  assert.equal(boardHtml.match(/class="pl-start-label">起<\/span>/g).length, 4);
   assert.ok(boardHtml.includes('class="pl-dir"'));
   assert.equal(boardHtml.match(/class="pl-dir pl-home-dir"/g).length, 4);
   assert.equal(boardHtml.match(/class="pl-star"/g).length, rules.stars.length);
+});
+
+test('board renders all four start tiles with 起 label, direction arrow, and high-contrast styling', async () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const renderer = fs.readFileSync(require.resolve('../public/js/renderers/partyludo'), 'utf8');
+  const css = fs.readFileSync(require.resolve('../public/party-ludo.css'), 'utf8');
+  const active = start(4);
+  const storage = JSON.stringify({ count: 4, seats: active.players.map(p => p.config), edits: [], state: active });
+  let html = '';
+  const local = {
+    classList: { add() {} },
+    set innerHTML(value) { html = value; },
+    get innerHTML() { return html; },
+    querySelector: () => ({ classList: { add() {} } }),
+    querySelectorAll: () => [],
+    append() {},
+  };
+  vm.runInNewContext(renderer, {
+    PartyUI: { avatar: () => '' },
+    PartyLudo: rules,
+    window: {},
+    document: {
+      getElementById: () => local,
+      createElement: () => ({ show() {}, addEventListener() {}, querySelector: () => ({}) }),
+    },
+    localStorage: { getItem: () => storage, setItem() {} },
+    fetch: async () => ({ json: async () => structuredClone(themes) }),
+    clearTimeout,
+    setTimeout,
+  });
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(html.match(/class="pl-tile\b/g).length, 48);
+  const expected = [
+    { seat: 0, arrow: '→' },
+    { seat: 1, arrow: '↓' },
+    { seat: 2, arrow: '↑' },
+    { seat: 3, arrow: '←' },
+  ];
+  for (const { seat, arrow } of expected) {
+    const [row, col] = rules.paths[seat][1];
+    const pattern = new RegExp(
+      `<div class="pl-tile pl-start" data-start-seat="${seat}" aria-label="玩家${seat + 1}起点" style="grid-area:${row + 1}/${col + 1};--seat:#[0-9a-f]{6}"><span class="pl-start-label">起</span><span class="pl-start-arrow" aria-hidden="true">${arrow}</span></div>`
+    );
+    assert.match(html, pattern);
+  }
+  assert.match(css, /\.pl-track \.pl-start\s*\{[^}]*border:\s*2px solid/s);
+  assert.match(css, /\.pl-start-label\s*\{[^}]*font-weight:/s);
+  assert.match(css, /\.pl-start-arrow\s*\{/s);
+});
+
+test('theme selection modal toggles full-row highlight state and styles for selected packs', async () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const renderer = fs.readFileSync(require.resolve('../public/js/renderers/partyludo'), 'utf8');
+  const css = fs.readFileSync(require.resolve('../public/party-ludo.css'), 'utf8');
+  const seat0 = { name: '小云', role: 'GENTLEMAN', mixed: false, ids: ['sweet'] };
+  const seat1 = { name: '小月', role: 'LADY', mixed: false, ids: ['love'] };
+  let storage = JSON.stringify({ count: 2, seats: [seat0, seat1], edits: [], state: game.createState() });
+
+  function makeClassList(initial = []) {
+    const set = new Set(initial);
+    return {
+      add: name => set.add(name),
+      contains: name => set.has(name),
+      toggle(name, force) {
+        if (force === undefined) return set.has(name) ? (set.delete(name), false) : (set.add(name), true);
+        if (force) set.add(name);
+        else set.delete(name);
+        return force;
+      },
+    };
+  }
+
+  let modal;
+  const seatButtons = [];
+  const local = {
+    classList: makeClassList(),
+    innerHTML: '',
+    querySelector: selector => {
+      if (selector === '.pl-board, .pl-setup') return local;
+      if (selector === '.pl-packs') return null;
+      return {};
+    },
+    querySelectorAll(selector) {
+      if (selector !== '.pl-seat') return [];
+      seatButtons.length = 0;
+      return [0, 1].map(() => {
+        const btn = {};
+        seatButtons.push(btn);
+        return { querySelector: sel => (sel === 'button' ? btn : {}) };
+      });
+    },
+    append(el) { modal = el; },
+  };
+
+  function createDialog() {
+    let dialogHtml = '';
+    let mixed;
+    let checks = [];
+    const primary = { disabled: false };
+    const cancel = {};
+    return {
+      className: '',
+      show() {},
+      close() { this.onclose?.(); },
+      remove() {},
+      set innerHTML(value) {
+        dialogHtml = value;
+        mixed = { checked: /id="mixed"[^>]*checked/.test(value) };
+        checks = [...value.matchAll(/<label class="([^"]*)">\s*<input type="checkbox" value="([^"]+)"([^>]*)>/g)].map(
+          ([, classes, val, attrs]) => {
+            const label = { classList: makeClassList(classes.split(/\s+/).filter(Boolean)) };
+            return {
+              value: val,
+              checked: /\bchecked\b/.test(attrs),
+              closest: sel => (sel === 'label' ? label : null),
+              parentElement: label,
+            };
+          }
+        );
+      },
+      get innerHTML() { return dialogHtml; },
+      querySelector(sel) {
+        if (sel === '#mixed') return mixed;
+        if (sel === '.primary') return primary;
+        if (sel === 'button') return cancel;
+        return {};
+      },
+      querySelectorAll(sel) {
+        return sel === '.pl-packs input' ? checks : [];
+      },
+    };
+  }
+
+  vm.runInNewContext(renderer, {
+    PartyUI: { avatar: () => '' },
+    PartyLudo: rules,
+    window: {},
+    document: {
+      getElementById: () => local,
+      createElement: () => createDialog(),
+    },
+    localStorage: { getItem: () => storage, setItem: (_, value) => { storage = value; } },
+    fetch: async () => ({ json: async () => structuredClone(themes) }),
+    clearTimeout,
+    setTimeout,
+  });
+  await new Promise(resolve => setImmediate(resolve));
+
+  seatButtons[0].onclick();
+  assert.ok(modal);
+  const checks = modal.querySelectorAll('.pl-packs input');
+  const mixed = modal.querySelector('#mixed');
+  const confirm = modal.querySelector('.primary');
+  const byId = id => checks.find(c => c.value === id);
+
+  assert.equal(byId('sweet').closest('label').classList.contains('is-selected'), true);
+  assert.equal(byId('love').closest('label').classList.contains('is-selected'), false);
+  assert.equal(confirm.disabled, false);
+
+  byId('love').checked = true;
+  byId('love').onchange();
+  assert.equal(byId('sweet').closest('label').classList.contains('is-selected'), false);
+  assert.equal(byId('love').closest('label').classList.contains('is-selected'), true);
+  assert.equal(confirm.disabled, false);
+
+  mixed.checked = true;
+  mixed.onchange();
+  assert.equal(confirm.disabled, true);
+  byId('couple').checked = true;
+  byId('couple').onchange();
+  assert.equal(byId('love').closest('label').classList.contains('is-selected'), true);
+  assert.equal(byId('couple').closest('label').classList.contains('is-selected'), true);
+  assert.equal(confirm.disabled, false);
+
+  mixed.checked = false;
+  mixed.onchange();
+  assert.equal(byId('love').closest('label').classList.contains('is-selected'), false);
+  assert.equal(byId('couple').closest('label').classList.contains('is-selected'), false);
+  assert.equal(confirm.disabled, true);
+
+  assert.match(css, /\.pl-packs label\.is-selected,\s*\.pl-packs label:has\(input:checked\)\s*\{[^}]*border:\s*2px solid var\(--accent\)[^}]*background:/s);
 });
