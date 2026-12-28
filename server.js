@@ -909,6 +909,7 @@ function isYourTurn(room, gameMod, index) {
   try {
     const state = room.state;
     if (!state || room.phase !== 'playing' || (state.winner !== null && state.winner !== undefined)) return false;
+    if (room.game === 'truthdare') return gameMod.getPendingActors(state).includes(index);
     if (getCurrentActor(state, gameMod) === index) return true;
     if (typeof gameMod.getPendingActors === 'function') return (gameMod.getPendingActors(state) || []).includes(index);
   } catch (e) { /* hidden or half-built state: no cue */ }

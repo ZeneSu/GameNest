@@ -113,3 +113,12 @@ test('only the current seat can draw once and complete or skip a pending card', 
   assert.ok(move('draw', 0, 0));
   assert.equal(state.drawCount, 2);
 });
+
+test('MCP pending seats pause and resume with the online player count', () => {
+  const state = createStartedState({}, 2);
+  assert.deepEqual(truthdare.getPendingActors(state), [0]);
+  state._absentSeats = [1];
+  assert.deepEqual(truthdare.getPendingActors(state), []);
+  state._absentSeats = [];
+  assert.deepEqual(truthdare.getPendingActors(state), [0]);
+});

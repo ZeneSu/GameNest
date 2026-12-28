@@ -357,6 +357,7 @@ test('common snapshots survive resume, freeze both clients and cap Truth or Dare
     guest.ws.close();
     const offline = await waitForMessage(host, 'game_state');
     assert.deepEqual(offline.state._absentSeats, [1]);
+    assert.equal(offline.yourTurn, false);
     host.msgs.length = 0;
     const resumed = await client();
     resumed.send({ type: 'join_room', data: { roomId, resumeToken } });
