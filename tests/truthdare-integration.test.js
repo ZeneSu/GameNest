@@ -35,7 +35,7 @@ test('truthdare has waiting-room options and disables AI', () => {
 test('truthdare has a tutorial entry for the game rules button', () => {
   const tutorials = read('public/js/tutorials.js');
   assert.match(tutorials, /truthdare:\s*\{/);
-  assert.match(tutorials, /场外剪刀石头布/);
+  assert.match(tutorials, /每人每轮只能抽一题/);
   assert.match(tutorials, /自定义牌库/);
 });
 
@@ -74,4 +74,45 @@ test('an empty restart snapshot clears the previously rendered question and play
   assert.equal(elements.tdCardText.textContent, 'td_card_prompt');
   assert.equal(elements.tdCardDeck.textContent, 'td_card_deck');
   assert.doesNotMatch(elements.tdHistory.innerHTML, /小叶|上一题/);
+});
+
+test('online controls lock on draw and keep the departed author in history', () => {
+  const moves = [];
+  const buttons = [];
+  const elements = {
+    tdTurn: {}, tdHistory: {},
+    tdActions: {
+      classList: { toggle() {} },
+      replaceChildren() { buttons.length = 0; },
+      appendChild(button) { buttons.push(button); }
+    }
+  };
+  const window = {
+    gamePlayers: [{ index: 0, name: '小林' }, { index: 1, name: '小叶' }],
+    makeGameMove: move => moves.push(move)
+  };
+  require('node:vm').runInNewContext(read('public/js/renderers/truthdare.js'), {
+    window, document: { getElementById: id => elements[id], createElement: () => ({}) },
+    _t: key => key === 'td_turn' ? '当前轮到 %s' : key,
+    PartyUI: { avatar: () => '' }, setTimeout() {}
+  });
+  const renderer = window.gameRenderers.get('truthdare');
+  const state = { players: 2, currentPlayer: 0, drawCount: 0, history: [] };
+  renderer.render(state, null, 1);
+  assert.equal(elements.tdTurn.textContent, '当前轮到 小林');
+  assert.ok(buttons.every(b => b.disabled));
+  renderer.render(state, null, 0);
+  buttons[0].onclick();
+  buttons[0].onclick();
+  assert.equal(moves.length, 1);
+  assert.ok(buttons.every(b => b.disabled));
+  const card = { player: 0, playerName: '小林', text: '题目', kind: 'truth' };
+  renderer.render({ ...state, currentCard: card, drawCount: 1 }, null, 0);
+  assert.deepEqual(buttons.map(b => b.textContent), ['td_complete', 'td_skip']);
+  window.gamePlayers.shift();
+  renderer.render({ ...state, currentPlayer: 1, _absentSeats: [0], history: [card] }, null, 1);
+  assert.equal(elements.tdTurn.textContent, 'td_wait_players');
+  assert.ok(buttons.every(b => b.disabled));
+  assert.match(elements.tdHistory.innerHTML, /小林/);
+  assert.doesNotMatch(elements.tdHistory.innerHTML, /小叶/);
 });

@@ -20,11 +20,8 @@
             '<div class="td-card-text" id="tdCardText">' + t('td_card_prompt') + '</div>' +
             '<div class="td-card-deck" id="tdCardDeck">' + t('td_card_deck') + '</div>' +
           '</div>' +
-          '<div class="td-actions">' +
-            '<button class="td-btn truth" onclick="window._tdDraw(\'truth\')">' + t('td_truth') + '</button>' +
-            '<button class="td-btn random" onclick="window._tdDraw(\'random\')">' + t('td_random') + '</button>' +
-            '<button class="td-btn dare" onclick="window._tdDraw(\'dare\')">' + t('td_dare') + '</button>' +
-          '</div>' +
+          '<strong id="tdTurn" aria-live="polite"></strong>' +
+          '<div class="td-actions" id="tdActions"></div>' +
           '<div class="td-hint" id="tdHint"></div>' +
           '<div class="td-history-wrap">' +
             '<div class="td-history-title">' + t('td_history_title') + '</div>' +
@@ -49,6 +46,7 @@
           '.td-card-deck{position:relative;margin-top:16px;color:rgba(255,255,255,.68);font-size:13px;}' +
           '.td-actions{width:100%;display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;}' +
           '.td-btn{border:0;border-radius:18px;padding:15px 8px;font-size:16px;font-weight:900;cursor:pointer;color:#fff;box-shadow:0 8px 20px rgba(0,0,0,.16);transition:transform .1s,filter .15s;}' +
+          '.td-btn:disabled{opacity:.5;cursor:default;}.td-actions.finish{grid-template-columns:1fr 1fr;}' +
           '.td-btn:active{transform:scale(.96);filter:brightness(.94);}' +
           '.td-btn.truth{background:linear-gradient(135deg,#3b5b92,#253c68);}' +
           '.td-btn.random{background:linear-gradient(135deg,#c8a45c,#a9833a);}' +
@@ -75,13 +73,23 @@
       var hintEl = document.getElementById('tdHint');
       var historyEl = document.getElementById('tdHistory');
 
+      var turn = document.getElementById('tdTurn');
+      var actions = document.getElementById('tdActions');
+      if (state && turn && actions) {
+        var absent = state._absentSeats || [];
+        var paused = state.players - absent.length < 2;
+        turn.textContent = paused ? t('td_wait_players') : tf('td_turn', seatName(state.currentPlayer));
+        var enabled = !paused && state.currentPlayer === playerIndex && !absent.includes(playerIndex);
+        renderActions(actions, state, enabled);
+      }
+
       if (state && state.currentCard && cardEl && typeEl && textEl && deckEl) {
         var card = state.currentCard;
         cardEl.className = 'td-card ' + card.kind + ' pop';
         setTimeout(function() { if (cardEl) cardEl.classList.remove('pop'); }, 360);
         typeEl.textContent = card.kind === 'truth' ? t('td_truth') : t('td_dare');
         textEl.textContent = pickCardText(card);
-        var playerName = window.getPlayerName ? window.getPlayerName(card.player) : t('player') + (card.player + 1);
+        var playerName = card.playerName || seatName(card.player);
         deckEl.textContent = playerName + ' ' + t('td_drawn_by') + ' · ' + pickDeckName(card);
         deckEl.insertAdjacentHTML('afterbegin', PartyUI.avatar(card.player, playerName));
       } else if (cardEl && typeEl && textEl && deckEl) {
@@ -103,7 +111,7 @@
         } else {
           historyEl.innerHTML = history.map(function(card) {
             var label = card.kind === 'truth' ? t('td_truth') : t('td_dare');
-            var playerName = window.getPlayerName ? window.getPlayerName(card.player) : t('player') + (card.player + 1);
+            var playerName = card.playerName || seatName(card.player);
             return '<div class="td-history-row">' + PartyUI.avatar(card.player, playerName) +
               '<span class="td-history-badge ' + card.kind + '">' + label + '</span>' +
               '<div><div>' + escapeHtml(pickCardText(card)) + '</div>' +
@@ -116,9 +124,34 @@
     }
   });
 
-  window._tdDraw = function(kind) {
-    window.makeGameMove({ action: 'draw', kind: kind });
-  };
+  function seatName(index) {
+    var player = window.gamePlayers?.find(p => p.index === index);
+    return player?.name || (window.getPlayerName ? window.getPlayerName(index) : t('player') + (index + 1));
+  }
+
+  function renderActions(actions, state, enabled) {
+    var finishing = !!state.currentCard;
+    var choices = finishing ? ['complete', 'skip'] : ['truth', 'random', 'dare'];
+    actions.classList.toggle('finish', finishing);
+    actions.replaceChildren();
+    var buttons = choices.map(function(choice) {
+      var button = document.createElement('button');
+      var style = finishing ? (choice === 'complete' ? 'truth' : 'dare') : choice;
+      button.className = 'td-btn ' + style;
+      button.textContent = t('td_' + choice);
+      button.disabled = !enabled;
+      button.onclick = function() {
+        if (button.disabled) return;
+        buttons.forEach(b => { b.disabled = true; });
+        var move = finishing ? { action: choice } : { action: 'draw', kind: choice };
+        window.makeGameMove({ ...move, drawCount: state.drawCount });
+        // Recover if a frozen room rejects the move without sending a new view.
+        setTimeout(() => buttons.forEach(b => { b.disabled = false; }), 1500);
+      };
+      actions.appendChild(button);
+      return button;
+    });
+  }
 
   function getViewerLang() {
     return (typeof localStorage !== 'undefined' && localStorage.getItem('lang')) || 'zh';

@@ -2810,17 +2810,17 @@
       scene: 'cards',
       steps: [
         {
-          zh: '聚会抽题小工具，先线下猜拳或比小游戏定输赢，输的人来抽卡。',
-          en: 'A party prompt tool: decide the loser offline, then draw a card here.',
+          zh: '按座位顺序轮流抽题，每人每轮一题。',
+          en: 'Draw one card per turn in seat order.',
           items: [
             { id: 'p0', k: 'man', x: 24, y: 34, text: '玩家 1', enText: 'Player 1' },
-            { id: 'p1', k: 'man', x: 76, y: 34, text: '输家抽卡', enText: 'Loser draws' },
+            { id: 'p1', k: 'man', x: 76, y: 34, text: '玩家 2', enText: 'Player 2' },
             { id: 'goalLbl', k: 'label', x: 50, y: 76, text: '聚会抽题 · 无胜负', enText: 'Party prompt' }
           ]
         },
         {
-          zh: '随时可点「真心话」「大冒险」或「随机」抽卡，没有回合限制。',
-          en: 'Anyone can tap Truth, Dare or Random anytime with no turn order.',
+          zh: '轮到你时，点「真心话」「大冒险」或「随机」抽卡。',
+          en: 'On your turn, tap Truth, Dare or Random.',
           items: [
             { id: 'btnT', k: 'label', x: 20, y: 24, text: '真心话', enText: 'Truth' },
             { id: 'btnD', k: 'label', x: 50, y: 24, text: '大冒险', enText: 'Dare', tone: 'warn' },
@@ -2838,12 +2838,12 @@
           ]
         },
         {
-          zh: '按大家约定的规则完成题目即可，没有积分、胜负或结束条件。',
-          en: 'Complete the card by your group rules; there is no score or winner.',
+          zh: '完成或跳过后轮到下一位。',
+          en: 'Complete or skip the card to pass the turn.',
           items: [
             { id: 'p0', k: 'man', x: 26, y: 34, text: '玩家 1', enText: 'Player 1' },
             { id: 'p1', k: 'man', x: 74, y: 34, text: '玩家 2', enText: 'Player 2' },
-            { id: 'doneLbl', k: 'label', x: 50, y: 76, text: '按约定完成或换题', enText: 'Play or redraw', tone: 'good' }
+            { id: 'doneLbl', k: 'label', x: 50, y: 76, text: '完成或跳过', enText: 'Done or skip', tone: 'good' }
           ]
         }
       ]

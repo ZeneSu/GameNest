@@ -2358,9 +2358,11 @@ wss.on('connection', (ws) => {
       const waiveSkip = currentRoom.game === 'partywheel' && currentRoom.state.task?.special === 'pass';
       let err;
       try {
-        if (currentRoom.game === 'truthdare') gameMod.limitDecks(currentRoom.state, common.effectiveCap(currentRoom));
         if (currentRoom.game === 'pairquiz') currentRoom.state.light = common.effectiveCap(currentRoom) === 'light';
-        if (currentRoom.game === 'heartcards' && data?.action === 'force') {
+        if (currentRoom.game === 'truthdare') {
+          gameMod.limitDecks(currentRoom.state, common.effectiveCap(currentRoom));
+          err = gameMod.handleMove(data, currentRoom.state, playerInfo.index, playerInfo.name);
+        } else if (currentRoom.game === 'heartcards' && data?.action === 'force') {
           const actor = gameMod.getCurrentActor(currentRoom.state);
           const target = common.seats(currentRoom).find(p => p.index === actor);
           const since = currentRoom._waitSince?.get(actor);
@@ -2386,7 +2388,7 @@ wss.on('connection', (ws) => {
         return;
       }
       if ((currentRoom.game === 'partyludo' && data.action === 'reject') ||
-          (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(currentRoom.game) && data.action === 'skip' && !waiveSkip) ||
+          (['truthdare', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(currentRoom.game) && data.action === 'skip' && !waiveSkip) ||
           (currentRoom.game === 'pairquiz' && data.action === 'answer' && data.choice === null)) {
         common.update(currentRoom, ws, 'common:skip');
         broadcastCommon(currentRoom);

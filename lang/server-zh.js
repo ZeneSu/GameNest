@@ -224,6 +224,8 @@ module.exports = {
 
   // Truth or Dare (td_)
   'td_choose_kind': '请选择真心话或大冒险',
+  'td_wait_players': '在线玩家不足 2 人，已暂停。请等待玩家加入或返回大厅。',
+  'td_finish_first': '请先完成或跳过当前题目',
   'td_empty_deck': '当前牌库没有可抽的卡',
 
   // Gomoku (gk_)
