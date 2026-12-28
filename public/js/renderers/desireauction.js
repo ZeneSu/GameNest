@@ -71,7 +71,8 @@
       ${button('pass', '放弃本轮', false, true)}</div>
       <div class="row"><label>自定义总价 <input id="amount" type="number" inputmode="numeric" min="${min}" max="${coins}" step="1"></label>
       ${button('custom', '出价', min > coins)}</div>` : '';
-    return `<h2>轮到 ${PartyUI.avatar(view.currentPlayer, view.players[view.currentPlayer].role, roster)} ${view.players[view.currentPlayer].role} 出价</h2>
+    const role = view.players[view.currentPlayer].role;
+    return `<h2>轮到 ${PartyUI.avatarLabel(view.currentPlayer, role, role + ' 出价', roster)}</h2>
       <p>${leader ? leader.role + ' 领先 · ' + view.price + ' 币' : '尚未出价 · 10 币起拍'}</p>${controls}`;
   }
 
@@ -93,12 +94,16 @@
 
   function play() {
     const finished = view.phase === 'finished';
+    const winners = finished ? view.winners.map(i => {
+      const role = view.players[i].role;
+      return PartyUI.avatarLabel(i, role, role, roster);
+    }).join('、') : '';
     const title = finished
-      ? view.winners.length ? view.winners.map(i => PartyUI.avatar(i, view.players[i].role, roster) + view.players[i].role).join('、') + ' 获胜' : '本局结束'
+      ? winners ? winners + ' 获胜' : '本局结束'
       : `第 ${view.round} / ${view.rounds} 轮`;
     const lot = view.lot ? `<p>拍品 · ${levels[view.lot.level - 1]} · ${view.lot.tags.join('、')}</p>` : '';
     const players = view.players.map((p, i) => `<article class="${!finished && i === view.currentPlayer ? 'active' : ''}">
-      <strong>${PartyUI.avatar(i, p.role, roster)} ${p.role}${room && seat === i ? '（我）' : ''}</strong>
+      <strong>${PartyUI.avatarLabel(i, p.role, p.role, roster)}${room && seat === i ? '（我）' : ''}</strong>
       <div>${p.coins} 币 · ${p.stars} 心动星</div>
       ${view.phase === 'bidding' && p.passed ? '<small>已放弃本轮</small>' : ''}</article>`).join('');
     const notice = view.notice ? `<p>${view.notice}</p>` : '';

@@ -9,7 +9,8 @@
 
   function name(i) {
     const value = local ? names[i] : window.getPlayerName(i);
-    return PartyUI.avatar(i, value) + String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    const safe = String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    return PartyUI.avatarLabel(i, value, safe);
   }
 
   function setup() {

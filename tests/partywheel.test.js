@@ -135,7 +135,7 @@ test('same-device role preview, twelve labels and Freeze share the actual render
   };
   const elements = { pwLocal: root, pwFreeze: {}, pwPaused: { showModal() {} } };
   const context = {
-    PartyUI: { avatar: () => '' },
+    PartyUI: { avatarLabel: (seat, name, label) => label },
     document: { getElementById: id => elements[id] },
     fetch: async () => ({ json: () => deck }),
     Math: Object.create(Math, { random: { value: () => random.shift() } }),

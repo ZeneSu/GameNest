@@ -91,22 +91,27 @@ dialog.party-leave :is(h2, .party-body) { color: #fff4df; }
   color: white;
 }
 
-.party-handoff {
-  display: flex;
+:is(.party-handoff, .party-avatar-label) {
   align-items: center;
   justify-content: center;
   gap: .45em;
   min-width: 0;
 }
+.party-handoff { display: flex; }
+.party-avatar-label {
+  display: inline-flex;
+  max-width: 100%;
+  vertical-align: middle;
+}
 h2.party-handoff { flex-direction: column; }
-.party-handoff > .gn-av {
+:is(.party-handoff, .party-avatar-label) > .gn-av {
   position: relative;
   flex: none;
   width: 1.4em;
   height: 1.4em;
   line-height: 1;
 }
-.party-handoff > span:last-child {
+:is(.party-handoff, .party-avatar-label) > span:last-child {
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;

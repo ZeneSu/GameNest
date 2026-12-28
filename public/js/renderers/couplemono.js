@@ -174,7 +174,7 @@
     else controls = button('roll', mine ? phase : '等待 ' + escape(p.name) + ' · ' + phase, !mine || view.phase !== 'rolling');
     return `<div class="ring">${game.board.map(tileAt).join('')}
       <div class="center"><small>第 ${view.round} / ${view.rounds} 轮</small>
-        <strong>${PartyUI.avatar(p.index, p.name)} ${marker(p)} ${escape(p.name)} 的回合</strong>
+        <strong>${PartyUI.avatarLabel(p.index, p.name, `${marker(p)} ${escape(p.name)} 的回合`)}</strong>
         <div class="die">${view.die ? '⚀⚁⚂⚃⚄⚅'[view.die - 1] : '♜'}</div>
         <b>${p.connected ? (mine ? '' : '等待对方') + phase : '等待重连'}</b>
         <small>${escape(view.notice)}</small></div></div>
@@ -184,7 +184,7 @@
 
   function results() {
     return `<h1>今晚的心动收藏</h1><p>感谢彼此陪伴。总分 = 心动值 + 筹码每 10 折 1 分 + 地产原价</p>
-      ${game.ranking(view).map((p, i) => `<section><h2>第 ${i + 1} 名 · ${PartyUI.avatar(p.index, p.name)} ${escape(p.name)} · ${p.score} 分</h2>
+      ${game.ranking(view).map((p, i) => `<section><h2>第 ${i + 1} 名 · ${PartyUI.avatarLabel(p.index, p.name, `${escape(p.name)} · ${p.score} 分`)}</h2>
         <strong>${p.title}</strong><p>心动 ${p.points} · 筹码 ${p.chips} · 地产 ${p.value}</p>
         ${p.sites.map(pos => game.board[pos].name).join(' · ') || '轻装旅行'}</section>`).join('')}`;
   }

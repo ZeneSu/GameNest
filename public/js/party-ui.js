@@ -133,12 +133,16 @@ const PartyUI = (() => {
 
   function seatLabel(index, roster) {
     const number = index + 1;
-    return avatar(index, String(number), roster) + ' ' + number + ' 号';
+    return avatarLabel(index, String(number), number + ' 号', roster);
   }
 
   function avatar(index, name, players = window._players) {
     const player = players?.find(p => p.index === index);
     return AvatarUI.html(player?.avatar, '', player || { index, name: name || String(index + 1) });
+  }
+
+  function avatarLabel(index, name, labelHtml, players) {
+    return `<span class="party-avatar-label">${avatar(index, name, players)}<span>${labelHtml}</span></span>`;
   }
 
   const leaveHint = '离开后将释放座位。房主离开时由其他在线玩家接任，最后一个座位释放后房间解散。';
@@ -169,6 +173,6 @@ const PartyUI = (() => {
   window.addEventListener('pageshow', event => { if (event.persisted) end(); });
   return {
     redirecting, enterRoom, get entering() { return !!entry; },
-    begin, end, notice, dialog, avatar, range, countOptions, seatLabel, leaveHint, bindBoard
+    begin, end, notice, dialog, avatar, avatarLabel, range, countOptions, seatLabel, leaveHint, bindBoard
   };
 })();
