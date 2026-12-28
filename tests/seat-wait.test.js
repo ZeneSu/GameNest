@@ -63,6 +63,7 @@ async function table(game, n, opts = {}) {
     all.push(c);
   }
   await host.until(() => host.players.filter((p) => p.ready).length === n - 1);
+  if (game === 'truthdare') host.send('player_ready');
   host.send('start_game');
   for (const c of all) await c.until('game_started');
   return all;
@@ -197,4 +198,25 @@ test('pose dice nudges the idle roller even while the partner can skip', async (
   assert.equal(ask.reason, 'idle');
   await roller.until('seat_nudge');
   assert.equal(partner.saw('seat_nudge').length, 0);
+});
+
+test('truthdare allows long answers but asks the host about an away player before drawing', async () => {
+  const [host, guest, third] = await table('truthdare', 3);
+  host.send('game_move', { action: 'draw', kind: 'truth' });
+  await host.until(c => c.state.currentCard);
+  await delay(1100);
+  assert.equal(host.saw('seat_nudge').length, 0);
+  host.send('game_move', { action: 'complete' });
+  await guest.until(c => c.state.currentPlayer === 1);
+  guest.send('page_hidden', { hidden: true });
+  const ask = await host.until('seat_waiting');
+  assert.equal(ask.index, 1);
+  assert.equal(ask.reason, 'away');
+  host.send('seat_decision', { index: 1, action: 'remove' });
+  await guest.until('kicked');
+  await third.until(c => c.state.currentPlayer === 2);
+  third.send('game_move', { action: 'draw', kind: 'dare' });
+  await host.until(c => c.state.currentCard?.player === 2);
+  host.ws.close();
+  third.ws.close();
 });
