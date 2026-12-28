@@ -19,6 +19,7 @@
   let names, table, view, settings, cap, me;
   let masked = false;
   let wordVisible = false;
+  let skipped = false;
   let safety = null;
   let frozen = false;
 
@@ -40,6 +41,7 @@
       <a href="/">返回大厅</a><h1>谁是卧底·情侣绿帽版</h1>
       <p>18+ · 同屏传机 · 自愿参与，可暂停或跳过任何任务。</p>
       <form>
+        <p>至少3人，2人不能开局</p>
         <label>人数 <select name="count"><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
         <label>卧底人数 <select name="undercover"><option>1</option><option>2</option></select></label>
         <label><input name="blank" type="checkbox">加入一名白板</label>
@@ -84,6 +86,7 @@
   }
 
   function start() {
+    skipped = false;
     table = {};
     CoupleUndercover.initGame(table, names.length, cap, settings, drawKey);
     refresh();
@@ -101,6 +104,7 @@
     if (!Object.hasOwn(view, 'myWord') || view.phase === 'over') return '';
     const word = view.myWord === null ? '白板 · 你没有词' : escape(view.myWord);
     return `<div class="cu-word">
+      <strong>${seatLabel(me)}</strong>
       <button data-ui="word" aria-expanded="${wordVisible}" aria-controls="cuPrivateWord">${wordVisible ? '遮盖词语' : '查看我的词语'}</button>
       <span id="cuPrivateWord" ${wordVisible ? '' : 'hidden'}>${wordVisible ? word : ''}</span>
     </div>`;
@@ -137,6 +141,10 @@
   }
 
   function taskCard(host) {
+    if (local && skipped) {
+      return '<p role="status">已跳过任务</p>' +
+        (view.task ? '<button data-ui="next-task">查看下一张任务</button>' : '');
+    }
     if (!view.task) return '';
     const { seat, partner, action, part, level } = view.task;
     const tier = { light: '轻', medium: '中', heavy: '重' }[level];
@@ -196,8 +204,12 @@
     if (!local) return window.makeGameMove(intent);
     const seat = action === 'complete' ? view.task.seat : Math.max(0, me);
     const error = CoupleUndercover.handleMove(intent, table, seat, true);
-    if (!error) refresh();
-    else root.querySelector('.cu-error').textContent = messages[error];
+    if (error) {
+      root.querySelector('.cu-error').textContent = messages[error];
+      return;
+    }
+    skipped = action === 'skip';
+    refresh();
   }
 
   function render(focusStage = false) {
@@ -240,6 +252,7 @@
           button.textContent = wordVisible ? '遮盖词语' : '查看我的词语';
           return;
         }
+        if (ui === 'next-task') skipped = false;
         if (ui === 'show') {
           masked = false;
           view = CoupleUndercover.playerView(table, me);

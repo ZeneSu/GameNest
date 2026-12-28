@@ -92,16 +92,38 @@
         me.ready ? '<p>等待房主开局</p>' : ''}`;
   }
 
+  let selectedTile = null;
+  const events = {
+    start: ['起点', '经过或停留获得 200 筹码'],
+    chance: ['幻想事件', '抽取幻想、角色扮演或奖惩卡'],
+    task: ['真心事件', '抽取真心话或任务卡'],
+    focus: ['焦点席', '下一回合停走，可点评一次'],
+    rest: ['休息站', '恢复 100 筹码或调整个人边界']
+  };
+
+  function tileDetails() {
+    if (selectedTile === null) return '';
+    const tile = game.board[selectedTile];
+    const owner = game.player(view, view.owners[selectedTile] ?? -1);
+    const [type, effect] = events[tile.type] || [
+      game.groups[tile.group].name + '地产',
+      `购入 ${tile.price} 筹码，基础租金 ${tile.rent}，集齐同组租金翻倍，可互动抵租（最高 L${tile.level}）`
+    ];
+    return `<section><h2>${tile.name} · ${type}</h2><p>效果 · ${effect}</p>
+      <p>归属 · ${owner ? escape(owner.name) : tile.price ? '未购入' : '公共格'}</p>
+      <button data-tile="">关闭详情</button></section>`;
+  }
+
   function tileAt(tile, i) {
     const row = i <= 6 ? 1 : i <= 12 ? i - 5 : i <= 18 ? 7 : 25 - i;
     const col = i <= 6 ? i + 1 : i <= 12 ? 7 : i <= 18 ? 19 - i : 1;
     const owner = game.player(view, view.owners[i] ?? -1);
     const here = view.players.filter(p => p.position === i);
-    return `<div class="tile group${tile.group ?? ''} ${here.some(p => p.index === view.currentPlayer) ? 'lit' : ''}"
+    return `<button data-tile="${i}" aria-expanded="${selectedTile === i}" class="tile group${tile.group ?? ''} ${here.some(p => p.index === view.currentPlayer) ? 'lit' : ''}"
         style="grid-area:${row}/${col}">
       <span>${tile.name}</span>
       ${owner ? `<small>属 ${marker(owner)}</small>` : tile.price ? `<small>${tile.price}</small>` : ''}
-      <div class="tokens">${here.map(marker).join('')}</div></div>`;
+      <span class="tokens">${here.map(marker).join('')}</span></button>`;
   }
 
   function resolve(p) {
@@ -156,6 +178,7 @@
         <div class="die">${view.die ? '⚀⚁⚂⚃⚄⚅'[view.die - 1] : '♜'}</div>
         <b>${p.connected ? (mine ? '' : '等待对方') + phase : '等待重连'}</b>
         <small>${escape(view.notice)}</small></div></div>
+      <div id="tileDetails" aria-live="polite">${tileDetails()}</div>
       <section class="actions">${controls}</section><section>${roster()}</section>`;
   }
 
@@ -242,6 +265,16 @@
     if (event.target.closest('#limits')) draft = readLimits();
   };
   root.onclick = event => {
+    const tile = event.target.closest('[data-tile]');
+    if (tile) {
+      const index = tile.dataset.tile;
+      selectedTile = index === '' || Number(index) === selectedTile ? null : Number(index);
+      for (const cell of root.querySelectorAll('.tile')) {
+        cell.setAttribute('aria-expanded', String(Number(cell.dataset.tile) === selectedTile));
+      }
+      root.querySelector('#tileDetails').innerHTML = tileDetails();
+      return;
+    }
     const control = event.target.closest('[data-action]');
     if (!control || control.disabled) return;
     const { action, target } = control.dataset;

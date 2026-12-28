@@ -113,3 +113,13 @@ h2.party-handoff { flex-direction: column; }
 }
 .pl-dock .party-handoff { justify-content: flex-start; }
 .pl-dock .party-handoff > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+
+/* Local game roots contain plain loading text until the first screen mounts. */
+body > main:not(:has(*)):not(:empty), #turn:not(:has(*)):not(:empty),
+body > #status:not(:empty), .party-message[role=status] {
+  box-sizing: border-box;
+  text-align: center;
+  padding-inline: max(20px, env(safe-area-inset-left), env(safe-area-inset-right));
+  overflow-wrap: anywhere;
+}
+body > main:not(:has(*)):not(:empty) { padding-block: 2rem; }

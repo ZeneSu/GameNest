@@ -111,8 +111,8 @@ test('resume joins broadcast a room update to other players', () => {
 
 test('leaving the room gives renderers a chance to persist local-only state', () => {
   const js = fs.readFileSync(path.join(root, 'public', 'js', 'room-client.js'), 'utf8');
-  const match = js.match(/window\.doLeaveRoom = function\(\) \{([\s\S]*?)\n  \};/);
-  assert.ok(match, 'doLeaveRoom should exist');
+  const match = js.match(/function leaveRoom\(\) \{([\s\S]*?)\n  \};/);
+  assert.ok(match, 'leaveRoom should exist');
   assert.ok(/_beforeLeaveRoom/.test(match[1]), 'leave flow should call the active renderer persistence hook');
 });
 

@@ -8,8 +8,12 @@ const tiers = ['light', 'medium', 'heavy'];
 const caps = { red: 'light', yellow: 'medium', green: 'heavy' };
 const countPresets = { 2: '2p_pair', 3: '3p_hwb', 4: '4p_swap', many: 'many' };
 
-function create() {
-  return { preset: '3p_hwb', intensity: 'medium', started: false, frozenBy: null };
+function create(game, rules) {
+  const settings = { preset: '3p_hwb', intensity: 'medium', started: false, frozenBy: null };
+  if (autoRoles[game] || ['truthdare', 'pairquiz', 'partyludo', 'peachslots', 'posedice', 'partywheel'].includes(game)) {
+    settings.limits = { min: rules.minPlayers, max: rules.maxPlayers };
+  }
+  return settings;
 }
 
 function roleFor(preset, index) {
@@ -43,14 +47,17 @@ function publicSnapshot(room, player) {
   const count = room.common.target || Math.max(2, players.length);
   const roles = assignRoles && (room.state?.roles || assignRoles(count));
   const many = room.game === 'coupleundercover' && (room.common.undercoverMany || roles.length > 4);
+  const presetCount = preset === 'many' ? 'many' : preset[0];
+  const roleCount = many ? 'many' : String(roles?.length);
   const limit = effectiveCap(room);
   const boundary = players.some(p => caps[p.calibration] === limit);
   return {
     preset, intensity, started, effectiveCap: limit,
     ...(room.game === 'couplequiz' && { quizTotal: room.common.quizTotal || 10 }),
     ...(room.game === 'coupleundercover' && { undercoverSettings: room.common.undercoverSettings || { undercover: 1, blank: false } }),
-    count: many ? 'many' : assignRoles ? String(roles.length) : preset === 'many' ? 'many' : preset[0],
-    ...(assignRoles && { autoCount: !room.common.target && !room.common.undercoverMany }),
+    count: room.common.target ? String(room.common.target) : assignRoles ? roleCount : presetCount,
+    ...(room.common.limits && { limits: room.common.limits, target: room.common.target }),
+    ...((assignRoles || room.common.limits) && { autoCount: !room.common.target && !room.common.undercoverMany }),
     // Report the limiting category without attaching a calibration to any seat.
     capSource: limit === intensity ? 'room' : boundary ? 'boundary' : 'locked',
     host: !!player && room.players.get(room.hostWS) === player,
@@ -87,25 +94,32 @@ function update(room, ws, type, data = {}, now = Date.now()) {
     case 'common:set_count':
       if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (c.started) return 'ERR_PRESET_LOCKED';
-      if (room.game === 'coupleundercover' && ['auto', 'many'].includes(data.count)) {
+      if (typeof data.count !== 'string') return 'ERR_COUNT';
+      if (room.game === 'coupleundercover' && data.count === 'many') {
         delete c.target;
-        c.undercoverMany = data.count === 'many';
+        c.undercoverMany = true;
         room.maxPlayers = undercover.maxPlayers;
         break;
       }
-      if (autoRoles[room.game] && room.game !== 'crown' && data.count === 'auto') {
+      if ((c.limits || autoRoles[room.game]) && room.game !== 'crown' && data.count === 'auto') {
         delete c.target;
-        room.maxPlayers = 4;
+        delete c.undercoverMany;
+        room.maxPlayers = c.limits?.max || (room.game === 'coupleundercover' ? undercover.maxPlayers : 4);
+        c.preset = countPresets[Math.max(c.limits?.min || 2, room.players.size)] || 'many';
+        c.manual = false;
         break;
       }
-      if (typeof data.count !== 'string' || !Object.hasOwn(countPresets, data.count)) return 'ERR_COUNT';
-      if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown', 'partywheel'].includes(room.game) && data.count === 'many') return 'ERR_COUNT';
-      if (autoRoles[room.game]) {
-        if (Number(data.count) < room.players.size) return 'ERR_COUNT';
-        if (room.game === 'coupleundercover') delete c.undercoverMany;
-        c.target = room.maxPlayers = Number(data.count);
+      if (c.limits || autoRoles[room.game]) {
+        const count = Number(data.count);
+        const { min, max } = c.limits || { min: 2, max: 4 };
+        if (!Number.isInteger(count) || String(count) !== data.count ||
+            count < min || count > max || count < room.players.size) return 'ERR_COUNT';
+        delete c.undercoverMany;
+        c.target = room.maxPlayers = count;
+      } else if (!Object.hasOwn(countPresets, data.count)) {
+        return 'ERR_COUNT';
       }
-      c.preset = countPresets[data.count];
+      c.preset = countPresets[data.count] || 'many';
       c.manual = false;
       break;
     case 'common:set_preset':
@@ -113,6 +127,11 @@ function update(room, ws, type, data = {}, now = Date.now()) {
       if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (c.started) return 'ERR_PRESET_LOCKED';
       if (typeof data.preset !== 'string' || !Object.hasOwn(ROLE_PRESETS, data.preset)) return 'ERR_PRESET';
+      if (c.limits) {
+        const count = Object.keys(ROLE_PRESETS[data.preset]).length;
+        if (count < room.players.size || count < c.limits.min || count > c.limits.max) return 'ERR_COUNT';
+        c.target = room.maxPlayers = count;
+      }
       c.preset = data.preset;
       c.manual = true;
       break;

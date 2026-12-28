@@ -477,7 +477,7 @@ function createRoom(ws, gameType, lang) {
   if (!roomId) return null;
   const room = {
     game: gameType,
-    common: common.create(),
+    common: common.create(gameType, gameMod),
     maxPlayers: gameMod.maxPlayers,
     _lang: lang || 'zh',
     players: new Map(),
@@ -2073,7 +2073,7 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    if (['lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown'].includes(currentRoom?.game) && ['start_game', 'game_restart'].includes(type)) {
+    if (currentRoom?.common.limits && ['start_game', 'game_restart'].includes(type)) {
       if (currentRoom.common.frozenBy) {
         return ws.send(JSON.stringify({ type: 'common:error', code: 'ERR_ROOM_FROZEN' }));
       }

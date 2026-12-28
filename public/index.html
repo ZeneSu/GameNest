@@ -374,9 +374,10 @@ function renderHero() {
 }
 
 function buildBrowseCard(game) {
+  const art = '<span class="party-art pending-art" aria-hidden="true"><img src="' + game.cover + '" alt=""></span>';
   const title = '<strong>' + escapeHtml(game.name) + '</strong>';
   if (game.id === 'truthdare') {
-    return '<div class="party-card party-feature"><img src="' + game.cover + '" alt="">' +
+    return '<div class="party-card party-feature">' + art +
       '<div><small>' + game.players + ' · 三档强度</small>' + title +
       (__isMobileData ? '' : '<button class="party-cta" data-game="truthdare">联机开房</button>') +
       '<a class="party-cta" href="/truthdare.html">同屏轮玩</a></div></div>';
@@ -384,7 +385,7 @@ function buildBrowseCard(game) {
   const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
   const cover = ['couplemono', 'adventure', 'permission', 'ledgeraffair', 'redline', 'greenhat'].includes(game.id)
     ? '<span class="mono-dice" aria-hidden="true">' + escapeHtml(game.icon) + '</span>' :
-    '<img src="' + game.cover + '" alt="">';
+    art;
   return '<div class="party-card party-plane">' + cover +
     title + '<small>' + game.players + '</small>' +
     (__isMobileData ? '' : '<button data-game="' + game.id + '">联机开房</button>') +
@@ -662,9 +663,15 @@ function renderCatalog(opts) {
   grid.innerHTML = filtered.map(buildBrowseCard).join('');
   document.getElementById('emptyState').style.display = filtered.length ? 'none' : '';
   grid.querySelectorAll('.party-card img').forEach(img => {
-    if (img.complete) return;
-    img.classList.add('pending-art');
-    img.onload = img.onerror = () => img.classList.remove('pending-art');
+    const art = img.parentElement;
+    img.onload = () => art.classList.remove('pending-art');
+    img.onerror = () => art.classList.add('missing-art');
+    if (img.complete) {
+      if (img.naturalWidth) {
+        art.classList.add('cached-art');
+        art.classList.remove('pending-art');
+      } else img.onerror();
+    }
   });
   grid.querySelectorAll('a[href]').forEach(link => {
     link.onclick = event => {

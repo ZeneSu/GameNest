@@ -100,7 +100,7 @@ body .td-btn.random { background: var(--accent); color: var(--velvet); }
 @media (min-width: 680px) {
   .party-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
   .party-feature { grid-template-columns: 44% 56%; padding: 26px; }
-  .party-feature img { grid-area: 1 / 2; max-width: none; }
+  .party-feature :is(img, .party-art) { grid-area: 1 / 2; max-width: none; }
   .party-card:disabled { padding: 20px 8px; }
 }
 
@@ -124,7 +124,29 @@ body .td-btn.random { background: var(--accent); color: var(--velvet); }
 .lb-top { background: var(--bg); }
 .party-feature img { aspect-ratio: 16/9; object-fit: contain; }
 .party-feature .party-cta { border: 0; padding: 10px 16px; margin: 3px; text-decoration: none; cursor: pointer; }
-.party-card .pending-art { background: var(--accent-dim); border-radius: 12px; }
+.party-art { display: grid; width: 100%; position: relative; place-items: center; }
+.party-card .party-art img { grid-area: 1 / 1; transition: opacity .25s ease; }
+.party-card .cached-art img { transition: none; }
+.party-art::before {
+  content: '◇';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 2rem;
+  color: var(--accent);
+  background: linear-gradient(105deg, var(--accent-dim), #ecc99138, var(--accent-dim));
+  background-size: 200% 100%;
+  border-radius: 12px;
+  opacity: 0;
+  transition: opacity .25s ease;
+}
+.pending-art::before { opacity: 1; }
+.pending-art img { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .pending-art:not(.missing-art)::before { animation: cover-load 1.3s linear infinite; }
+}
+@keyframes cover-load { to { background-position: 200% 0; } }
 
 .party-grid[data-boot] .party-card :is(img, strong, small, a, button) {
   background: var(--accent-dim);

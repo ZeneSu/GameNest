@@ -5,6 +5,10 @@
   const freeze = document.getElementById('freeze');
   const stop = document.getElementById('stop');
   const levels = ['轻松', '进阶', '挑战'];
+  const steps = {
+    lobby: '确认边界', desire: '私选心愿', scene: '阅读场景',
+    reply: '选择回复', reaction: '选择反应', settle: '确认任务'
+  };
   const meters = ['嫉妒', '心动', '信任'];
   const effects = {
     明确拒绝: '拒绝虚构邀约，交给守望者表态',
@@ -33,11 +37,40 @@
         `<label><input name="blocked" type="checkbox" value="${tag}" ${settings.blocked.includes(tag) ? 'checked' : ''}>${tag}</label>`).join('')}</fieldset>`;
   }
 
+  function playerName(index) {
+    const name = !view.shared && roster.find(player => player.index === index)?.name;
+    if (!name) return '玩家' + (index + 1);
+    const span = document.createElement('span');
+    span.textContent = name;
+    return span.innerHTML;
+  }
+
+  async function copyRoom() {
+    try {
+      await navigator.clipboard.writeText(room);
+      PartyUI.notice('房号已复制');
+    } catch {
+      const field = document.createElement('input');
+      field.value = room;
+      field.readOnly = true;
+      document.body.append(field);
+      field.select();
+      try {
+        if (!document.execCommand('copy')) throw new Error();
+        PartyUI.notice('房号已复制');
+      } catch {
+        PartyUI.notice('请手动复制房号 ' + room);
+      } finally {
+        field.remove();
+      }
+    }
+  }
+
   function seats() {
     return [0, 1].map(index => {
       const p = roster.find(player => player.index === index);
       if (!view.shared && !p) return '<p>等待另一位加入…</p>';
-      const name = '玩家' + (index + 1);
+      const name = playerName(index);
       const avatar = AvatarUI.html(AvatarUI.isId(p?.avatar) ? p.avatar : 'a02', '', name);
       const role = view.round ? (index === (view.round - 1) % 2 ? '被试探者' : '守望者')
         : view.ready[index] ? '已确认' : '待确认';
@@ -48,7 +81,7 @@
 
   function lobby(host, actor) {
     const { configured, settings, shared, ready } = view;
-    const title = shared ? '同屏传机' : '房号 ' + room;
+    const title = shared ? '同屏传机' : '房号 ' + room + ' ' + button('copy', '复制房号');
     let html = `<h1>情侣绿帽·心动试探</h1><p>${title} · 2 人 · 10 轮</p>
       <p>第三人由系统虚构，所有回复仅在游戏内生效。仅限成年情侣自愿参与，可随时跳过或停止。</p>${seats()}`;
     if (!configured) return html + (host ? limits(settings) + button('configure', '确认房间设置') : '等待房主设置强度和禁区');
@@ -58,7 +91,7 @@
       return html + (host ? button('start', together ? '开始游戏' : '等待对方重连', !together) : '等待房主开局');
     }
     if (ready[actor]) return html + '等待对方确认';
-    return html + `<h2>玩家${actor + 1} · 个人边界</h2><p>取三方最低强度，合并全部禁区。请确认自己的选择。</p>
+    return html + `<h2>${playerName(actor)} · 个人边界</h2><p>取三方最低强度，合并全部禁区。请确认自己的选择。</p>
       ${limits(settings)}<label><input type="checkbox" id="adult">本人已满 18 岁</label>
       <label><input type="checkbox" id="voluntary">本人自愿参与</label>
       <div>${button('agree', '确认边界并准备')}</div>`;
@@ -83,8 +116,8 @@
   function stage(actor) {
     const { phase, round, currentPlayer, replies, reactions } = view;
     if (phase === 'desire') {
-      if (view.chosen) return '心愿已锁定，请等待对方。';
-      return '<h2>私选心愿 · 希望对方怎么做？</h2><p>结算时一起揭晓。</p>' +
+      if (view.chosen) return `${playerName(actor)} 的心愿已锁定，请等待对方。`;
+      return `<h2>${playerName(actor)} · 私选心愿</h2><p>希望对方怎么做？结算时一起揭晓。</p>` +
         choices('wish', actor === (round - 1) % 2 ? reactions : replies);
     }
     if (phase === 'settle') {
@@ -92,9 +125,9 @@
         <p>请先征得对方同意，双方分别确认后继续。</p>` +
         (view.answered[actor] ? '等待对方确认' : button('done', '完成任务') + button('skip', '跳过任务'));
     }
-    let html = `<h2>虚构来客发来消息</h2><blockquote>${view.scene}</blockquote>`;
+    let html = `<h2>轮到${playerName(currentPlayer)} · ${steps[phase]}</h2><p>虚构来客发来消息</p><blockquote>${view.scene}</blockquote>`;
     if (view.reply) html += `<p>被试探者回复 · ${view.reply}</p>`;
-    if (actor !== currentPlayer) return html + `等待玩家${currentPlayer + 1} 选择`;
+    if (actor !== currentPlayer) return html + `等待${playerName(currentPlayer)} 选择`;
     if (phase === 'scene') return html + button('read', '已读，选择回复');
     return html + (phase === 'reply' ? choices('reply', replies) : choices('react', reactions));
   }
@@ -111,7 +144,7 @@
     }
     const skip = !['lobby', 'settle'].includes(phase) ? button('skip', '跳过本轮 · 不计分') : '';
     if (handoff || (concealed && shared && actor >= 0)) {
-      return `<h1>请传给玩家${actor + 1}</h1><p>请另一位暂时移开视线。</p>
+      return `<h1>请传给玩家${actor + 1} · ${steps[phase]}</h1><p>请另一位暂时移开视线。</p>
         ${button(handoff ? 'accept' : 'show', '我是玩家' + (actor + 1) + '，确认查看')}${skip}`;
     }
     if (phase === 'lobby') return lobby(host, actor);
@@ -124,7 +157,7 @@
     const me = roster.find(p => p.index === seat);
     if (!view || !me || leaving || pendingStop) return;
     freeze.hidden = ['frozen', 'ending'].includes(view.phase);
-    stop.hidden = view.phase === 'ending';
+    stop.hidden = view.phase !== 'frozen';
     // Keep an online player's unfinished form when the partner confirms first.
     const form = board.querySelector('#adult') && !view.shared && board.dataset.session === view.session &&
       board.dataset.revision === String(view.revision);
@@ -155,6 +188,7 @@
   board.onclick = ({ target }) => {
     const action = target.dataset.action;
     if (!action || busy || !view) return;
+    if (action === 'copy') return copyRoom();
     concealed = false;
     if (action === 'show') return render();
     if (action === 'configure' || action === 'agree') {
@@ -174,8 +208,12 @@
     }
     if (['wish', 'reply', 'react'].includes(action)) {
       const choice = target.textContent;
-      if (action !== 'wish' && !confirm(`确认选择「${choice}」？将${effects[choice]}，提交后锁定。`)) return;
-      return submit(action, { choice });
+      const { session, revision } = view;
+      const effect = action === 'wish' ? '锁定心愿，结算时揭晓' : effects[choice];
+      return PartyUI.dialog(`确认选择「${choice}」？`, `将${effect}。取消可重新选择。`, () => {
+        if (busy || concealed || view?.session !== session || view.revision !== revision) return;
+        submit(action, { choice });
+      });
     }
     submit(action);
   };
@@ -196,8 +234,13 @@
     view = null;
   };
 
+  function cancelChoice() {
+    document.querySelector('dialog.party-dialog[open]')?.close('cancel');
+  }
+
   function hide() {
     if (view?.shared) {
+      cancelChoice();
       concealed = true;
       render();
     }
@@ -216,6 +259,7 @@
     clearTimeout(retry);
     forget();
     view = null;
+    cancelChoice();
     board.replaceChildren();
     freeze.hidden = stop.hidden = true;
     socket.onclose = null;
@@ -225,6 +269,7 @@
   };
 
   function fail(message) {
+    cancelChoice();
     board.replaceChildren();
     freeze.hidden = stop.hidden = true;
     view = null;
@@ -287,6 +332,7 @@
         }
         pendingStop = null;
         busy = false;
+        if (view && (view.session !== msg.state.session || view.revision !== msg.state.revision)) cancelChoice();
         view = msg.state;
         if (['ending', 'frozen'].includes(view.phase)) closeGameTutorial();
         if (document.hidden) concealed = true;
