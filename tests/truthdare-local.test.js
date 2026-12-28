@@ -23,7 +23,10 @@ async function load(localStorage) {
   };
   vm.runInNewContext(renderer, {
     localStorage, createTruthDare, Option: function() {},
-    window: { partyLimits: { truthdare: { minPlayers: 2, maxPlayers: 10 } } },
+    window: {
+      partyLimits: { truthdare: { minPlayers: 2, maxPlayers: 10 } },
+      addEventListener(type, listener) { root[type] = listener; }
+    },
     document: { getElementById: id => id === 'restart' ? restart : root },
     PartyUI: { avatar: () => '', notice: assert.fail },
     fetch: async () => ({ ok: true, json: async () => prompts })
@@ -46,7 +49,10 @@ test('five-player challenge restores handoff, choice, prompt and history until r
   page.elements.button.onclick();
   page = await reload();
   assert.match(page.root.html, /轮到 玩家 1/);
+  const other = await reload();
   page.root.buttons[0].onclick();
+  other.root.storage({ key: [...storage.keys()][0] });
+  assert.equal(other.elements.p.textContent, page.elements.p.textContent);
   const prompt = page.elements.p.textContent;
   assert.ok(prompt);
   page = await reload();
@@ -63,5 +69,7 @@ test('five-player challenge restores handoff, choice, prompt and history until r
   assert.equal(saved.history[1].text, prompt);
   page.restart.onclick();
   assert.equal(storage.size, 0);
+  other.root.storage({ key: 'truthdare.local.v1' });
+  assert.match(other.root.html, /房间设置/);
   assert.match((await reload()).root.html, /房间设置/);
 });

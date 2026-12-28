@@ -23,7 +23,7 @@
       rules.initGame(state, players);
       Object.assign(state, { currentPlayer, history, drawCount });
       if (screen === 'card') state.currentCard = history[0];
-      show(screen);
+      render(screen);
       return true;
     } catch {
       return false;
@@ -31,7 +31,6 @@
   }
 
   function show(screen) {
-    restart.hidden = false;
     const { players, currentPlayer, history, drawCount } = state;
     try {
       localStorage.setItem(saveKey, JSON.stringify({
@@ -40,7 +39,12 @@
     } catch {
       PartyUI.notice('无法保存进度，刷新后可能丢失本局');
     }
-    const name = '玩家 ' + (currentPlayer + 1);
+    render(screen);
+  }
+
+  function render(screen) {
+    restart.hidden = false;
+    const name = '玩家 ' + (state.currentPlayer + 1);
     if (screen === 'pass') pass(name);
     else if (screen === 'choose') choose(name);
     else question(name);
@@ -118,5 +122,10 @@
       };
     }
   }
+  // Restore other tabs' changes without writing them back.
+  window.addEventListener('storage', event => {
+    if (!rules || (event.key !== saveKey && event.key !== null)) return;
+    if (!restore()) settings();
+  });
   setup();
 })();
