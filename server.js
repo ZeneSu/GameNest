@@ -1476,7 +1476,13 @@ function broadcastSeatChange(room, info, hostChanged = false) {
     broadcastRoom(room, { type: 'spectators_update', spectators: roomSpectatorsList(room) });
     return;
   }
-  broadcastRoom(room, { type: 'player_left', players: roomPlayersList(room), phase: room.phase, ...(hostChanged && { hostChanged }) });
+  broadcastRoom(room, {
+    type: 'player_left',
+    players: roomPlayersList(room),
+    phase: room.phase,
+    ...(info?.name && { name: info.name }),
+    ...(hostChanged && { hostChanged }),
+  });
   announceAbsentSeats(room);
 }
 

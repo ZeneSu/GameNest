@@ -22,10 +22,18 @@
           <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 拥吻</option></select></label>
         ${consent}<button class="royal-gold">全员同意，开始抽签</button>
       </div></section>`;
+    const draftNames = [];
     const count = root.querySelector('#royalCount');
     count.onchange = () => {
-      root.querySelector('#royalNames').innerHTML = Crown.roles(+count.value).map((role, i) =>
-        `<label>${role}<input maxlength="12" placeholder="玩家 ${i + 1}"></label>`).join('');
+      const existing = root.querySelectorAll('#royalNames input') || [];
+      existing.forEach((input, i) => {
+        if (input && typeof input.value === 'string') draftNames[i] = input.value;
+      });
+      root.querySelector('#royalNames').innerHTML = Crown.roles(+count.value).map((role, i) => {
+        const value = (draftNames[i] || '')
+          .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+        return `<label>${role}<input maxlength="12" placeholder="玩家 ${i + 1}" value="${value}"></label>`;
+      }).join('');
     };
     count.onchange();
     root.querySelector('button').onclick = () => {
@@ -91,8 +99,13 @@
       const called = local || targets.includes(view.mine?.number);
       const reveal = local ? targets.map(n => n + ' 号 · ' + name(seatFor(n))).join('<br>') :
         `我是 ${view.mine?.number} 号 · ${called ? '被点中，自愿亮号' : '本轮旁观'}`;
-      return `<h2>揭晓时刻</h2><div class="royal-card">${text}</div><p>${reveal}</p>
-        ${called ? '<button class="royal-gold" data-action="complete">双方确认完成</button>' : ''}`;
+      const confirmHint = local
+        ? '<p class="royal-note">双方当面确认后点击完成，即可结束本轮。</p>'
+        : called
+          ? '<p class="royal-note">双方当面确认后，任一被点中者点击即可结束本轮。</p>'
+          : '<p class="royal-note">等待被点中的双方当面确认完成，或任意玩家跳过本轮。</p>';
+      return `<h2>揭晓时刻</h2><div class="royal-card">${text}</div><p>${reveal}</p>${confirmHint}
+        ${called ? '<button class="royal-gold" data-action="complete">确认本轮完成</button>' : ''}`;
     }
     const title = { skipped: '本轮已跳过', cancelled: '边界已下调，命令已取消', done: '本轮已完成', stopped: '有人离席，本局已停止' };
     return `<h2>${title[view.phase]}</h2>${view.phase === 'stopped' ? '' :

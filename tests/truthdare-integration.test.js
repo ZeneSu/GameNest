@@ -116,3 +116,82 @@ test('online controls lock on draw and keep the departed author in history', () 
   assert.match(elements.tdHistory.innerHTML, /小林/);
   assert.doesNotMatch(elements.tdHistory.innerHTML, /小叶/);
 });
+
+test('leaving notice includes player name and empty nickname input is rejected and restored', () => {
+  const client = read('public/js/room-client.js');
+  // Verify player_left formatting includes departing player's name (from server or roster diff).
+  const fnStart = client.indexOf('function handlePlayerChange(msg, type)');
+  const fnEnd = client.indexOf('// Server message type -> handler.', fnStart);
+  const fnCode = client.slice(fnStart, fnEnd);
+  const notices = [];
+  const ctx = {
+    players: [{ index: 0, name: '小林' }, { index: 1, name: '小叶' }],
+    prevPlayerCount: 2,
+    playerIndex: 0,
+    roomPhase: 'lobby',
+    el: { status: {} },
+    notify: msg => notices.push(msg),
+    _t: k => k === 'left_room' ? '离开了房间' : k,
+    syncHost() {},
+    showGame() {},
+    updatePlayerBar() {},
+    renderGame() {},
+    updateWaitingRoom() {},
+    resetResultWaitState() {},
+    hideResultOverlay() {},
+  };
+  const handlePlayerChange = require('node:vm').runInNewContext(fnCode + '\nhandlePlayerChange', ctx);
+  handlePlayerChange({ players: [{ index: 0, name: '小林' }], name: '小叶' }, 'player_left');
+  assert.equal(notices[0], '🚪 小叶 离开了房间');
+
+  // Verify server.js broadcastSeatChange attaches departing player's name to player_left.
+  const serverSrc = read('server.js');
+  const bStart = serverSrc.indexOf('function broadcastSeatChange(');
+  const bEnd = serverSrc.indexOf('function armSeatTimer(', bStart);
+  const sentRoom = [];
+  const broadcastSeatChange = require('node:vm').runInNewContext(
+    serverSrc.slice(bStart, bEnd) + '\nbroadcastSeatChange',
+    {
+      broadcastRoom: (room, payload) => sentRoom.push(payload),
+      roomPlayersList: () => [{ index: 0, name: '小林' }],
+      roomSpectatorsList: () => [],
+      announceAbsentSeats() {},
+    }
+  );
+  broadcastSeatChange({ phase: 'playing' }, { name: '小叶', spectator: false }, false);
+  assert.equal(sentRoom[0].type, 'player_left');
+  assert.equal(sentRoom[0].name, '小叶');
+
+  // Verify empty / whitespace / stripped nickname validation in waiting room.
+  assert.match(client, /名字不能为空，已恢复原昵称/);
+  assert.match(client, /ERR_NICKNAME[\s\S]*名字不能为空，请输入有效昵称/);
+  const nickStart = client.indexOf('nameInput.onchange = function()');
+  const nickEnd = client.indexOf('};', nickStart) + 2;
+  const sent = [];
+  const saved = [];
+  const nickNotices = [];
+  const nameInput = { value: '   ' };
+  require('node:vm').runInNewContext(client.slice(nickStart, nickEnd), {
+    nameInput,
+    syncHost: () => ({ name: '小林' }),
+    notify: m => nickNotices.push(m),
+    send: (t, d) => sent.push([t, d]),
+    GNSession: { saveName: v => saved.push(v) },
+  });
+  nameInput.onchange();
+  assert.equal(nameInput.value, '小林');
+  assert.equal(sent.length, 0);
+  assert.equal(saved.length, 0);
+  assert.match(nickNotices[0], /名字不能为空/);
+
+  nameInput.value = ' <> ';
+  nameInput.onchange();
+  assert.equal(nameInput.value, '小林');
+  assert.equal(sent.length, 0);
+
+  nameInput.value = ' 新昵称 ';
+  nameInput.onchange();
+  assert.equal(nameInput.value, '新昵称');
+  assert.deepEqual(sent, [['common:set_nickname', { nickname: '新昵称' }]]);
+  assert.deepEqual(saved, ['新昵称']);
+});

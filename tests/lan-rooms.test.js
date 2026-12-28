@@ -1195,3 +1195,28 @@ test('partyludo private calibration does not notify other seats when effective c
     guest.ws.close();
   });
 });
+
+test('player_left broadcasts the departing player name in truthdare and pairquiz rooms', async () => {
+  for (const [game, count] of [['truthdare', 2], ['pairquiz', 3]]) {
+    await withServer('server.js', async () => {
+      const peers = [];
+      for (let i = 0; i < count; i++) peers.push(await client());
+      const [host, ...guests] = peers;
+      const { roomId } = await requestRoom(host, game);
+      for (const guest of guests) {
+        guest.send({ type: 'join_room', data: { roomId } });
+        await waitForMessage(guest, 'room_joined');
+      }
+      const leaver = guests[0];
+      leaver.send({ type: 'common:set_nickname', data: { nickname: '离席测试员' } });
+      while (!host.msgs.some(m => m.type === 'room_update' && m.players?.some(p => p.name === '离席测试员'))) {
+        await once(host.ws, 'message', { signal: AbortSignal.timeout(3000) });
+      }
+      host.msgs.length = 0;
+      leaver.send({ type: 'leave_room', data: { release: true } });
+      const left = await waitForMessage(host, 'player_left');
+      assert.equal(left.name, '离席测试员');
+      for (const peer of peers) peer.ws.close();
+    });
+  }
+});

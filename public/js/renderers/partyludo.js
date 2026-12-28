@@ -63,8 +63,8 @@
     const draft = new Set(config.ids);
     const available = permittedThemes().filter(t => rules.eligible(t, config.role) && t.tasks.length);
     const modal = dialog(`<h2>${escape(config.name)} · 选择主题</h2>
-      <label><input type="checkbox" id="mixed" ${available.length < 2 ? 'disabled' : ''} ${config.mixed ? 'checked' : ''}> 混合模式（恰选两包）</label>
-      <div class="pl-packs">${available.map(t => `<label>
+      <label class="pl-mixed-toggle"><input type="checkbox" id="mixed" ${available.length < 2 ? 'disabled' : ''} ${config.mixed ? 'checked' : ''}> 混合模式（恰选两包）</label>
+      <div class="pl-packs">${available.map(t => `<label class="${draft.has(t.id) ? 'is-selected' : ''}">
         <input type="checkbox" value="${escape(t.id)}" ${draft.has(t.id) ? 'checked' : ''}>
         <span>${escape(t.name)} · ${t.tasks.length} 题<small>${escape(t.desc || '')}</small></span>
       </label>`).join('')}</div>
@@ -72,7 +72,11 @@
     const mixed = modal.querySelector('#mixed');
     const checks = modal.querySelectorAll('.pl-packs input');
     function update() {
-      for (const check of checks) check.checked = draft.has(check.value);
+      for (const check of checks) {
+        const selected = draft.has(check.value);
+        check.checked = selected;
+        check.closest?.('label')?.classList?.toggle('is-selected', selected);
+      }
       modal.querySelector('.primary').disabled = draft.size !== (mixed.checked ? 2 : 1);
     }
     mixed.onchange = () => {
@@ -151,12 +155,12 @@
         return `<div class="pl-seat" style="border-color:${colors[i]}">
           <input aria-label="玩家${i + 1}昵称" maxlength="20" value="${escape(seat.name)}">
           <select aria-label="角色">${options(rules.roles, seat.role)}</select>
-          <button>${escape(names.join(' + ') || '选择主题')}</button></div>`;
+          <button class="pl-pack-btn${names.length ? ' is-selected' : ''}">${escape(names.join(' + ') || '选择主题')}</button></div>`;
       }).join('')}
       ${!local && state.players.filter(p => !p.left).length < 2 ? '<p>人数不足，请返回房间重新邀请玩家。</p>' : ''}
       ${indexes.length ? `<button class="primary" id="confirmFlight">${local ? '开始飞行' : '确认配置 · 全员确认后起飞'}</button>` : ''}
       ${local && state.phase === 'play' && state.winner === null ? '<button id="resumeFlight">继续上次飞行</button>' : ''}
-      <small>★ 及相邻格抽奖励 · 相遇时由对方执行，拒绝回起点 · 先到 52 步获胜</small>
+      <small>★ 及相邻格抽奖励 · 拒绝退后两步 · 相遇时由对方执行，拒绝回起点 · 先到 52 步获胜</small>
     </section>`;
     root.querySelectorAll('[data-count]').forEach(button => button.onclick = () => {
       const previous = settings.seats.map((_, i) => defaults(i));
@@ -202,15 +206,39 @@
     return `grid-area:${row + 1}/${col + 1}`;
   }
 
+  const startIndexBySeat = [0, 12, 36, 24];
+  const guideIndices = new Set([3, 6, 9, 15, 18, 21, 27, 30, 33, 39, 42, 45]);
+
+  function stepArrow(from, to) {
+    const dr = to[0] - from[0];
+    const dc = to[1] - from[1];
+    if (dc > 0) return '→';
+    if (dc < 0) return '←';
+    if (dr > 0) return '↓';
+    return '↑';
+  }
+
   function track(active) {
-    let html = rules.ring.map((point, i) =>
-      `<div class="pl-tile" style="${place(point)}">${rules.stars.includes(i) ? '<span class="pl-star">✦</span>' : ''}</div>`).join('');
+    let html = rules.ring.map((point, i) => {
+      const startSeat = startIndexBySeat.indexOf(i);
+      const nextPoint = rules.ring[(i + 1) % rules.ring.length];
+      const dir = stepArrow(point, nextPoint);
+      if (startSeat >= 0) {
+        return `<div class="pl-tile pl-start" data-start-seat="${startSeat}" aria-label="玩家${startSeat + 1}起点" style="${place(point)};--seat:${colors[startSeat]}"><span class="pl-start-tag">起</span><span class="pl-dir" aria-hidden="true">${dir}</span></div>`;
+      }
+      const content = rules.stars.includes(i)
+        ? '<span class="pl-star">✦</span>'
+        : guideIndices.has(i) ? `<span class="pl-dir" aria-hidden="true">${dir}</span>` : '';
+      return `<div class="pl-tile" style="${place(point)}">${content}</div>`;
+    }).join('');
     rules.paths.forEach((path, i) => {
       const [row, col] = path[0];
-      html += `<div class="pl-camp${i === active ? ' pl-active' : ''}" style="grid-area:${row}/${col}/span 3/span 3;--seat:${colors[i]}"></div>`;
-      for (const point of path.slice(47, 52)) {
-        html += `<div class="pl-home" style="${place(point)};--seat:${colors[i]}"></div>`;
-      }
+      html += `<div class="pl-camp${i === active ? ' pl-active' : ''}" aria-label="玩家${i + 1}停机坪" style="grid-area:${row}/${col}/span 3/span 3;--seat:${colors[i]}"></div>`;
+      const homeDir = stepArrow(path[47], path[48]);
+      path.slice(47, 52).forEach((point, stepIndex) => {
+        const content = stepIndex === 0 ? `<span class="pl-dir pl-home-dir" aria-hidden="true">${homeDir}</span>` : '';
+        html += `<div class="pl-home" style="${place(point)};--seat:${colors[i]}">${content}</div>`;
+      });
     });
     return html + '<div class="pl-goal" role="img" aria-label="终点" style="grid-area:7/7"></div>';
   }

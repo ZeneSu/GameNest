@@ -348,3 +348,108 @@ test('room safety panel keeps private calibration out of the public seat roster'
   assert.match(source, /我的边界（仅自己可见）/);
   assert.doesNotMatch(source, /已校准/);
 });
+
+test('flying chess renders start/direction markers, reject copy, and theme selection highlights', async () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const renderer = fs.readFileSync(require.resolve('../public/js/renderers/partyludo'), 'utf8');
+  const css = fs.readFileSync(require.resolve('../public/party-ludo.css'), 'utf8');
+
+  assert.match(css, /\.pl-tile\.pl-start/);
+  assert.match(css, /\.pl-packs label\.is-selected/);
+  assert.match(css, /\.pl-seat button\.is-selected/);
+
+  let modal;
+  let setupHtml = '';
+  let packBtn;
+  const local = {
+    classList: { add() {} },
+    set innerHTML(value) {
+      setupHtml = value;
+      packBtn = {};
+    },
+    get innerHTML() { return setupHtml; },
+    querySelector: selector => selector === '.pl-board, .pl-setup' ? local : selector === '.pl-packs' ? null : ({}),
+    querySelectorAll: selector => selector === '.pl-seat' ? [{
+      querySelector: tag => tag === 'button' ? packBtn : ({}),
+    }] : [],
+    append(dialog) { modal = dialog; },
+  };
+  const labelStates = new Map();
+  const makeCheck = (id, checked) => {
+    const label = { classList: { toggle(cls, on) { labelStates.set(id + ':' + cls, !!on); } } };
+    return { value: id, checked, closest: () => label };
+  };
+  vm.runInNewContext(renderer, {
+    PartyUI: { avatar: () => '', dialog() {} },
+    PartyLudo: rules,
+    window: {},
+    document: {
+      getElementById: () => local,
+      createElement: () => ({
+        show() {},
+        close() {},
+        set innerHTML(html) {
+          this.html = html;
+          this.mixed = { checked: false };
+          this.checks = [...html.matchAll(/<input type="checkbox" value="([^"]+)"([^>]*)>/g)]
+            .map(([, id, attrs]) => makeCheck(id, attrs.includes('checked')));
+          this.primary = { disabled: false };
+        },
+        querySelector(sel) {
+          if (sel === '#mixed') return this.mixed;
+          if (sel === '.primary') return this.primary;
+          return {};
+        },
+        querySelectorAll(sel) { return sel === '.pl-packs input' ? this.checks : []; },
+      }),
+    },
+    localStorage: { getItem: () => null, setItem() {} },
+    fetch: async () => ({ json: async () => structuredClone(themes) }),
+    clearTimeout,
+    setTimeout() {},
+  });
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.match(setupHtml, /拒绝退后两步/);
+  assert.match(setupHtml, /相遇时由对方执行，拒绝回起点/);
+  packBtn.onclick();
+  assert.ok(modal);
+  modal.checks[0].checked = true;
+  modal.checks[0].onchange();
+  assert.equal(labelStates.get(modal.checks[0].value + ':is-selected'), true);
+  assert.equal(modal.primary.disabled, false);
+  modal.primary.onclick();
+  assert.match(setupHtml, /class="pl-pack-btn is-selected"/);
+
+  // Verify board start markers and direction arrows.
+  const active = start(4);
+  let boardHtml = '';
+  const onlineWin = {};
+  const boardRoot = {
+    classList: { add() {} },
+    set innerHTML(v) { boardHtml = v; },
+    get innerHTML() { return boardHtml; },
+    querySelector: () => ({}),
+    querySelectorAll: () => [],
+  };
+  vm.runInNewContext(renderer, {
+    PartyUI: { avatar: () => '' },
+    PartyLudo: rules,
+    window: onlineWin,
+    document: { getElementById: () => null },
+    fetch: async () => ({ json: async () => structuredClone(themes) }),
+    clearTimeout,
+    setTimeout() {},
+  });
+  onlineWin.gameRenderers.get('partyludo').render(active, boardRoot, 0);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(boardHtml.match(/class="pl-tile pl-start"/g).length, 4);
+  for (let s = 0; s < 4; s++) {
+    assert.ok(boardHtml.includes(`data-start-seat="${s}"`));
+  }
+  assert.equal(boardHtml.match(/class="pl-start-tag">起<\/span>/g).length, 4);
+  assert.ok(boardHtml.includes('class="pl-dir"'));
+  assert.equal(boardHtml.match(/class="pl-dir pl-home-dir"/g).length, 4);
+  assert.equal(boardHtml.match(/class="pl-star"/g).length, rules.stars.length);
+});
