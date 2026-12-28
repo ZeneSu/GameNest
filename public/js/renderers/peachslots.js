@@ -37,8 +37,14 @@
 
   const saveKey = 'peachslots.local.v1';
 
+  const fourSeats = [
+    { name: 'A1', avatar: '夫' }, { name: 'A2', avatar: '妻' },
+    { name: 'B1', avatar: '夫' }, { name: 'B2', avatar: '妻' },
+  ];
+
   function localRoles(count) {
-    return Object.values(ROLE_PRESETS[count === 4 ? '4p_swap' : '3p_hwb']).slice(0, count);
+    if (count === 4) return fourSeats.map(seat => seat.name + '（' + seat.avatar + '）');
+    return Object.values(ROLE_PRESETS['3p_hwb']).slice(0, count);
   }
 
   function save() {
@@ -116,9 +122,8 @@
 
   function name(index, withAvatar = true) {
     if (local) {
-      const role = roles[index];
-      const initial = roles.length === 4 ? role.slice(-1) : role;
-      return withAvatar ? PartyUI.avatarLabel(index, initial, role) : role;
+      const seat = roles.length === 4 ? fourSeats[index] : { name: roles[index], avatar: roles[index] };
+      return withAvatar ? PartyUI.avatarLabel(index, seat.avatar, seat.name) : seat.name;
     }
     if (state.left[index]) return `玩家${index + 1}（已离房）`;
     const seat = window.roomCommon?.seats.find(s => s.index === index);
