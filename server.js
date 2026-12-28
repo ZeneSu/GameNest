@@ -684,7 +684,7 @@ function checkWaiting(room) {
   if (room._waitState !== room.state) { room._waitState = room.state; room._waitSince = new Map(); room._patient = new Set(); }
   const gameMod = gameRegistry[room.game];
   // A frozen player cannot move. Reset idle clocks while retaining disconnect handoff above.
-  const frozen = room.common.frozenBy || (['permission', 'ledgeraffair', 'redline'].includes(room.game) && room.state?.frozenBy != null);
+  const frozen = room.common.frozenBy || (['permission', 'ledgeraffair', 'redline', 'greenhat'].includes(room.game) && room.state?.frozenBy != null);
   const waited = frozen ? [] : waitedSeats(room, gameMod);
   const since = room._waitSince;
   for (const i of since.keys()) if (!waited.some((w) => w.info.index === i)) since.delete(i);
@@ -1542,6 +1542,10 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
     if (!removeSeat(room, roomId, ws, info)) return;
     if (room.game === 'couplemono') return gameRegistry[room.game].syncRoom(room, broadcastGameView);
     if (LAUNCHED_GAMES.has(room.game)) broadcastCommon(room);
+    if (room.game === 'greenhat' && room.phase === 'lobby') {
+      room.state = gameRegistry.greenhat.createState();
+      return broadcastGameView(room);
+    }
     if (seatStandIn(room, info, gaveUp ? null : info.resumeToken)) {
       broadcastRoom(room, { type: 'seat_taken_over', index: info.index, name: info.name, players: roomPlayersList(room), phase: room.phase });
       broadcastGameView(room);
@@ -1598,11 +1602,15 @@ wss.on('connection', (ws) => {
     if (!msg || typeof msg !== 'object') return;
     const { type, data } = msg;
 
-    const managedBoard = ['permission', 'ledgeraffair', 'redline'].includes(currentRoom?.game);
+    const managedBoard = ['permission', 'ledgeraffair', 'redline', 'greenhat'].includes(currentRoom?.game);
     // Managed boards also release on the original leave_room message.
     if (type === 'leave_room' && (managedBoard || data?.release === true)) {
       leaveCurrentRoom();
       return ws.send(JSON.stringify({ type: 'left_room' }));
+    }
+    if (currentRoom?.game === 'greenhat') {
+      if (type === 'game_move') return gameRegistry.greenhat.roomMove(currentRoom, ws, data, broadcastGameView);
+      return ws.send(JSON.stringify({ type: 'error', message: '请使用本局操作。' }));
     }
     if (managedBoard && !gameRegistry[currentRoom.game].allows(currentRoom, ws, type, data)) {
       return ws.send(JSON.stringify({ type: 'error', message: '当前无法执行该操作。' }));
@@ -1647,13 +1655,15 @@ wss.on('connection', (ws) => {
       }
       currentRoomId = result.roomId;
       currentRoom = rooms.get(result.roomId);
-      if (['permission', 'ledgeraffair', 'redline'].includes(game) && data.shared === true) {
+      if (['permission', 'ledgeraffair', 'redline', 'greenhat'].includes(game) && data.shared === true) {
         currentRoom.isPrivate = true;
         currentRoom.options = { shared: true, count: 2 };
       }
+      if (game === 'greenhat') currentRoom.state.shared = !!currentRoom.options.shared;
       if (game === 'couplemono') gameRegistry.couplemono.syncRoom(currentRoom);
       ws.send(JSON.stringify({
         type: 'room_created',
+        ...(game === 'greenhat' && { state: viewFor(currentRoom, 0) }),
         common: common.publicSnapshot(currentRoom, currentRoom.players.get(ws)),
         roomId: result.roomId,
         game,
@@ -1836,7 +1846,7 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'error', code: 'ROOM_NOT_FOUND', message: serverT(currentRoom, 'room_not_found') }));
         return;
       }
-      if (['couplemono', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'coupleundercover'].includes(data.game) && room.game !== data.game) {
+      if (['couplemono', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'coupleundercover', 'greenhat'].includes(data.game) && room.game !== data.game) {
         return ws.send(JSON.stringify({ type: 'error', message: '原房间已失效。' }));
       }
       if (currentRoom && currentRoom !== room) leaveCurrentRoom();
@@ -1849,7 +1859,7 @@ wss.on('connection', (ws) => {
       const seated = hasToken && Array.from(room.players.entries())
         .find(([, info]) => info.resumeToken === resumeToken);
       // A stale reconnect in these games must never fall through to new-seat allocation.
-      if (['adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'coupleundercover'].includes(room.game) && hasToken) {
+      if (['adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'coupleundercover', 'greenhat'].includes(room.game) && hasToken) {
         const gone = seated && seated[1].disconnectedAt;
         if (!seated || (gone && Date.now() - gone >= disconnectGraceMs(room))) {
           return ws.send(JSON.stringify({ type: 'error', message: '座位已失效，请回大厅重新加入。' }));
@@ -1870,7 +1880,7 @@ wss.on('connection', (ws) => {
       }
       if (resumable) {
         const oldWs = resumable[0];
-        if (['couplemono', 'permission', 'ledgeraffair', 'redline', 'coupleundercover'].includes(room.game) && oldWs !== ws && oldWs.readyState === 1) {
+        if (['couplemono', 'permission', 'ledgeraffair', 'redline', 'coupleundercover', 'greenhat'].includes(room.game) && oldWs !== ws && oldWs.readyState === 1) {
           oldWs.send(JSON.stringify({ type: 'seat_replaced' }));
           oldWs.close();
         }
@@ -1942,7 +1952,7 @@ wss.on('connection', (ws) => {
       if (['lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown'].includes(room.game) && room.phase === 'playing') {
         return ws.send(JSON.stringify({ type: 'error', message: serverT(room, 'game_started') }));
       }
-      if (['permission', 'ledgeraffair', 'redline'].includes(room.game) && (room.options.shared || room.phase === 'playing')) {
+      if (['permission', 'ledgeraffair', 'redline', 'greenhat'].includes(room.game) && (room.options.shared || room.phase === 'playing')) {
         return ws.send(JSON.stringify({ type: 'error', message: '该房间当前无法加入。' }));
       }
       // Clean up stale connections (WS closed but close event hasn't fired yet)

@@ -18,6 +18,7 @@ const PartyCatalog = (() => {
     desireauction: ['拍卖', '竞拍'],
     permission: ['牌类', '授权指令 许可卡 指令卡'],
     ledgeraffair: ['推理', '密室帐本 双盲对账 明账暗账'],
+    greenhat: ['牌类', '绿帽 NTR 心动试探 情侣试探'],
     redline: ['推理', '红线口供 匿名供词 找伪装者']
   };
 
@@ -25,6 +26,9 @@ const PartyCatalog = (() => {
     if (!entries[game.id]) return game;
     const [category, aliases] = entries[game.id];
     const range = limits?.[game.id];
+    if (game.id === 'greenhat' && range) {
+      return { ...game, ...range, category, aliases, players: `${range.minPlayers} 人` };
+    }
     const players = range ? `${range.minPlayers}–${range.maxPlayers} 人` : '';
     return { ...game, ...range, category, aliases, players };
   }
