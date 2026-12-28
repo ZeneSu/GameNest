@@ -12,6 +12,7 @@ const PartyCatalog = (() => {
     couplemono: ['棋盘', '情侣大富翁 monopoly'],
     adventure: ['棋盘', '冒险飞行棋'],
     couplequiz: ['问答', '默契测试'],
+    coupleundercover: ['推理', '谁是卧底 白板 情侣绿帽 卧底猜词'],
     pairquiz: ['问答', '配对问答'],
     couplebomb: ['问答', '猜数字'],
     desireauction: ['拍卖', '竞拍'],

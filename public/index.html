@@ -173,6 +173,7 @@ const __allGames = [
   window.gameCatalog.byId('ghostcard'),
   window.gameCatalog.byId('couplebomb'),
   window.gameCatalog.byId('couplequiz'),
+  window.gameCatalog.byId('coupleundercover'),
   window.gameCatalog.byId('heartcards'),
   window.gameCatalog.byId('lovedice'),
   window.gameCatalog.byId('posedice'),
@@ -191,7 +192,7 @@ const __allFeatured = [];
 const __SOLO_GAMES = new Set(window.SOLO_GAMES || []);
 const __OFFLINE_HIDDEN = new Set(['werewolf']);
 function playable(g) {
-  if (!__isMobileData || ['truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline'].includes(g.id)) return true;
+  if (!__isMobileData || ['truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline'].includes(g.id)) return true;
   if (__OFFLINE_HIDDEN.has(g.id)) return false;
   return g.supportsAI !== false || __SOLO_GAMES.has(g.id);
 }

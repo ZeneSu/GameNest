@@ -15,6 +15,7 @@ exports.LAUNCHED_GAMES = new Set([
   'ghostcard',
   'couplebomb',
   'couplequiz',
+  'coupleundercover',
   'heartcards',
   'partywheel',
   'redline',
