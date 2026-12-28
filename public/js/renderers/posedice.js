@@ -11,9 +11,54 @@
   let deck, state, me, roles, cap;
   let loading = false;
   let frozen = false;
+  const saveKey = 'posedice.local.v1';
 
   function escape(text) {
     return String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  }
+
+  function localRoles(count) {
+    return Object.values(ROLE_PRESETS[count === 4 ? '4p_swap' : '3p_hwb']).slice(0, count);
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(saveKey, JSON.stringify({ count: roles.length, cap, state }));
+    } catch {
+      // Storage can be disabled in private browsing.
+    }
+  }
+
+  function validGame(game, count) {
+    const seat = index => Number.isInteger(index) && index >= 0 && index < count;
+    if (!Number.isInteger(game?.round) || game.round < 1 || game.round > PoseDice.rounds ||
+        !Array.isArray(game.turns) || game.turns.length !== count ||
+        !game.turns.every(turn => Number.isInteger(turn) && turn >= 0 && turn <= PoseDice.rounds) ||
+        !Array.isArray(game.left) || game.left.length !== count || !game.left.every(left => left === false) ||
+        !seat(game.currentPlayer) || !Number.isSafeInteger(game.revision) || game.revision < 0 ||
+        !(game.winner === null || game.winner === -1)) return false;
+    const task = game.task;
+    if (task === null) return true;
+    return game.winner === null && PoseDice.tiers.includes(task?.tier) &&
+      PoseDice.tiers.indexOf(task.tier) <= PoseDice.tiers.indexOf(cap) &&
+      seat(task.partner) && Array.isArray(task.faces) && task.faces.length === 4 &&
+      task.faces.every(face => Number.isInteger(face) && face >= 1 && face <= 6);
+  }
+
+  function restore() {
+    let saved;
+    try {
+      saved = JSON.parse(localStorage.getItem(saveKey));
+    } catch {
+      return setup();
+    }
+    if (![2, 3, 4].includes(saved?.count) || !PoseDice.tiers.includes(saved.cap)) return setup();
+    roles = localRoles(saved.count);
+    cap = saved.cap;
+    if (!validGame(saved.state, saved.count)) return setup();
+    state = saved.state;
+    document.getElementById('pdFreeze').hidden = false;
+    draw(false);
   }
 
   function name(index) {
@@ -50,14 +95,18 @@
       <p>按全员最低边界选档。每人三轮，与下一位搭档。遇到自选面，一起商量再选。</p>
       <button class="ps-primary">开始轮玩</button>${credit}</section>`;
     const count = root.querySelector('#pdCount');
-    count.onchange = () => {
-      const preset = count.value === '4' ? '4p_swap' : '3p_hwb';
-      roles = Object.values(ROLE_PRESETS[preset]).slice(0, Number(count.value));
+    const intensity = root.querySelector('#pdCap');
+    if (roles) count.value = String(roles.length);
+    if (cap) intensity.value = cap;
+    count.onchange = intensity.onchange = () => {
+      roles = localRoles(Number(count.value));
+      cap = intensity.value;
+      save();
       root.querySelector('#pdRoles').textContent = roles.join(' · ');
     };
     count.onchange();
     root.querySelector('button').onclick = () => {
-      cap = root.querySelector('#pdCap').value;
+      cap = intensity.value;
       state = PoseDice.createState();
       PoseDice.initGame(state, roles.length);
       document.getElementById('pdFreeze').hidden = false;
@@ -87,9 +136,11 @@
   }
 
   function draw(rolling = false) {
+    if (local) save();
     const { task, currentPlayer, round, winner } = state;
     const done = winner !== null;
-    const title = done ? '本局结束' : '轮到 ' + name(currentPlayer);
+    const shortTable = !local && state.left.filter(left => !left).length < 2;
+    const title = done ? (shortTable ? '人数不足，本局结束' : '本局结束') : '轮到 ' + name(currentPlayer);
     let detail = '每人三轮 · 与下一位搭档';
     if (task) {
       const words = deck[task.tier].map((column, i) => column[task.faces[i] - 1]);
@@ -139,7 +190,7 @@
     } finally {
       loading = false;
     }
-    if (local) setup();
+    if (local) restore();
     else if (root) draw();
   }
 

@@ -13,32 +13,91 @@
   let deck, state, me, roles, cap, localSkips;
   let loading = false;
   let frozen = false;
+  let pendingSpin = false;
+  const saveKey = 'partywheel.local.v1';
 
   function escape(text) {
     return String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   }
 
+  function localRoles(count) {
+    return Object.values(ROLE_PRESETS[count === 4 ? '4p_swap' : '3p_hwb']).slice(0, count);
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(saveKey, JSON.stringify({ count: roles.length, cap, state, skips: localSkips }));
+    } catch {
+      // Storage can be disabled in private browsing.
+    }
+  }
+
+  function validGame(game, skips, count) {
+    const seat = index => Number.isInteger(index) && index >= 0 && index < count;
+    if (!Array.isArray(game?.turns) || game.turns.length !== count ||
+        !game.turns.every(turn => Number.isInteger(turn) && turn >= 0 && turn <= PartyWheel.rounds) ||
+        !Array.isArray(game.left) || game.left.length !== count || !game.left.every(left => left === false) ||
+        !seat(game.currentPlayer) ||
+        !(game.sector === null || (Number.isInteger(game.sector) && game.sector >= 0 && game.sector < deck.sectors.length)) ||
+        !Number.isSafeInteger(game.revision) || game.revision < 0 ||
+        !Number.isSafeInteger(game.spins) || game.spins < 0 ||
+        (game.angle !== undefined && !Number.isFinite(game.angle)) ||
+        (game.prevAngle !== undefined && !Number.isFinite(game.prevAngle)) ||
+        typeof game.bonus !== 'boolean' || typeof game.canChain !== 'boolean' ||
+        !(game.winner === null || game.winner === -1) ||
+        !Array.isArray(skips) || skips.length !== count || !skips.every(n => Number.isInteger(n) && n >= 0)) return false;
+    const task = game.task;
+    if (task === null) return true;
+    return game.winner === null && Number.isInteger(game.sector) && seat(task?.actor) && seat(task.partner) &&
+      (task.special === null || Object.hasOwn(effects, task.special)) &&
+      PartyWheel.tiers.includes(task.tier) && PartyWheel.tiers.indexOf(task.tier) <= PartyWheel.tiers.indexOf(cap) &&
+      typeof task.id === 'string' && typeof task.text === 'string' &&
+      (task.pendingTransfer === undefined || typeof task.pendingTransfer === 'boolean');
+  }
+
+  function restore() {
+    let saved;
+    try {
+      saved = JSON.parse(localStorage.getItem(saveKey));
+    } catch {
+      return setup();
+    }
+    if (![2, 3, 4].includes(saved?.count) || !PartyWheel.tiers.includes(saved.cap)) return setup();
+    roles = localRoles(saved.count);
+    cap = saved.cap;
+    if (!validGame(saved.state, saved.skips, saved.count)) return setup();
+    state = saved.state;
+    localSkips = saved.skips;
+    document.getElementById('pwFreeze').hidden = false;
+    draw(false);
+  }
+
   function name(index) {
-    if (local) return PartyUI.avatarLabel(index, roles[index], roles[index]);
+    if (local) {
+      const role = roles[index];
+      const avatar = roles.length === 4 ? role.slice(-1) : role;
+      return PartyUI.avatarLabel(index, avatar, role);
+    }
     const seat = window.roomCommon?.seats.find(s => s.index === index);
     const label = seat ? escape(seat.nickname) + ' · ' + escape(seat.label) : escape(window.getPlayerName(index));
     return PartyUI.avatarLabel(index, seat?.nickname, label);
   }
 
-  function wheel(sector = 0, previous = sector, spinning = false) {
+  function wheel(sector = 0, fromAngle = -sector * 30, toAngle = fromAngle, spinning = false) {
     const labels = deck.sectors.map(({ label, weight, id }, i) => {
       const angle = i * Math.PI / 6;
       return `<span class="pw-label ${effects[id] ? 'pw-special' : ''}"
         style="--x:${50 + Math.sin(angle) * 35}%;--y:${50 - Math.cos(angle) * 35}%">${label}<small>${weight}</small></span>`;
     }).join('');
     return `<div class="pw-stage ${spinning ? 'pw-spin' : ''}" aria-hidden="true">
-      <div class="pw-dial" style="--from:${-previous * 30}deg;--to:${1080 - sector * 30}deg">${labels}</div>
+      <div class="pw-dial" style="--from:${fromAngle}deg;--to:${toAngle}deg">${labels}</div>
       <span class="pw-pointer"></span><span class="pw-hub">✦</span>
     </div>`;
   }
 
   function setup() {
     state = null;
+    localSkips = null;
     document.getElementById('pwFreeze').hidden = true;
     root.innerHTML = `<section class="ps-panel pw-panel">
       <h1>情趣转盘</h1>${notice}${wheel()}
@@ -49,14 +108,18 @@
       <p>按全员最低边界选档。每人三轮，扇区数字是相对抽取权重。</p>
       <button class="ps-primary">开始轮玩</button>${credit}</section>`;
     const count = root.querySelector('#pwCount');
-    count.onchange = () => {
-      const preset = count.value === '4' ? '4p_swap' : '3p_hwb';
-      roles = Object.values(ROLE_PRESETS[preset]).slice(0, Number(count.value));
+    const intensity = root.querySelector('#pwCap');
+    if (roles) count.value = String(roles.length);
+    if (cap) intensity.value = cap;
+    count.onchange = intensity.onchange = () => {
+      roles = localRoles(Number(count.value));
+      cap = intensity.value;
+      save();
       root.querySelector('#pwRoles').textContent = roles.join(' · ');
     };
     count.onchange();
     root.querySelector('button').onclick = () => {
-      cap = root.querySelector('#pwCap').value;
+      cap = intensity.value;
       state = PartyWheel.createState();
       PartyWheel.initGame(state, roles.length);
       localSkips = roles.map(() => 0);
@@ -73,11 +136,10 @@
     if (frozen) return;
     const request = { action, revision: state.revision };
     if (!local) return window.makeGameMove(request);
-    const previous = state.sector ?? 0;
     const countSkip = action === 'skip' && state.task?.special !== 'pass';
     if (PartyWheel.handleMove(request, state, seat, deck, cap)) return;
     if (countSkip) localSkips[seat]++;
-    draw(action === 'spin', previous);
+    draw(action === 'spin');
   }
 
   function controls() {
@@ -93,20 +155,26 @@
       ? [task.actor, task.partner].map(seat => `<button data-action="skip" data-skip-seat="${seat}">${name(seat)} ${skipLabel}</button>`).join('')
       : `<button data-action="skip">${skipLabel}</button>`;
     if (task.pendingTransfer && (local || me === currentPlayer)) {
-      return skip + '<button data-action="confirm_transfer">确认互换</button>';
+      return skip + '<button data-action="cancel_transfer">取消互换</button>' +
+        '<button class="ps-primary" data-action="confirm_transfer">确认互换</button>';
     }
     if (local || me === task.actor) return skip + '<button class="ps-primary" data-action="complete">双方已完成</button>';
     return '等待执行者确认' + (PartyWheel.canSkip(state, me) ? skip : '');
   }
 
-  function draw(spinning = false, previous) {
+  function draw(spinning = false) {
+    if (local) save();
     const { task, sector, currentPlayer, turns, winner, canChain } = state;
     const done = winner !== null;
     const title = done ? '本局结束' : '轮到 ' + name(currentPlayer);
     const selected = sector !== null && deck.sectors[sector];
+    const toAngle = Number.isFinite(state.angle) ? state.angle : -(sector ?? 0) * 30;
+    const fromAngle = spinning && Number.isFinite(state.prevAngle) ? state.prevAngle : toAngle;
     const effect = task?.pendingTransfer
       ? `待确认：将上方任务交给 ${name(task.partner)} 执行，${name(task.actor)} 改为搭档。`
-      : task?.special === 'chain' && state.bonus ? '本轮的加转机会已用完。' : effects[task?.special];
+      : task?.special === 'transfer' && task.actor === currentPlayer
+        ? `已取消互换，继续由 ${name(task.actor)} 执行。`
+        : task?.special === 'chain' && state.bonus ? '本轮的加转机会已用完。' : effects[task?.special];
     const taskText = task ? `<small>${selected.label} · ${tierNames[task.tier]}</small>
       <p>${escape(task.text)}</p>
       <small>执行者 ${name(task.actor)} · 搭档 ${name(task.partner)}</small>
@@ -115,7 +183,7 @@
     root.innerHTML = `<section class="ps-panel pw-panel">
       <small>情趣转盘 · ${done ? '谢谢参与' : '第 ' + (turns[currentPlayer] + 1) + ' / ' + PartyWheel.rounds + ' 轮'}</small>
       <h2>${title}</h2>
-      ${done ? '' : wheel(sector ?? 0, previous, spinning)}
+      ${done ? '' : wheel(sector ?? 0, fromAngle, toAngle, spinning)}
       <div class="pw-result ${spinning ? 'pw-reveal' : ''}" aria-live="polite">
         ${taskText}${controls()}
       </div>
@@ -159,8 +227,11 @@
     } finally {
       loading = false;
     }
-    if (local) setup();
-    else if (root) draw();
+    if (local) restore();
+    else if (root) {
+      draw(pendingSpin);
+      pendingSpin = false;
+    }
   }
 
   if (local) {
@@ -172,16 +243,18 @@
     window.gameRenderers.set('partywheel', {
       render(next, container, index) {
         const spinning = !!state && next.spins > state.spins;
-        const previous = state?.sector ?? 0;
         state = next;
         root = container;
         me = index;
         frozen = !!window.roomCommon?.frozen;
-        if (deck) draw(spinning, previous);
-        else load();
+        if (deck) draw(spinning);
+        else {
+          pendingSpin ||= spinning;
+          load();
+        }
       },
       onSafety(common) { setFrozen(common.frozen); },
-      onReturnToLobby() { root = state = null; },
+      onReturnToLobby() { root = state = null; pendingSpin = false; },
     });
   }
 })();

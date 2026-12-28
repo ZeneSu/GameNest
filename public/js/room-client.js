@@ -296,9 +296,9 @@
         <label>强度上限 <select id="partyCap" ${!c.host || spectating ? 'disabled' : ''}>
           ${Object.keys(levels).map(key => `<option value="${key}">${levels[key]}</option>`).join('')}
         </select></label>
-        <div>我的边界 ${Object.entries(colors).map(([color, label]) =>
+        <div>我的边界（仅自己可见） ${Object.entries(colors).map(([color, label]) =>
           `<button data-color="${color}" aria-pressed="${c.calibration === color}" ${spectating ? 'disabled' : ''}>${label}</button>`).join('')}</div>
-        ${c.seats.map(p => `<small>${PartyUI.avatar(p.index, p.nickname)} ${escapeHtml(p.nickname)} · ${p.label} · 跳过 ${p.skipCount}${c.readySeats.includes(p.index) ? ' · 已校准' : ''}</small>`).join('')}
+        ${c.seats.map(p => `<small>${PartyUI.avatar(p.index, p.nickname)} ${escapeHtml(p.nickname)} · ${p.label} · 跳过 ${p.skipCount}</small>`).join('')}
       </details>`;
     const count = panel.querySelector('#partyCount');
     count.value = c.autoCount ? 'auto' : c.count;
@@ -3007,7 +3007,7 @@
     if (currentRenderer) currentRenderer.render(state, el.boardArea, playerIndex, state.winner);
     if (emotesUI) requestAnimationFrame(function() { emotesUI.syncLayout(); });
     updateStageInfo();
-    if (['ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown'].includes(game)) return; // Inline results include interactive rewards and skips.
+    if (['ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'posedice', 'lovedice'].includes(game)) return; // Inline results include interactive rewards and skips.
     if (state.winner === null || state.winner === undefined) resultRevealArmed = true;
     if (state.winner !== null && state.winner !== undefined) {
       if (currentRenderer && typeof currentRenderer.whenIdle === 'function') {

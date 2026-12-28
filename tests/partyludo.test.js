@@ -217,6 +217,9 @@ test('same-device renderer returns to saved setup and can resume the board after
   local = await open();
   assert.ok(local.querySelector('#rollFlight'));
   assert.match(local.innerHTML, /0\/52/);
+  // Before rolling, the die displays pips (not an empty box) and clear button text.
+  assert.equal(local.innerHTML.match(/<i style="grid-area:/g).length, 5);
+  assert.match(local.innerHTML, /class="pl-roll-label">掷骰<\/span>/);
   local.querySelector('#rollFlight').onclick();
   assert.equal(local.firstDelay, 650);
   assert.match(local.innerHTML, /--roll-duration:650ms/);
@@ -225,6 +228,7 @@ test('same-device renderer returns to saved setup and can resume the board after
   local.runAnimation();
   const rolled = JSON.parse(storage).state;
   assert.equal(local.innerHTML.match(/<i style="grid-area:/g).length, rolled.roll.face);
+  assert.match(local.innerHTML, new RegExp(rolled.roll.face + ' 点 · 查看任务'));
   assert.equal(local.card.className, 'pl-dialog pl-task');
   assert.doesNotMatch(local.card.innerHTML, /Freeze|叫停/);
   assert.equal(local.inert, true);
@@ -295,4 +299,52 @@ test('expiry of the last seat clears the turn for remaining spectators', () => {
   assert.equal(state.phase, 'setup');
   assert.equal(state.currentPlayer, null);
   assert.deepEqual(game.getPendingActors(state), []);
+});
+
+test('online flying chess keeps room nickname instead of overwriting with role label', async () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const window = {
+    roomCommon: {
+      effectiveCap: 'medium',
+      preset: '3p_hwb',
+      seats: [
+        { index: 0, nickname: '夜航船长', label: '丈夫' },
+        { index: 1, nickname: '星光伴侣', label: '妻子' },
+      ],
+    },
+    getPlayerName: i => ['夜航船长', '星光伴侣'][i],
+  };
+  const root = {
+    classList: { add() {} },
+    querySelector: selector => selector === '.pl-packs' ? null : ({}),
+    querySelectorAll: () => [],
+    replaceChildren() { this.innerHTML = ''; },
+  };
+  const document = { getElementById: () => null };
+  const script = fs.readFileSync(require.resolve('../public/js/renderers/partyludo'), 'utf8');
+  vm.runInNewContext(script, {
+    PartyUI: { avatar: () => '' },
+    PartyLudo: rules, window, document, clearTimeout, fetch: async () => ({ json: () => themes }),
+  });
+  const renderer = window.gameRenderers.get('partyludo');
+  const state = game.createState();
+  game.initGame(state, 2);
+  renderer.render(state, root, 0);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(root.innerHTML, /value="夜航船长"/);
+  assert.doesNotMatch(root.innerHTML, /value="丈夫"/);
+
+  // Returning to lobby clears cached setup so an updated room nickname is picked up next game.
+  renderer.onReturnToLobby();
+  window.roomCommon.seats[0].nickname = '新昵称';
+  renderer.render(state, root, 0);
+  assert.match(root.innerHTML, /value="新昵称"/);
+});
+
+test('room safety panel keeps private calibration out of the public seat roster', () => {
+  const fs = require('node:fs');
+  const source = fs.readFileSync(require.resolve('../public/js/room-client'), 'utf8');
+  assert.match(source, /我的边界（仅自己可见）/);
+  assert.doesNotMatch(source, /已校准/);
 });
