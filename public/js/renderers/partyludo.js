@@ -53,11 +53,16 @@
     return modal;
   }
 
+  let setupCap;
+  function permittedThemes() {
+    return local ? library : rules.allowedThemes(library, window.roomCommon?.effectiveCap);
+  }
+
   function selectThemes(config) {
     const draft = new Set(config.ids);
-    const available = library.filter(t => rules.eligible(t, config.role) && t.tasks.length);
+    const available = permittedThemes().filter(t => rules.eligible(t, config.role) && t.tasks.length);
     const modal = dialog(`<h2>${escape(config.name)} · 选择主题</h2>
-      <label><input type="checkbox" id="mixed" ${config.mixed ? 'checked' : ''}> 混合模式（恰选两包）</label>
+      <label><input type="checkbox" id="mixed" ${available.length < 2 ? 'disabled' : ''} ${config.mixed ? 'checked' : ''}> 混合模式（恰选两包）</label>
       <div class="pl-packs">${available.map(t => `<label>
         <input type="checkbox" value="${escape(t.id)}" ${draft.has(t.id) ? 'checked' : ''}>
         <span>${escape(t.name)} · ${t.tasks.length} 题<small>${escape(t.desc || '')}</small></span>
@@ -127,6 +132,13 @@
   function setup() {
     const indexes = local ? Array.from({ length: settings.count }, (_, i) => i) : me >= 0 ? [me] : [];
     for (const index of indexes) settings.seats[index] ??= defaults(index);
+    const permitted = permittedThemes();
+    if (!local && me >= 0) {
+      setupCap = window.roomCommon?.effectiveCap;
+      const seat = settings.seats[me];
+      seat.ids = seat.ids.filter(id => permitted.some(t => t.id === id));
+      if (permitted.length < 2) seat.mixed = false;
+    }
     root.innerHTML = `<section class="pl-setup">
       <header><h2>飞行棋</h2>${local ? '<a href="/">返回大厅</a><button id="library">主题库</button>' : '联机选题'}</header>
       <p>18+ 仅限成年人。1 聊天破冰 · 2 浪漫互动 · 3 亲密接触 · 4 高亲密 · 5 成人挑战。情境包可能含露骨内容。先约定边界，任何人随时可以叫停。</p>
@@ -134,7 +146,7 @@
         state.players.map((p, i) => `<small>${PartyUI.avatar(i, p.config?.name)} ${escape(p.config?.name || window.getPlayerName(i))} · ${p.left ? '已离席' : p.config ? '已确认' : '选题中'}</small>`).join(' ')}
       ${indexes.map(i => {
         const seat = settings.seats[i];
-        const names = library.filter(t => seat.ids.includes(t.id)).map(t => t.name);
+        const names = permitted.filter(t => seat.ids.includes(t.id)).map(t => t.name);
         return `<div class="pl-seat" style="border-color:${colors[i]}">
           <input aria-label="玩家${i + 1}昵称" maxlength="20" value="${escape(seat.name)}">
           <select aria-label="角色">${options(rules.roles, seat.role)}</select>
@@ -175,7 +187,7 @@
     });
     if (!indexes.length) return;
     root.querySelector('#confirmFlight').onclick = () => {
-      const invalid = indexes.find(i => !rules.valid(settings.seats[i], library));
+      const invalid = indexes.find(i => !rules.valid(settings.seats[i], permittedThemes()));
       if (invalid !== undefined) return PartyUI.dialog('飞行棋', '请为玩家 ' + (invalid + 1) + ' 填写昵称并选择主题，混合模式需选两包。');
       if (!local) return window.makeGameMove({ action: 'configure', config: settings.seats[me] });
       rules.initGame(state, settings.count);
@@ -342,6 +354,9 @@
     window.gameRenderers = window.gameRenderers || new Map();
     window.gameRenderers.set('partyludo', {
       render,
+      onSafety(common) {
+        if (root && library && state.phase === 'setup' && setupCap !== common.effectiveCap) setup();
+      },
       onReturnToLobby() {
         if (!root) return;
         clearTimeout(animation);

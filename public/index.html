@@ -699,8 +699,8 @@ function renderCatalog(opts) {
   }
 }
 
-function toast(msg) {
-  PartyUI.notice(msg);
+function toast(msg, persistent) {
+  PartyUI.notice(msg, persistent);
 }
 
 function roomSocket() {
@@ -886,9 +886,10 @@ function joinRoom(code, replace = true) {
       }
       location.replace('/?kicked=1');
     } else if (msg.type === 'error') {
-      toast((typeof _t === 'function' ? _t('error_prefix') : '\u9519\u8bef\uff1a') + msg.message);
+      const full = msg.code === 'ROOM_FULL';
+      toast(full ? msg.message : (typeof _t === 'function' ? _t('error_prefix') : '错误：') + msg.message, full);
       ws.close();
-      if (boardToken) sessionStorage.removeItem(boardKey);
+      if (boardToken && !full) sessionStorage.removeItem(boardKey);
       var jb = document.getElementById('joinBtn');
       if (jb) jb.textContent = typeof _t === 'function' ? _t('join') : '加入';
     }

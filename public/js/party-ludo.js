@@ -20,6 +20,13 @@ const PartyLudo = (() => {
     return path;
   });
 
+  // Unrated scenario packs are available only at the highest tier.
+  const themeLevels = new Map([['sweet', 1], ['love', 2], ['couple', 3], ['intimate', 4], ['advanced', 5]]);
+  function allowedThemes(library, cap) {
+    const max = cap === 'heavy' ? 5 : cap === 'medium' ? 3 : 1;
+    return library.filter(theme => (themeLevels.get(theme.id) ?? 5) <= max);
+  }
+
   function eligible(theme, role) {
     return typeof role === 'string' && Object.hasOwn(roles, role) && (theme.audience === 'common' || theme.audience === role);
   }
@@ -149,6 +156,6 @@ const PartyLudo = (() => {
     return null;
   }
 
-  return { roles, stars, ring, paths, eligible, valid, createState, initGame, handleMove, leave };
+  return { roles, stars, ring, paths, allowedThemes, eligible, valid, advanceTurn, createState, initGame, handleMove, leave };
 })();
 if (typeof module !== 'undefined') module.exports = PartyLudo;

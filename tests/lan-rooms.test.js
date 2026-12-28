@@ -68,7 +68,7 @@ test('launch server creates a Truth or Dare room', async () => {
 });
 
 // Run the served lobby's invite handler and Join button against a real socket.
-async function openInvite(path, saved, name, session) {
+async function openInvite(path, saved, name, session, onNotice) {
   const response = await fetch(`http://127.0.0.1:${PORT}${path}`, { redirect: 'error' });
   assert.equal(response.status, 200);
   const html = await response.text();
@@ -104,7 +104,11 @@ async function openInvite(path, saved, name, session) {
         set(value) { seat = value; }, sendProfile() {},
       },
       releaseOldSeat() {}, rememberLastGame() {},
-      goToRoom: () => resolve(session ? session.get() : seat), toast: reject,
+      goToRoom: () => resolve(session ? session.get() : seat),
+      toast(text, persistent) {
+        onNotice?.(text, persistent);
+        reject(new Error(text));
+      },
     });
   });
   return { elements, profileOpened, joined };
@@ -155,6 +159,34 @@ test('GET /join/:code automatically joins without a saved profile', { timeout: 8
     assert.equal(invite.elements.roomCodeInput.value, roomId);
     assert.equal((await invite.joined).roomId, roomId);
     host.ws.close();
+  });
+});
+
+test('a full invite stays on the lobby and shows a persistent room-full message', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    const { roomId, resumeToken, maxPlayers } = await requestRoom(host, 'couplemono');
+    const guests = [];
+    for (let i = 1; i < maxPlayers; i++) {
+      const guest = await client();
+      guest.send({ type: 'join_room', data: { roomId } });
+      await waitForMessage(guest, 'room_joined');
+      guests.push(guest);
+    }
+
+    const notices = [];
+    const invite = await openInvite('/join/' + roomId, { roomId, resumeToken }, null, undefined, (text, persistent) => {
+      notices.push({ text, persistent });
+    });
+    await assert.rejects(invite.joined, /^Error: 房间已满$/);
+    assert.deepEqual(notices, [{ text: '房间已满', persistent: true }]);
+
+    const outsider = await client();
+    outsider.send({ type: 'join_room', data: { roomId, invite: true, lang: 'en' } });
+    assert.deepEqual(await waitForMessage(outsider, 'error'), {
+      type: 'error', code: 'ROOM_FULL', message: 'Room is full',
+    });
+    for (const peer of [host, ...guests, outsider]) peer.ws.close();
   });
 });
 
@@ -589,6 +621,12 @@ test('party flying chess synchronizes seat configuration, server roll, task, rec
     assert.match(room.roomId, /^\d{6}$/);
     peers[1].send({ type: 'join_room', data: { roomId: room.roomId } });
     const guest = await waitForMessage(peers[1], 'room_joined');
+    peers[1].send({ type: 'common:set_intensity', data: { intensity: 'heavy' } });
+    assert.equal((await waitForMessage(peers[1], 'common:error')).code, 'ERR_HOST_ONLY');
+    peers[1].send({ type: 'common:calibration', data: { color: 'red' } });
+    while (!peers[0].msgs.some(msg => msg.common?.effectiveCap === 'light')) {
+      await once(peers[0].ws, 'message', { signal: AbortSignal.timeout(3000) });
+    }
     peers[1].send({ type: 'player_ready' });
     await waitForMessage(peers[1], 'room_update');
     peers[0].send({ type: 'start_game' });
@@ -602,6 +640,10 @@ test('party flying chess synchronizes seat configuration, server roll, task, rec
       return host.state;
     }
     const configure = name => ({ action: 'configure', config: { name, role: 'LADY', ids: ['sweet'], mixed: false } });
+    const overCap = configure('甲');
+    overCap.config.ids = ['advanced'];
+    peers[0].send({ type: 'game_move', data: overCap });
+    assert.equal((await waitForMessage(peers[0], 'error')).code, 'g_invalid_action');
     assert.equal((await move(0, configure('甲'))).phase, 'setup');
     const start = await move(1, configure('乙'));
     const rolled = await move(start.first, { action: 'roll', face: 99, winner: 1 });

@@ -262,6 +262,7 @@
     }
     const countLabel = chooseCount ? '待选人数' : c.autoCount ? '按到场人数' : counts[c.count];
     const guidance = {
+      partyludo: '轻松限 Level 1，进阶至 Level 3，挑战至 Level 5（含情境包）。',
       truthdare: '抽题不超过全员最低档。',
       pairquiz: '进入第三阶段时，轻松档自动换用备用题。',
       partywheel: '任务按全员最低档抽取，下调上限会撤销超档任务。',
@@ -292,7 +293,7 @@
         </select></label>
         ${game === 'couplequiz' ? `<label>题数 <select id="quizTotal" ${!c.host || c.started ? 'disabled' : ''}>
           <option>5</option><option>10</option><option>15</option></select></label>` : ''}
-        <label>强度上限 <select id="partyCap" ${spectating ? 'disabled' : ''}>
+        <label>强度上限 <select id="partyCap" ${!c.host || spectating ? 'disabled' : ''}>
           ${Object.keys(levels).map(key => `<option value="${key}">${levels[key]}</option>`).join('')}
         </select></label>
         <div>我的边界 ${Object.entries(colors).map(([color, label]) =>
@@ -324,7 +325,7 @@
     const cap = panel.querySelector('#partyCap');
     cap.value = c.intensity;
     for (const option of cap.options) option.disabled = c.started && option.index > cap.selectedIndex;
-    cap.onchange = () => send('common:set_intensity', { intensity: cap.value });
+    if (c.host && !spectating) cap.onchange = () => send('common:set_intensity', { intensity: cap.value });
     panel.querySelectorAll('[data-color]').forEach(btn => {
       btn.onclick = () => send('common:calibration', { color: btn.dataset.color });
     });
@@ -398,7 +399,22 @@
   }
   i18nStatic();
 
+  let heartbeatTimeout;
+  function heartbeat() {
+    if (terminalRoomError || leavingOnPurpose || ws?.readyState !== WebSocket.OPEN) return;
+    GNSession.touch();
+    send('heartbeat');
+    clearTimeout(heartbeatTimeout);
+    // A suspended phone may return with a half-open socket. Probe it afresh
+    // on foreground, never interpret a throttled timer as a disconnect.
+    const sock = ws;
+    if (!document.hidden) heartbeatTimeout = setTimeout(() => {
+      if (sock === ws && !document.hidden && !terminalRoomError && !leavingOnPurpose) connect();
+    }, 15000);
+  }
+
   function connect() {
+    clearTimeout(heartbeatTimeout);
     if (ws) { try { ws.close(); } catch(e) {} }
     ws = new WebSocket(getSocketURL());
     const sock = ws;
@@ -757,7 +773,9 @@
 
     ws.onmessage = (e) => {
       if (sock !== ws || leavingOnPurpose) return;
+      clearTimeout(heartbeatTimeout);
       const msg = JSON.parse(e.data);
+      if (msg.type === 'heartbeat_ack') return;
       if (['error', 'common:error', 'room_joined', 'kicked', 'game_started', 'game_state'].includes(msg.type)) PartyUI.end();
       if (msg.type === 'common:error') endStart();
       GNSession.touch();
@@ -779,7 +797,7 @@
       if (typeof handler === 'function') handler(msg);
       if (msg.common) {
         renderSafety(msg.common);
-        if (game === 'pairquiz' || ['peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(game)) window.gameRenderers.get(game)?.onSafety(msg.common);
+        if (game === 'pairquiz' || ['partyludo', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(game)) window.gameRenderers.get(game)?.onSafety(msg.common);
       }
       if (msg.type === 'common:error') notify(msg.code === 'ERR_ROOM_FROZEN' ? '全房已暂停' : '当前无法修改房间设置');
     };
@@ -814,20 +832,21 @@
     connect();
   }
 
-  // While connected the seat is ours however quiet the room is: keep the saved session from expiring.
-  setInterval(function() {
-    if (ws && ws.readyState === WebSocket.OPEN) GNSession.touch();
-  }, 60000);
+  setInterval(heartbeat, 25000);
 
   // Returning to the page (phone unlocked / tab switched back): reconnect now instead of waiting.
-  document.addEventListener('visibilitychange', function() {
+  function syncVisibility() {
     var visible = document.visibilityState === 'visible';
+    clearTimeout(heartbeatTimeout);
     if (ws && ws.readyState === WebSocket.OPEN) {
       send('page_hidden', { hidden: !visible });
+      heartbeat();
       if (visible && SeatWait.isLent()) joinRoom(); // back from another app: take the seat again
     } else if (visible && ws) reconnectIfClosed();
     syncWakeLock();
-  });
+  }
+  document.addEventListener('visibilitychange', syncVisibility);
+  window.addEventListener('pageshow', event => { if (event.persisted) syncVisibility(); });
 
   // ---- Mobile play helpers: wake lock, your-turn cue, leave warning ----
   // wakeLock / share / clipboard exist only in secure contexts (not http://192.168.x.x): always feature-detect.
@@ -3658,6 +3677,7 @@
   };
 
   window._setGameOption = function(key, value) {
+    if (!isHost) return;
     roomOptions[key] = value;
     send('set_option', { key, value });
     try {
@@ -3670,6 +3690,7 @@
   };
 
   window._setPrivate = function(checked) {
+    if (!isHost) return;
     roomOptions.isPrivate = !!checked;
     send('set_private', { isPrivate: !!checked });
     renderGameOptions(false);

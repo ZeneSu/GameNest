@@ -21,6 +21,9 @@ function serverT(room, key) {
   const pack = SERVER_LANGS[lang] || SERVER_LANGS.zh;
   return pack[key] || key;
 }
+function roomFull(ws, lang) {
+  ws.send(JSON.stringify({ type: 'error', code: 'ROOM_FULL', message: serverT({ _lang: lang === 'en' ? 'en' : 'zh' }, 'room_full') }));
+}
 // Startup trace is only for Android crash triage (nodejs-mobile reports platform 'android');
 // elsewhere it would append ~70 sync writes per start. GAMENEST_STARTUP_LOG=1 forces it on.
 const STARTUP_LOG = process.platform === 'android' || process.env.GAMENEST_STARTUP_LOG === '1';
@@ -52,7 +55,7 @@ const LEAVE_GRACE_MS = 10000 * GRACE_SCALE;
 // A host who drops keeps the role this long while other people join (e.g. sending the invite from another app).
 const HOST_GRACE_MS = 30000 * GRACE_SCALE;
 // The table waits for one person: how long until the host is asked what to do with the seat
-// (a bot plays on / remove them / wait). Away = connection lost or the page is in the background.
+// (a bot plays on / remove them / wait). Away = connection lost.
 const AWAY_ASK_MS = 8000 * GRACE_SCALE;
 const IDLE_ASK_MS = 20000 * GRACE_SCALE;
 const IDLE_ASK_SLOW_MS = 60000 * GRACE_SCALE;
@@ -446,16 +449,16 @@ wss.on('error', (err) => {
   console.error('WebSocket server error:', err.message);
 });
 
-// WebSocket keep-alive heartbeat: every 30s ping all clients,
-// terminate any that didn't respond within the interval.
-// This survives Railway's 5-minute idle proxy timeout.
+// Native pongs keep working when browsers throttle background JavaScript.
+// Allow several missed probes before starting the separate seat reconnect grace.
 const wssHeartbeat = setInterval(() => {
-  wss.clients.forEach((ws) => {
-    if (ws._isAlive === false) return ws.terminate();
-    ws._isAlive = false;
-    try { ws.ping(); } catch (e) { /* already closed */ }
-  });
-}, 30000);
+  const now = Date.now();
+  for (const ws of wss.clients) {
+    if (ws.readyState !== 1) continue;
+    if (now - ws._lastSeen > 180000) ws.terminate();
+    else ws.ping();
+  }
+}, 20000);
 wss.on('close', () => clearInterval(wssHeartbeat));
 
 // ---- Room & Game Management ----
@@ -668,19 +671,18 @@ function handHostTo(room, ws) {
   if (room.phase !== 'playing') broadcastRoom(room, { type: 'room_update', phase: room.phase, players: roomPlayersList(room) });
 }
 
+function hostDisconnected(room, host, now) {
+  const grace = host?.hiddenAt ? disconnectGraceMs(room) : HOST_GRACE_MS;
+  return host?.disconnectedAt && now - host.disconnectedAt >= grace;
+}
+
 function checkWaiting(room) {
   if (room.game === 'couplemono') return; // Preserve the full seat and host grace period.
   const now = Date.now();
   const host = room.players.get(room.hostWS);
-  const hostGoneMs = host && host.disconnectedAt ? now - host.disconnectedAt : 0;
-  if (hostGoneMs > (isGameRunning(room) ? AWAY_ASK_MS : HOST_GRACE_MS)) {
+  if (hostDisconnected(room, host, now)) {
     const next = pickNewHost(room);
     if (next && !room.players.get(next).spectator) handHostTo(room, next);
-  } else if (room.common.frozenBy && host?.hiddenAt && now - host.hiddenAt >= IDLE_ASK_MS) {
-    // A hidden host cannot respond to Freeze. Only hand off to a visible player.
-    const next = pickNewHost(room, room.hostWS);
-    const player = room.players.get(next);
-    if (player && !next._agent && !player.spectator && !player.hiddenAt) handHostTo(room, next);
   }
 
   if (room._waitState !== room.state) { room._waitState = room.state; room._waitSince = new Map(); room._patient = new Set(); }
@@ -699,7 +701,11 @@ function checkWaiting(room) {
     for (const w of waited) {
       const i = w.info.index;
       const factor = room._patient.has(i) || w.ws._agent ? 3 : 1; // the host chose to wait for them, or an AI that thinks slowly
-      const gone = w.info.disconnectedAt || w.info.hiddenAt;
+      if (w.info.hiddenAt && !w.info.disconnectedAt) {
+        since.set(i, now);
+        continue;
+      }
+      const gone = w.info.disconnectedAt;
       const ms = now - since.get(i);
       const idleMs = (SLOW_GAMES.has(room.game) ? IDLE_ASK_SLOW_MS : IDLE_ASK_MS) * factor;
       if (gone && Math.min(ms, now - gone) >= AWAY_ASK_MS * factor) found = { ...w, ms, idleMs, reason: 'away' };
@@ -717,11 +723,8 @@ function checkWaiting(room) {
   const boss = room.players.get(room.hostWS);
   const own = room.hostWS === found.ws;
   if (!boss || own || boss.hiddenAt || room.hostWS._agent || room.hostWS.readyState !== 1) {
-    // The host cannot answer. They get a little longer than the others before the role moves on.
-    const next = pickNewHost(room, found.ws);
-    const patience = own && found.reason === 'idle' ? found.idleMs * 2 : IDLE_ASK_MS;
-    if (!next || room.players.get(next).spectator || next._agent || found.ms < patience) { closeSeatAsk(room); return; }
-    handHostTo(room, next);
+    closeSeatAsk(room);
+    return;
   }
   if (room._ask && room._ask.index === index && room._ask.ws === room.hostWS) return;
   closeSeatAsk(room);
@@ -1575,8 +1578,8 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
 // ---- WebSocket Handler ----
 
 wss.on('connection', (ws) => {
-  ws._isAlive = true;
-  ws.on('pong', () => { ws._isAlive = true; });
+  ws._lastSeen = Date.now();
+  ws.on('pong', () => { ws._lastSeen = Date.now(); });
   ws.on('error', () => {});
   let currentRoomId = null;
   let currentRoom = null;
@@ -1606,6 +1609,9 @@ wss.on('connection', (ws) => {
     if (!msg || typeof msg !== 'object') return;
     const { type, data } = msg;
 
+    ws._lastSeen = Date.now();
+    if (type === 'heartbeat') return ws.send(JSON.stringify({ type: 'heartbeat_ack' }));
+
     const managedBoard = ['permission', 'ledgeraffair', 'redline', 'greenhat'].includes(currentRoom?.game);
     // Managed boards also release on the original leave_room message.
     if (type === 'leave_room' && (managedBoard || data?.release === true)) {
@@ -1633,7 +1639,7 @@ wss.on('connection', (ws) => {
       if (code) return ws.send(JSON.stringify({ type: 'common:error', code }));
       // A vacant low seat can leave a player outside the newly selected table.
       if (currentRoom.game === 'crown' && type === 'common:set_count') compactSeats(currentRoom);
-      if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(currentRoom.game) && currentRoom.phase === 'playing' &&
+      if (['partyludo', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(currentRoom.game) && currentRoom.phase === 'playing' &&
           gameRegistry[currentRoom.game].limit(currentRoom.state, common.effectiveCap(currentRoom))) {
         broadcastGameView(currentRoom, 'game_state');
       }
@@ -1880,7 +1886,7 @@ wss.on('connection', (ws) => {
       if (room.game === 'couplemono') {
         const gone = resumable && resumable[1].disconnectedAt;
         if ((gone && Date.now() - gone >= disconnectGraceMs(room)) ||
-            (hasToken && !seated) || (!resumable && (room.isPrivate || room.phase === 'playing'))) {
+            (hasToken && !seated)) {
           return ws.send(JSON.stringify({ type: 'error', message: '座位已过期、房间已锁定或已开局。' }));
         }
       }
@@ -1955,29 +1961,7 @@ wss.on('connection', (ws) => {
         }));
         return;
       }
-      if (['lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown'].includes(room.game) && room.phase === 'playing') {
-        return ws.send(JSON.stringify({ type: 'error', message: serverT(room, 'game_started') }));
-      }
-      if (['permission', 'ledgeraffair', 'redline', 'greenhat'].includes(room.game) && (room.options.shared || room.phase === 'playing')) {
-        return ws.send(JSON.stringify({ type: 'error', message: '该房间当前无法加入。' }));
-      }
-      // Clean up stale connections (WS closed but close event hasn't fired yet)
-      for (const [w, info] of room.players) {
-        if (w.readyState !== 1 && (!info.disconnectedAt || Date.now() - info.disconnectedAt > LOBBY_GRACE_MS)) {
-          room.players.delete(w);
-          room.readyPlayers.delete(info.index);
-        }
-      }
-      // Transfer host if the host is gone, not just away for a moment
-      const hostInfo = room.players.get(room.hostWS);
-      const hostLeft = !hostInfo || !!hostInfo._left;
-      const hostGone = hostLeft || (hostInfo.disconnectedAt && Date.now() - hostInfo.disconnectedAt > HOST_GRACE_MS);
-      // Count current human players
-      if (room.players.size >= room.maxPlayers) {
-        ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'room_full') }));
-        return;
-      }
-      // Find next available slot
+      // Find next available slot after handling seat recovery.
       const occupied = new Set();
       for (const [, info] of room.players) occupied.add(info.index);
       for (const [idx] of room.bots) occupied.add(idx);
@@ -1991,10 +1975,23 @@ wss.on('connection', (ws) => {
         const humans = new Set(Array.from(room.players.values(), info => info.index));
         for (const [i, bot] of room.bots) if (bot.standIn && !humans.has(i)) { idx = i; break; }
       }
-      if (idx === -1) {
-        ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'room_full') }));
-        return;
+      const full = idx === -1 || room.players.size >= room.maxPlayers;
+      if (data.invite === true && full) return roomFull(ws, lang);
+
+      if (room.game === 'couplemono' && (room.isPrivate || room.phase === 'playing')) {
+        return ws.send(JSON.stringify({ type: 'error', message: '座位已过期、房间已锁定或已开局。' }));
       }
+      if (['lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown'].includes(room.game) && room.phase === 'playing') {
+        return ws.send(JSON.stringify({ type: 'error', message: serverT(room, 'game_started') }));
+      }
+      if (['permission', 'ledgeraffair', 'redline', 'greenhat'].includes(room.game) && (room.options.shared || room.phase === 'playing')) {
+        return ws.send(JSON.stringify({ type: 'error', message: '该房间当前无法加入。' }));
+      }
+      // Transfer host if the host is gone, not just away for a moment
+      const hostInfo = room.players.get(room.hostWS);
+      const hostLeft = !hostInfo || !!hostInfo._left;
+      const hostGone = hostLeft || hostDisconnected(room, hostInfo, Date.now());
+      if (full) return roomFull(ws, lang);
       const defaultName = `Player ${idx + 1}`;
       const name = tabGuest ? uniqueRoomName(room, ws, defaultName) : defaultName;
       room.players.set(ws, { name, index: idx, avatar: freeAvatar(room), resumeToken: crypto.randomUUID(), disconnectedAt: null, spectator });
@@ -2378,7 +2375,7 @@ wss.on('connection', (ws) => {
           if (!err) currentRoom._waitSince?.delete(actor);
         } else if (['couplequiz', 'coupleundercover'].includes(currentRoom.game)) {
           err = gameMod.handleMove(data, currentRoom.state, playerInfo.index, ws === currentRoom.hostWS);
-        } else if (['peachslots', 'posedice', 'lovedice', 'partywheel'].includes(currentRoom.game)) {
+        } else if (['partyludo', 'peachslots', 'posedice', 'lovedice', 'partywheel'].includes(currentRoom.game)) {
           err = gameMod.handleMove(data, currentRoom.state, playerInfo.index, common.effectiveCap(currentRoom));
         } else err = gameMod.handleMove(data, currentRoom.state, playerInfo.index);
       } catch (e) {
