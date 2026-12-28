@@ -301,7 +301,6 @@
       name: 'Truth or Dare',
       subtitle: 'Pick a card, break the ice',
       description: 'Multiple themed decks. Essential party icebreaker.',
-      players: '2-10 Players',
       duration: '~15 min',
       category: 'Party',
       tags: ['Social', 'Casual'],

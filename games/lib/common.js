@@ -2,7 +2,7 @@ const dice = require('../../public/js/lovedice');
 const crown = require('../../public/js/crown');
 const maid = require('../../public/js/ghostcard');
 const undercover = require('../coupleundercover');
-const autoRoles = { lovedice: dice.roles, ghostcard: maid.roles, couplebomb: maid.roles, couplequiz: maid.roles, crown: crown.roles };
+const autoRoles = { lovedice: dice.roles, ghostcard: maid.roles, heartcards: maid.roles, couplebomb: maid.roles, couplequiz: maid.roles, coupleundercover: undercover.roles, crown: crown.roles };
 const ROLE_PRESETS = require('../../public/js/party-roles');
 const tiers = ['light', 'medium', 'heavy'];
 const caps = { red: 'light', yellow: 'medium', green: 'heavy' };
@@ -42,16 +42,15 @@ function publicSnapshot(room, player) {
   const assignRoles = autoRoles[room.game];
   const count = room.common.target || Math.max(2, players.length);
   const roles = assignRoles && (room.state?.roles || assignRoles(count));
-  const undercoverRoles = room.game === 'coupleundercover' &&
-    (room.state?.roles || undercover.roles(Math.max(3, players.length)));
+  const many = room.game === 'coupleundercover' && (room.common.undercoverMany || roles.length > 4);
   const limit = effectiveCap(room);
   const boundary = players.some(p => caps[p.calibration] === limit);
   return {
     preset, intensity, started, effectiveCap: limit,
     ...(room.game === 'couplequiz' && { quizTotal: room.common.quizTotal || 10 }),
     ...(room.game === 'coupleundercover' && { undercoverSettings: room.common.undercoverSettings || { undercover: 1, blank: false } }),
-    count: assignRoles ? String(roles.length) : preset === 'many' ? 'many' : preset[0],
-    ...(assignRoles && { autoCount: !room.common.target }),
+    count: many ? 'many' : assignRoles ? String(roles.length) : preset === 'many' ? 'many' : preset[0],
+    ...(assignRoles && { autoCount: !room.common.target && !room.common.undercoverMany }),
     // Report the limiting category without attaching a calibration to any seat.
     capSource: limit === intensity ? 'room' : boundary ? 'boundary' : 'locked',
     host: !!player && room.players.get(room.hostWS) === player,
@@ -61,9 +60,7 @@ function publicSnapshot(room, player) {
     readySeats: player?.calibration ? [player.index] : [],
     seats: players.map((p, position) => {
       const seat = started ? p.index : position;
-      const role = undercoverRoles
-        ? { roleId: 'seat' + seat, label: undercoverRoles[seat] }
-        : roles ? { roleId: 'seat' + seat, label: roles[seat] } : roleFor(preset, p.index);
+      const role = roles ? { roleId: 'seat' + seat, label: roles[seat] } : roleFor(preset, p.index);
       return { index: p.index, nickname: p.name, skipCount: p.skipCount || 0, ...role };
     }),
   };
@@ -88,25 +85,30 @@ function update(room, ws, type, data = {}, now = Date.now()) {
       c.quizTotal = data.total;
       break;
     case 'common:set_count':
-      if (room.game === 'coupleundercover') return 'ERR_COUNT';
       if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (c.started) return 'ERR_PRESET_LOCKED';
+      if (room.game === 'coupleundercover' && ['auto', 'many'].includes(data.count)) {
+        delete c.target;
+        c.undercoverMany = data.count === 'many';
+        room.maxPlayers = undercover.maxPlayers;
+        break;
+      }
       if (autoRoles[room.game] && room.game !== 'crown' && data.count === 'auto') {
         delete c.target;
         room.maxPlayers = 4;
         break;
       }
       if (typeof data.count !== 'string' || !Object.hasOwn(countPresets, data.count)) return 'ERR_COUNT';
-      if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown', 'partywheel'].includes(room.game) && data.count === 'many') return 'ERR_COUNT';
+      if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown', 'partywheel'].includes(room.game) && data.count === 'many') return 'ERR_COUNT';
       if (autoRoles[room.game]) {
         if (Number(data.count) < room.players.size) return 'ERR_COUNT';
+        if (room.game === 'coupleundercover') delete c.undercoverMany;
         c.target = room.maxPlayers = Number(data.count);
       }
       c.preset = countPresets[data.count];
       c.manual = false;
       break;
     case 'common:set_preset':
-      if (room.game === 'coupleundercover') return 'ERR_PRESET';
       if (autoRoles[room.game]) return 'ERR_PRESET';
       if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (c.started) return 'ERR_PRESET_LOCKED';

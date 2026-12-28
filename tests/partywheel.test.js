@@ -74,6 +74,10 @@ test('transfer gives the next player completion rights and both players can skip
   for (const action of ['complete', 'skip']) {
     const state = start();
     spin(state, 'transfer');
+    assert.equal(state.task.actor, 0);
+    assert.ok(move(state, 'complete'));
+    assert.ok(move(state, 'confirm_transfer', 1));
+    assert.equal(move(state, 'confirm_transfer'), null);
     assert.equal(state.task.actor, 1);
     assert.equal(state.task.partner, 0);
     assert.equal(game.getCurrentActor(state), 1);
@@ -97,6 +101,7 @@ test('pass sector offers a skippable task and expired transfer seats cannot dead
   assert.equal(state.task, null);
   assert.equal(state.currentPlayer, 1);
   spin(state, 'transfer');
+  assert.equal(move(state, 'confirm_transfer'), null);
   assert.equal(state.task.actor, 3);
   rules.leave(state, 1);
   assert.equal(state.currentPlayer, 3);
@@ -130,6 +135,7 @@ test('same-device role preview, twelve labels and Freeze share the actual render
   };
   const elements = { pwLocal: root, pwFreeze: {}, pwPaused: { showModal() {} } };
   const context = {
+    PartyUI: { avatar: () => '' },
     document: { getElementById: id => elements[id] },
     fetch: async () => ({ json: () => deck }),
     Math: Object.create(Math, { random: { value: () => random.shift() } }),

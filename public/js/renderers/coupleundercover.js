@@ -31,9 +31,7 @@
   }
 
   function seatLabel(seat) {
-    const info = local ? null : player(seat);
-    const avatar = info && window.AvatarUI
-      ? `<span class="cu-seat-avatar" aria-hidden="true">${AvatarUI.html(info.avatar, 'fill', info)}</span> ` : '';
+    const avatar = PartyUI.avatar(seat, local ? names[seat] : player(seat)?.name, window.gamePlayers);
     return `${avatar}座位 ${seat + 1} · ${name(seat)}`;
   }
 
@@ -50,7 +48,7 @@
         </select></label>
         <div class="cu-names"></div><p class="cu-error" role="alert"></p>
         <button class="gc-gold">全员同意，开始发词</button>
-      </form><details><summary>规则</summary><p>${rules}</p></details>
+      </form><details data-rules><summary>规则</summary><p>${rules}</p></details>
     </section>`;
     const form = root.querySelector('form');
     const { count, undercover, blank } = form.elements;
@@ -189,7 +187,7 @@
       ${phase !== 'over' && past.length ? `<details><summary>往轮记录</summary>${past.map(review).join('')}</details>` : ''}
       ${view.log.length ? `<details><summary>任务记录</summary><ul>${view.log.map(({ seat, partner, round, finale, outcome }) =>
         `<li>${finale ? '终局' : `第 ${round} 轮`} · ${name(seat)} / ${name(partner)} · ${statuses[outcome]}</li>`).join('')}</ul></details>` : ''}
-      <details><summary>规则</summary><p>${rules}</p></details>`;
+      <details data-rules><summary>规则</summary><p>${rules}</p></details>`;
   }
 
   function move(action, fields) {
@@ -206,7 +204,7 @@
     if (!root || !view) return;
     const host = !!local || !!safety?.host;
     let content;
-    if (frozen) content = '<h2 tabindex="-1" data-stage>Freeze · 全桌暂停</h2>';
+    if (frozen) content = '<h2 tabindex="-1" data-stage>全桌已暂停</h2>';
     else if (masked) {
       const force = { deal: '跳过尚未确认的座位', describe: '跳过本次描述', vote: '未提交按弃票，立即揭晓' }[view.phase];
       content = `<h2 tabindex="-1" data-stage>请把设备交给<br>${seatLabel(me)}</h2>
@@ -215,7 +213,7 @@
     } else content = board(host);
     root.innerHTML = `<section class="gc cu ${local && (masked || frozen) ? 'gc-mask' : ''}"><div>${content}
       <div class="cu-controls">
-        ${local ? `<button data-ui="freeze">${frozen ? '解除暂停' : 'Freeze 暂停'}</button>` : ''}
+        ${local ? `<button data-ui="freeze">${frozen ? '解除暂停' : '暂停一下'}</button>` : ''}
         <button data-ui="leave">返回大厅</button>
       </div></div></section>`;
     const form = root.querySelector('.cu-description');

@@ -2,6 +2,27 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const game = require('../games/coupleundercover');
 const deck = require('../public/js/coupleundercover-words');
+const common = require('../games/lib/common');
+const catalog = require('../public/js/party-catalog');
+
+test('undercover uses the shared category filters and seat presets without exposing identities', () => {
+  const id = game.name;
+  const entry = catalog.describe({ id }, { [id]: game });
+  assert.equal(entry.players, '3–6 人');
+  assert.ok(catalog.matches(entry, '白板', '推理'));
+  const host = {};
+  const player = { index: 0, name: 'A' };
+  const room = { game: id, common: common.create(), players: new Map([[host, player]]), hostWS: host };
+  for (const count of ['2', '3', '4', 'many', 'auto']) {
+    assert.equal(common.update(room, host, 'common:set_count', { count }), undefined);
+    const view = common.publicSnapshot(room, player);
+    assert.equal(view.autoCount, count === 'auto');
+    if (!view.autoCount) assert.equal(view.count, count);
+    assert.equal(room.maxPlayers, Number(count) || 6);
+    assert.equal(view.seats[0].label, game.roles(room.common.target || 2)[0]);
+    assert.doesNotMatch(JSON.stringify(view.seats), /myWord|votes|assignments/);
+  }
+});
 
 function start(count = 3, settings = {}, key = {}, cap = 'light', random = () => 0) {
   const state = game.createState();

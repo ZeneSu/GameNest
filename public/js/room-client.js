@@ -92,15 +92,7 @@
   const gameInfo = _gt(game);
 
   function notify(msg) {
-    const bar = el.notifyBar;
-    if (!bar) return;
-    bar.textContent = msg;
-    bar.classList.add('show');
-    clearTimeout(bar._timer);
-    bar._timer = setTimeout(function() {
-      bar.classList.remove('show');
-      bar._timer = null;
-    }, 2500);
+    PartyUI.notice(msg);
   }
 
   // Toast for in-game hints (UNO draw/challenge, restart requests, etc.)
@@ -169,6 +161,18 @@
     return { title: player.name, meta: meta.join(' · ') };
   }
 
+  function confirmSwap(fromIndex, toIndex) {
+    const describe = index => (index + 1) + ' 号座位（' + seatSummary(index).title + '）';
+    const from = describe(fromIndex);
+    const to = describe(toIndex);
+    PartyUI.dialog('确认交换座位', from + ' 与 ' + to + ' 互换座位，个人资料和边界随玩家移动。', () => {
+      if (roomPhase === 'playing' || from !== describe(fromIndex) || to !== describe(toIndex)) {
+        return notify('座位已变化，请重新选择');
+      }
+      send('swap_seat', { fromIndex, toIndex });
+    });
+  }
+
   function openSeatSwapModal(fromIndex, maxSlots) {
     seatSwapFromIndex = fromIndex;
     const modal = el.seatSwapModal;
@@ -193,7 +197,7 @@
       btn.addEventListener('click', function() {
         const toIdx = parseInt(this.dataset.seatIndex, 10);
         if (Number.isNaN(toIdx) || toIdx === seatSwapFromIndex) return;
-        send('swap_seat', { fromIndex: seatSwapFromIndex, toIndex: toIdx });
+        confirmSwap(seatSwapFromIndex, toIdx);
         closeSeatSwapModal();
       });
       grid.appendChild(btn);
@@ -230,6 +234,8 @@
   // ---- WebSocket ----
   function send(type, data) {
     if (ws && ws.readyState === 1) {
+      if (type === 'game_restart' && !PartyUI.begin('正在重新开局')) return;
+      if (type === 'game_move' && game === 'peachslots' && data.action === 'spin' && !PartyUI.begin('正在抽取')) return;
       ws.send(JSON.stringify(data === undefined ? { type } : { type, data }));
     }
   }
@@ -244,10 +250,14 @@
     panel.dataset.started = c.started;
     const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
     const counts = { 2: '2人', 3: '3人', 4: '4人', many: '多人' };
-    if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown', 'partywheel'].includes(game)) delete counts.many;
+    if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown', 'partywheel'].includes(game)) delete counts.many;
     const sources = { room: '房间设置', boundary: '玩家边界', locked: '本局已锁定' };
     const colors = { red: '红 · 轻松', yellow: '黄 · 进阶', green: '绿 · 挑战' };
     const isCoupleUndercover = game === 'coupleundercover';
+    if (isCoupleUndercover) {
+      counts[2] = '2人（不能开局）';
+      counts.many = '多人（5–6人）';
+    }
     const guidance = {
       truthdare: '抽题不超过全员最低档。',
       pairquiz: '进入第三阶段时，轻松档自动换用备用题。',
@@ -256,6 +266,7 @@
       couplequiz: '按全员最低档抽题。下调上限时，超档的待答题作废并重新抽取。',
       coupleundercover: '3–6 人，2 人不能开局。5–6 人可选两名卧底，4 人起可加白板，两者同时启用需要 6 人。若下调上限使本局词语超档，将重新发词；进行中的超档任务会撤销。',
       couplebomb: '猜中者向上一座发出互动邀请，双方都能跳过。',
+      heartcards: '摸四者与出牌者互动，双方都可以跳过。',
       ghostcard: '虚构成年角色，人数到齐后开始。轻松隔空、进阶轻触、挑战可含亲吻。',
       lovedice: '虚构成年角色，自愿参与。默认按到场人数开局，房主选定人数后须到齐。',
       posedice: '轻松档隔空互动，进阶档轻触，挑战档可含亲吻。下调上限后超档任务自动取消。',
@@ -263,19 +274,19 @@
     };
     panel.hidden = false;
     panel.innerHTML = `
-      <button class="freeze" ${spectating ? 'disabled' : ''}>Freeze 暂停</button>
-      <details ${expanded ? 'open' : ''}><summary>边界与角色 · ${isCoupleUndercover ? c.seats.length + '人（需 3–6 人）' : chooseCount ? '待选人数' : counts[c.count]} · ${levels[c.effectiveCap]}<span>（${sources[c.capSource]}）</span></summary>
+      <button class="freeze" ${spectating ? 'disabled' : ''}>暂停一下</button>
+      <details ${expanded ? 'open' : ''}><summary>房间设置 · ${chooseCount ? '待选人数' : counts[c.count]} · ${levels[c.effectiveCap]}<span>（${sources[c.capSource]}）</span></summary>
         <p>强度是房间上限，边界是个人可接受的最高档，取全员与房间的最低档，开局后只降不升。</p>
         <p>生效上限 · ${levels[c.effectiveCap]}（${sources[c.capSource]}）</p>
         <p>18+ · 先征得同意，任何人都能叫停。${guidance[game] || '请按全员最低档协商选包。'}</p>
         ${isCoupleUndercover ? `<label>卧底人数 <select id="undercoverCount" ${!c.host || c.started ? 'disabled' : ''}>
           <option>1</option><option>2</option></select></label>
-          <label><input id="undercoverBlank" type="checkbox" ${!c.host || c.started ? 'disabled' : ''}>加入一名白板</label>` :
-        `<label>人数 <select id="partyCount" ${!c.host || c.started ? 'disabled' : ''}>
-          ${['lovedice', 'ghostcard', 'couplebomb', 'couplequiz'].includes(game) ? '<option value="auto">按到场人数</option>' : ''}
+          <label><input id="undercoverBlank" type="checkbox" ${!c.host || c.started ? 'disabled' : ''}>加入一名白板</label>` : ''}
+        <label>人数 <select id="partyCount" ${!c.host || c.started ? 'disabled' : ''}>
+          ${['lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover'].includes(game) ? '<option value="auto">按到场人数</option>' : ''}
           ${game === 'crown' ? '<option value="auto" disabled>请选择人数</option>' : ''}
           ${Object.entries(counts).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
-        </select></label>`}
+        </select></label>
         ${game === 'couplequiz' ? `<label>题数 <select id="quizTotal" ${!c.host || c.started ? 'disabled' : ''}>
           <option>5</option><option>10</option><option>15</option></select></label>` : ''}
         <label>强度上限 <select id="partyCap" ${spectating ? 'disabled' : ''}>
@@ -283,17 +294,16 @@
         </select></label>
         <div>我的边界 ${Object.entries(colors).map(([color, label]) =>
           `<button data-color="${color}" aria-pressed="${c.calibration === color}" ${spectating ? 'disabled' : ''}>${label}</button>`).join('')}</div>
-        ${c.seats.map(p => `<small>${escapeHtml(p.nickname)} · ${p.label} · 跳过 ${p.skipCount}${c.readySeats.includes(p.index) ? ' · 已校准' : ''}</small>`).join('')}
+        ${c.seats.map(p => `<small>${PartyUI.avatar(p.index, p.nickname)} ${escapeHtml(p.nickname)} · ${p.label} · 跳过 ${p.skipCount}${c.readySeats.includes(p.index) ? ' · 已校准' : ''}</small>`).join('')}
         ${c.started && !spectating && game === 'truthdare' ? '<button id="countSkip">记一次跳过</button>' : ''}
       </details>`;
     const count = panel.querySelector('#partyCount');
-    if (count) {
-      count.value = c.autoCount ? 'auto' : c.count;
-      if (['lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown'].includes(game)) {
-        for (const option of count.options) option.disabled = Number(option.value) < c.seats.length;
-      }
-      count.onchange = () => send('common:set_count', { count: count.value });
-    } else {
+    count.value = c.autoCount ? 'auto' : c.count;
+    if (['lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown', 'coupleundercover'].includes(game)) {
+      for (const option of count.options) option.disabled = Number(option.value) < c.seats.length;
+    }
+    count.onchange = () => send('common:set_count', { count: count.value });
+    if (isCoupleUndercover) {
       const undercover = panel.querySelector('#undercoverCount');
       const blank = panel.querySelector('#undercoverBlank');
       undercover.value = c.undercoverSettings.undercover;
@@ -344,11 +354,10 @@
     if (el.startGameBtn) el.startGameBtn.textContent = _t('start_game');
     nd = document.querySelector('.back-btn');
     if (nd) {
-      // The words sit in their own span so phones can show just the arrow during a game.
       var backLabel = document.createElement('span');
       backLabel.className = 'back-label';
-      backLabel.textContent = _t('back_to_lobby').replace(/^←\s*/, '');
-      nd.textContent = '←';
+      backLabel.textContent = '离开房间';
+      nd.textContent = '';
       nd.appendChild(backLabel);
       nd.setAttribute('aria-label', backLabel.textContent);
     }
@@ -364,7 +373,7 @@
       var btns = el.overlay.querySelectorAll('.btn-outline:not(#resultViewBoard)');
       if (btns.length >= 2) {
         btns[0].textContent = _t('return_to_room');
-        btns[1].textContent = _t('back_to_lobby');
+        btns[1].textContent = '离开房间';
       }
       var viewBtn = document.getElementById('resultViewBoard');
       if (viewBtn) viewBtn.textContent = _t('view_board');
@@ -632,7 +641,7 @@
         // Renderers may handle the error in their own UI (return true); otherwise toast it so an
         // illegal move never fails silently
         var handled = typeof window._gameErrorHandler === 'function' && window._gameErrorHandler(msg.message) === true;
-        if (!handled && msg.message && state) showToast(msg.message);
+        if (!handled && msg.message) showToast(msg.message);
       }
     };
 
@@ -741,8 +750,10 @@
     const handlerMap = new Map(Object.entries(handlers));
 
     ws.onmessage = (e) => {
-      if (sock !== ws) return;
+      if (sock !== ws || leavingOnPurpose) return;
       const msg = JSON.parse(e.data);
+      if (['error', 'common:error', 'room_joined', 'kicked', 'game_started', 'game_state'].includes(msg.type)) PartyUI.end();
+      if (msg.type === 'common:error') endStart();
       GNSession.touch();
       if (msg.state && window.ServerClock) window.ServerClock.stamp(msg.state);
 
@@ -762,13 +773,15 @@
       if (typeof handler === 'function') handler(msg);
       if (msg.common) {
         renderSafety(msg.common);
-        if (game === 'pairquiz' || ['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(game)) window.gameRenderers.get(game)?.onSafety(msg.common);
+        if (game === 'pairquiz' || ['peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(game)) window.gameRenderers.get(game)?.onSafety(msg.common);
       }
       if (msg.type === 'common:error') notify(msg.code === 'ERR_ROOM_FROZEN' ? '全房已暂停' : '当前无法修改房间设置');
     };
     ws.onclose = () => {
       if (sock !== ws) return; // superseded by a newer socket
-      if (!terminalRoomError) {
+      PartyUI.end();
+      endStart();
+      if (!terminalRoomError && !leavingOnPurpose) {
         var bar = el.notifyBar;
         if (bar) {
           bar.textContent = _t('reconnecting') || 'Disconnected. Reconnecting…';
@@ -783,6 +796,7 @@
   }
 
   function joinRoom() {
+    PartyUI.begin('正在进入房间');
     send('join_room', { roomId, resumeToken, lang: window.__ACTIVE_LANG || 'zh',
       ...(game === 'coupleundercover' && { game }) });
   }
@@ -913,7 +927,7 @@
           }
         }
 
-        addItem(_t('back_to_lobby'), function() {
+        addItem('离开房间', function() {
           sheet.close();
           window.doLeaveRoom();
         }, true);
@@ -976,7 +990,7 @@
   }
 
   // currentPlayer is set in these too, but everyone acts at once or the game has its own host screen
-  const NO_TURN_RING = ['sheeptile', 'truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel', 'charades', 'turtlesoup', 'quizrace', 'reflexparty'];
+  const NO_TURN_RING = ['sheeptile', 'truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel', 'charades', 'turtlesoup', 'quizrace', 'reflexparty'];
   function isTurnOf(i) {
     return !!state && state.currentPlayer === i && i >= 0 &&
       (state.winner === null || state.winner === undefined) && NO_TURN_RING.indexOf(game) === -1;
@@ -1260,7 +1274,7 @@
     el.profileEdit.style.display = 'none';
     el.gameStage.style.display = '';
     el.playerBar.style.display = '';
-    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover' || game === 'truthdare' || game === 'pairquiz' || ['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(game)) ? 'none' : '';
+    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover' || game === 'truthdare' || game === 'pairquiz' || ['peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(game)) ? 'none' : '';
     // 动作条现在在文档流最底部、不遮挡棋盘，所有游戏都照常显示（观战的人没有重新开始）
     document.body.classList.add('gn-in-play');
     syncGameActions();
@@ -1444,19 +1458,6 @@
           '</label>' +
           '<div style="font-size:12px;color:var(--text-muted);margin-top:4px;">' + _t('random_boards') + '</div>'
         );
-      });
-    } else if (game === 'truthdare') {
-      var levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
-      var intensity = roomOptions.intensity || 'light';
-      parts.push('题目强度 · ' + levels[intensity]);
-      builders.push(function(target) {
-        var choices = Object.keys(levels).map(function(level) {
-          return '<label style="display:inline-block;padding:12px 14px 12px 0">' +
-            '<input type="radio" name="tdIntensity" value="' + level + '"' +
-            (intensity === level ? ' checked' : '') +
-            ' onchange="window._tdCollectDecks(this.value)"> ' + levels[level] + '</label>';
-        });
-        target.insertAdjacentHTML('beforeend', '<fieldset><legend>题目强度</legend>' + choices.join('') + '</fieldset>');
       });
     } else if (game === 'werewolf') {
       var wwSpeech = roomOptions.speechTime || 60;
@@ -2196,7 +2197,7 @@
     var avatarEmoji = el.avatarEmoji;
     var nameInput = el.nameInput;
     if (myInfo) {
-      AvatarUI.set(avatarEmoji, myInfo.avatar || '😊', 'fill', myInfo);
+      AvatarUI.set(avatarEmoji, myInfo.avatar, 'fill', myInfo);
       if (nameInput && nameInput !== document.activeElement) nameInput.value = myInfo.name || '';
     }
 
@@ -2279,7 +2280,7 @@
         html +=
           '<div class="waiting-slot occupied' + meClass + joinClass + '">' +
             '<div class="waiting-slot-avatar" style="background:' + getSlotColor(i) + '">' +
-              AvatarUI.html(player.avatar || (player.isBot ? '🤖' : '😊'), 'fill', player) +
+              AvatarUI.html(player.avatar || (player.isBot ? '🤖' : ''), 'fill', player) +
             '</div>' +
             '<div class="waiting-slot-info">' +
               (isMe ? '<div class="waiting-slot-name is-me"><span>' + escapeHtml(player.name) + '</span><b>(' + _t('you') + ')</b></div>' :
@@ -2333,13 +2334,13 @@
       });
     });
 
-    // Attach swap handlers — 一键直换：把该座位与下一位（顺时针）对调，不弹选择框
+    // Attach swap handlers — 确认与下一位（顺时针）对调
     slots.querySelectorAll('.waiting-slot-swap').forEach(btn => {
       btn.addEventListener('click', function() {
         const from = parseInt(this.dataset.from, 10);
         const to = (from + 1) % maxSlots;
         if (to === from) return;
-        send('swap_seat', { fromIndex: from, toIndex: to });
+        confirmSwap(from, to);
       });
     });
 
@@ -2348,17 +2349,19 @@
     slots.querySelectorAll('.waiting-slot-xbtn[data-bot-index]').forEach(btn => {
       btn.addEventListener('click', function(e) {
         e.stopPropagation();
-        if (!window.confirm(_t('confirm_remove_bot'))) return;
         const botIndex = parseInt(this.dataset.botIndex, 10);
-        send('remove_bot', { botIndex });
+        PartyUI.dialog('移除电脑', _t('confirm_remove_bot'), () => {
+          if (btn.isConnected) send('remove_bot', { botIndex });
+        });
       });
     });
     slots.querySelectorAll('.waiting-slot-xbtn[data-kick-index]').forEach(btn => {
       btn.addEventListener('click', function(e) {
         e.stopPropagation();
-        if (!window.confirm(_t('confirm_kick_player'))) return;
         const kickIndex = parseInt(this.dataset.kickIndex, 10);
-        send('kick_player', { playerIndex: kickIndex });
+        PartyUI.dialog('移出玩家', _t('confirm_kick_player'), () => {
+          if (btn.isConnected) send('kick_player', { playerIndex: kickIndex });
+        });
       });
     });
 
@@ -2537,7 +2540,7 @@
           barOut[p.index] = since === null ? performance.now() : since || 0;
         }
       }
-      const avatar = p.avatar || (p.isBot ? '\u{1F916}' : '\u{1F60A}');
+      const avatar = p.avatar || (p.isBot ? '\u{1F916}' : '');
       const botSuffix = (p.isBot && avatar !== '\u{1F916}') ? ' \u{1F916}' : '';
       let teamBadge = '';
       if (game === 'guandan') {
@@ -2947,7 +2950,7 @@
     if (currentRenderer) currentRenderer.render(state, el.boardArea, playerIndex, state.winner);
     if (emotesUI) requestAnimationFrame(function() { emotesUI.syncLayout(); });
     updateStageInfo();
-    if (['ghostcard', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown'].includes(game)) return; // Inline results include interactive rewards and skips.
+    if (['ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown'].includes(game)) return; // Inline results include interactive rewards and skips.
     if (state.winner === null || state.winner === undefined) resultRevealArmed = true;
     if (state.winner !== null && state.winner !== undefined) {
       if (currentRenderer && typeof currentRenderer.whenIdle === 'function') {
@@ -2973,7 +2976,7 @@
     var p = players ? players.find(function(q) { return q.index === seat; }) : null;
     var name = seat === playerIndex ? _t('you') : window.getPlayerName(seat);
     return '<td class="pdk-name"><span class="res-who"><span class="res-ava' + (won ? ' is-won' : '') + '">' +
-      AvatarUI.html((p && p.avatar) || (p && p.isBot ? '🤖' : '😊'), 'fill', p || seat) +
+      AvatarUI.html((p && p.avatar) || (p && p.isBot ? '🤖' : ''), 'fill', p || seat) +
       '</span><span class="res-nm">' + esc(name) + '</span>' + (won && mark ? mark : '') + '</span></td>';
   }
 
@@ -3465,11 +3468,8 @@
     if (isHost) {
       // Nothing to lose once the result is on screen: only confirm when restarting a game in progress
       var finished = el.overlay.style.display === 'flex' || (state && state.winner !== null && state.winner !== undefined);
-      if (!finished && !confirm(_t('restart_confirm'))) return;
-      hideResultOverlay();
-      resetResultWaitState();
-      if (typeof window._beforeGameRestart === 'function') window._beforeGameRestart();
-      send('game_restart');
+      if (!finished) return PartyUI.dialog('重新开局', _t('restart_confirm'), window.doNextRound);
+      return window.doNextRound();
     } else {
       if (pendingRestart) return;
       pendingRestart = true;
@@ -3503,7 +3503,13 @@
 
   window.doReturnToRoom = function() {
     var overlayOpen = el.overlay.style.display === 'flex';
-    if (roomPhase === 'playing' && !overlayOpen && !isGameFinished() && !confirm(_t('return_room_confirm'))) return;
+    if (roomPhase === 'playing' && !overlayOpen && !isGameFinished()) {
+      return PartyUI.dialog('返回房间', _t('return_room_confirm'), returnToRoom);
+    }
+    returnToRoom();
+  };
+
+  function returnToRoom() {
     if (emotesUI) emotesUI.clearBubbles();
     resetResultWaitState();
     exitFullscreen();
@@ -3528,7 +3534,7 @@
 
   window.__gnConfirmLeave = function() {
     if (!(window.GNUI && window.GNUI.sheet)) {
-      if (typeof window.doLeaveRoom === 'function') window.doLeaveRoom();
+      leaveRoom();
       return;
     }
     if (leaveConfirmSheet && leaveConfirmSheet.isOpen()) return;
@@ -3540,14 +3546,14 @@
     box.innerHTML = '<p class="ready-missing-names"></p><div class="ready-missing-actions">' +
       '<button type="button" class="btn btn-outline btn-sm" data-act="leave"></button>' +
       '<button type="button" class="btn btn-accent btn-sm" data-act="stay"></button></div>';
-    box.querySelector('.ready-missing-names').textContent = _t('leave_confirm_body');
+    box.querySelector('.ready-missing-names').textContent = PartyUI.leaveHint;
     var leaveBtn = box.querySelector('[data-act="leave"]');
     var stayBtn = box.querySelector('[data-act="stay"]');
-    leaveBtn.textContent = _t('leave_confirm_leave');
+    leaveBtn.textContent = '离开房间';
     stayBtn.textContent = _t('leave_confirm_stay');
     leaveBtn.addEventListener('click', function() {
       leaveConfirmSheet.close();
-      if (typeof window.doLeaveRoom === 'function') window.doLeaveRoom();
+      leaveRoom();
     });
     stayBtn.addEventListener('click', function() {
       leaveConfirmSheet.close();
@@ -3559,6 +3565,14 @@
   };
 
   window.doLeaveRoom = function() {
+    if (document.getElementById('pausedRoom')?.open) {
+      PartyUI.dialog('离开房间', PartyUI.leaveHint, leaveRoom);
+    } else window.__gnConfirmLeave();
+  };
+
+  function leaveRoom() {
+    if (leavingOnPurpose) return;
+    if (!terminalRoomError && ws?.readyState !== WebSocket.OPEN) return notify('正在重连，请稍后再试');
     if (emotesUI) emotesUI.setJoined(false);
     resetResultWaitState();
     if (typeof window._beforeLeaveRoom === 'function') window._beforeLeaveRoom();
@@ -3566,8 +3580,8 @@
     exitFullscreen();
     setImmersiveLandscape(false);
     leavingOnPurpose = true;
-    send('leave_room');
-    // Keep roomId + resumeToken in localStorage so lobby shows the resume banner
+    send('leave_room', { release: true });
+    if (GNSession.get()?.resumeToken === resumeToken) GNSession.clear();
     sessionStorage.setItem('_returnFromGame', '1');
     // The app and newer browsers slide the whole page away; the others get the page's own exit
     var flown = false;
@@ -3613,10 +3627,6 @@
     roomOptions.isPrivate = !!checked;
     send('set_private', { isPrivate: !!checked });
     renderGameOptions(false);
-  };
-
-  window._tdCollectDecks = function(intensity) {
-    window._setGameOption('intensity', intensity);
   };
 
   // drawguess: 收集勾选的词库分类（数组直接作为 option value 保存）
