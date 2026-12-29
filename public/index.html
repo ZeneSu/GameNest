@@ -701,6 +701,7 @@ function pinyinKeys(name) {
 }
 
 function matches(game) {
+  if (game.id === 'mooncourt' && activeMode === 'couple' && activeCount > 2) return false;
   if (activeCount) {
     const nums = (game.players || '').match(/\d+/g) || [];
     const lo = nums.length ? +nums[0] : 1, hi = nums.length ? +nums[nums.length - 1] : 99;

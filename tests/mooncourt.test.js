@@ -332,3 +332,20 @@ test('refresh can reuse older cards when only the current hand is fresh', () => 
   assert.equal(state.hand.length, 3);
   assert.ok(state.hand.every(card => !previous.includes(card.id)));
 });
+
+test('lobby count filters respect the two-seat couple limit', () => {
+  const html = readFileSync('public/index.html', 'utf8');
+  const source = html.slice(html.indexOf('function matches(game)'), html.indexOf('function updateSelectionUI()'));
+  const context = {
+    window: {}, PartyCatalog: { matches: () => true }, searchText: '', activeCategory: '',
+    pinyinKeys: () => '', activeCount: 3, activeMode: 'couple'
+  };
+  const matches = runInNewContext(source + '\nmatches', context);
+  const entry = { id: 'mooncourt', players: '2–14 人' };
+  assert.equal(matches(entry), false);
+  context.activeMode = 'swap';
+  assert.equal(matches(entry), true);
+  context.activeMode = 'couple';
+  context.activeCount = 2;
+  assert.equal(matches(entry), true);
+});
