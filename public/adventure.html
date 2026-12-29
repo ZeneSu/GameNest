@@ -2,23 +2,39 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>冒险棋 · 绿帽/情侣版 | 烛光小聚</title>
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/css/adventure.css">
-<link rel="stylesheet" href="/party-ui.css">
-<script src="/party-limits.js"></script>
-<script src="/js/ui/avatar.js"></script>
-<script src="/js/party-mode.js"></script>
-<script src="/js/party-deck.js"></script>
-<script src="/js/party-ui.js"></script>
+  <link rel="stylesheet" href="/party-ui.css">
+  <script src="/party-limits.js"></script>
+  <script src="/js/ui/avatar.js"></script>
+  <script src="/js/party-mode.js"></script>
+  <script src="/js/party-deck.js"></script>
+  <script src="/js/party-ui.js"></script>
 </head>
 <body>
   <script>if (new URLSearchParams(location.search).get('room')) PartyUI.enterRoom();</script>
-  <nav>
-    <a href="/">返回大厅</a>
-    <strong>冒险棋 · 绿帽/情侣版</strong>
-    <button id="freeze" hidden>暂停一下</button>
+  <nav class="adv-topbar">
+    <a class="adv-nav-link" href="/">返回大厅</a>
+    <strong class="adv-nav-title">冒险棋 · 绿帽/情侣版</strong>
+    <details class="adv-nav-rules" data-rules>
+      <summary>规则</summary>
+      <div class="adv-rules-body">
+        <p>每人沿外圈 1–28 格顺时针前进，先到第 28 格（王冠终点）获胜。</p>
+        <ul>
+          <li><strong>◇ 普通</strong>：安全停留。</li>
+          <li><strong>♥ 真心</strong>：本人私密抽取真心卡，完成 +2 分并前进 1 格，跳过 −1 分。</li>
+          <li><strong>✦ 挑战</strong>：本人私密抽取挑战卡，完成 +2 分并前进 1 格，跳过 −1 分。</li>
+          <li><strong>✧ 事件</strong>：全员可见并共同结算，完成全员 +2 分，任一玩家可跳过（全员 −1 分）。</li>
+          <li><strong>» 捷径</strong>：立即前进 2 格（不连锁触发）。</li>
+          <li><strong>⚠ 陷阱</strong>：立即后退 2 格（不连锁触发）。</li>
+          <li><strong>☾ 休息</strong>：下一轮停掷一次。</li>
+          <li><strong>♛ 终点</strong>：率先抵达即刻获胜。</li>
+        </ul>
+      </div>
+    </details>
+    <button id="freeze" hidden>暂停</button>
   </nav>
   <div id="status" role="status"></div>
   <main id="board"></main>

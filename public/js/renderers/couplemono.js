@@ -199,7 +199,6 @@
     document.querySelector('nav a').hidden = frozen;
     if (frozen) {
       revealed = false;
-      draft = null;
       root.innerHTML = `<section><h1>已暂停</h1><p>请先确认大家愿意继续。由触发者或房主恢复。</p>
         ${button('resume', '恢复', roomId && seat !== view.by && seat !== view.host)}
         ${button('end', '结束本局')}</section>`;
@@ -283,7 +282,6 @@
     const control = event.target.closest('[data-action]');
     if (!control || control.disabled) return;
     const { action, target } = control.dataset;
-    if (event.detail > 1) return;
     if (action === 'setup') {
       table = game.createState();
       table._mode = activeMode;
@@ -323,19 +321,28 @@
   window.addEventListener('blur', conceal);
   document.addEventListener('visibilitychange', conceal);
 
+  let retryTimer = null;
+  let hasJoinedOnce = false;
+  function scheduleReconnect() {
+    if (retryTimer && typeof clearTimeout === 'function') clearTimeout(retryTimer);
+    retryTimer = setTimeout(connect, 1200);
+  }
   function connect() {
     if (PartyUI.redirecting) return;
+    if (retryTimer && typeof clearTimeout === 'function') clearTimeout(retryTimer);
+    retryTimer = null;
+    if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) return;
     let resumeToken;
     try { resumeToken = sessionStorage.getItem(tokenKey); } catch {}
     if (!resumeToken) {
       status.textContent = '无法恢复座位，请检查会话存储。';
       return;
     }
-    status.textContent = '座位重连中…';
+    status.textContent = hasJoinedOnce ? '连接中断，正在重连…' : '座位重连中…';
     const protocol = location.protocol === 'https:' ? 'wss://' : 'ws://';
     socket = new WebSocket(protocol + location.host);
     let joined = false;
-    PartyUI.bindBoard(socket, 'couplemono', roomId);
+    PartyUI.bindBoard(socket, 'couplemono', roomId, { reconnecting: hasJoinedOnce });
     socket.onopen = () => socket.send(JSON.stringify({ type: 'join_room', data: { roomId, resumeToken, game: 'couplemono' } }));
     socket.onmessage = event => {
       const msg = JSON.parse(event.data);
@@ -358,6 +365,7 @@
       if (msg.type === 'room_joined') {
         seat = msg.playerIndex;
         joined = true;
+        hasJoinedOnce = true;
         if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) {
           activeMode = msg.mode;
           PartyMode.syncUrl(activeMode);
@@ -367,7 +375,7 @@
       if (pending === 'freeze' && !['freeze', 'finished'].includes(msg.state.phase)) return;
       if (view?.card?.id !== msg.state.card?.id) revealed = false;
       view = msg.state;
-      if (view.phase !== 'consent' && view.phase !== 'lobby' && view.phase !== 'resolving') draft = null;
+      if (!['consent', 'lobby', 'resolving', 'freeze'].includes(view.phase)) draft = null;
       if (pending === 'consent' && view.players?.some(p => p.index === seat && p.ready)) draft = null;
       pending = null;
       status.textContent = '';
@@ -388,8 +396,12 @@
       revealed = false;
       freeze.hidden = true;
       status.textContent = '连接中断，正在重连…';
-      setTimeout(connect, 1200);
+      scheduleReconnect();
     };
+  }
+  if (roomId) {
+    window.addEventListener('online', connect);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) connect(); });
   }
 
   if (roomId) connect();

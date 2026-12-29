@@ -23,6 +23,7 @@
   let roomPhase = 'lobby';   // 'lobby' | 'ready' | 'playing'
   let isHost = false;
   let myReady = false;
+  let hasJoinedOnce = false;
   let terminalRoomError = false;
   let leavingOnPurpose = false; // the app itself is navigating away: no beforeunload prompt
   let seatSwapFromIndex = null;
@@ -570,10 +571,15 @@
       },
       room_update(msg) {
         players = msg.players || players;
+        window._players = players;
         roomPhase = msg.phase || roomPhase;
         if (msg.options) roomOptions = msg.options;
         if (msg.isPrivate !== undefined) roomOptions.isPrivate = !!msg.isPrivate;
         updateWaitingRoom();
+        if (roomPhase === 'playing' && players && players.every(p => p.isBot || p.connected !== false)) {
+          if (el.status && el.status.textContent === _t('opponent_left')) el.status.textContent = '';
+          renderGame();
+        }
       },
       game_switched(msg) {
         if (msg.standalone) {
@@ -735,8 +741,30 @@
     };
 
     function handleRoomJoined(msg) {
+      const wasReconnect = hasJoinedOnce;
+      hasJoinedOnce = true;
       SeatWait.close(); // the server asks again if it still wants to know
       SeatWait.returned();
+      if (msg.standalone && msg.game && msg.game !== game) {
+        leavingOnPurpose = true;
+        PartyUI.handleGameSwitched(ws, { ...msg, type: 'game_switched' });
+        return;
+      }
+      if (msg.game && msg.game !== game) {
+        if (currentRenderer && typeof currentRenderer.onReturnToLobby === 'function') {
+          try { currentRenderer.onReturnToLobby(); } catch (e) {}
+        }
+        if (typeof unregisterAllActions === 'function') unregisterAllActions();
+        currentRenderer = null;
+        currentRendererKey = null;
+        if (el.boardArea) el.boardArea.innerHTML = '';
+        hideResultOverlay();
+        resetResultWaitState();
+        game = msg.game;
+        gameInfo = _gt(game);
+        GNSession.set({ game });
+        updateSharedShell();
+      }
       resultRevealArmed = false;
       turnKnown = false;
       barOut = null;
@@ -756,10 +784,15 @@
       if (msg.options) roomOptions = msg.options;
       if (msg.isPrivate !== undefined) roomOptions.isPrivate = !!msg.isPrivate;
       if (msg.match !== undefined) match = msg.match;
+      const mySeat = (players || []).find(p => p.index === playerIndex && !p.isBot);
+      const savedProfile = GNSession.getProfile();
+      const isTabGuest = (() => { try { return !!sessionStorage.getItem('gn_tab_guest'); } catch { return false; } })();
       if (msg.resumeToken && msg.resumeToken !== resumeToken) {
         // Our old seat was gone: this is a new one, still with the default name
         resumeToken = msg.resumeToken;
         GNSession.set({ resumeToken: resumeToken });
+        if (!isTabGuest) GNSession.sendProfile(ws);
+      } else if (!isTabGuest && mySeat && /^Player \d+$/.test(mySeat.name || '') && savedProfile.name) {
         GNSession.sendProfile(ws);
       }
       restoreSavedOptions(msg);
@@ -768,6 +801,9 @@
       if (roomPhase === 'playing') {
         showGame();
         renderGame();
+      }
+      if (wasReconnect && el.status && el.status.textContent === _t('opponent_left')) {
+        el.status.textContent = '';
       }
       tellApp();
     }
@@ -908,19 +944,28 @@
   }
 
   function joinRoom() {
-    PartyUI.enterRoom();
-    send('join_room', { roomId, resumeToken, lang: window.__ACTIVE_LANG || 'zh',
-      ...(game === 'coupleundercover' && { game }) });
+    if (!hasJoinedOnce) PartyUI.enterRoom();
+    const isTabGuest = (() => { try { return !!sessionStorage.getItem('gn_tab_guest'); } catch { return false; } })();
+    const profile = !isTabGuest ? GNSession.getProfile() : {};
+    send('join_room', {
+      roomId,
+      resumeToken,
+      lang: window.__ACTIVE_LANG || 'zh',
+      ...(game === 'coupleundercover' && { game }),
+      ...(profile.name && { name: profile.name }),
+      ...(profile.avatar && { avatar: profile.avatar }),
+    });
   }
 
   // Connect only when no socket is open or opening (retry timer and visibilitychange both use this).
   function reconnectIfClosed() {
-    if (terminalRoomError) return;
+    if (terminalRoomError || leavingOnPurpose) return;
     if (ws && (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN)) return;
     connect();
   }
 
   setInterval(heartbeat, 25000);
+  window.addEventListener('online', reconnectIfClosed);
 
   // Returning to the page (phone unlocked / tab switched back): reconnect now instead of waiting.
   function syncVisibility() {

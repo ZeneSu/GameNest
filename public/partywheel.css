@@ -144,6 +144,10 @@
 :root[data-theme="light"] .ps-panel .pw-bet-btn.is-active { background: #6B1829; color: #FFFCF7; border-color: #6B1829; }
 :root[data-theme="light"] .pw-bet-outcome.is-win { background: #e8f5ec; color: #1d5a2e; }
 :root[data-theme="light"] .pw-bet-outcome.is-loss { background: #fbe9ec; color: #7a1c2d; }
+:root[data-theme="light"] .pw-result p { color: #261016; }
+:root[data-theme="light"] .pw-result .pw-effect { color: #6B1829; }
+:root[data-theme="light"] #pwPaused { background: #FFFCF7; color: #261016; border-color: #6B1829; }
+:root[data-theme="light"] #pwPaused::backdrop { background: rgba(38, 16, 22, 0.5); }
 @media (prefers-reduced-motion: reduce) {
   .pw-spin .pw-dial, .pw-reveal { animation: none; }
 }

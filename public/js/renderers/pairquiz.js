@@ -11,9 +11,15 @@
     '3p_couple': { p0: '玩家A', p1: '玩家B', p2: '玩家C' },
     '4p_couple': { p0: '玩家A', p1: '玩家B', p2: '玩家C', p3: '玩家D' },
   };
-  const presetTable = isCouple ? couplePresets : (typeof ROLE_PRESETS !== 'undefined' ? ROLE_PRESETS : couplePresets);
+  const swapPresets = typeof ROLE_PRESETS !== 'undefined'
+    ? { '2p_pair': { p0: '恋人甲', p1: '恋人乙' }, ...ROLE_PRESETS }
+    : couplePresets;
+  const presetTable = isCouple ? couplePresets : swapPresets;
   const saveKey = isCouple ? 'pairquiz.local.couple.v1' : 'pairquiz.local.v1';
   let root, view, me, state, roles, light, frozen, locked, timer, submitTimer, submitting, pendingTicket, deck, preset;
+  let draftQuestionId = null;
+  let draftChoice = null;
+  let draftNote = '';
 
   function save() {
     try {
@@ -127,6 +133,9 @@
     if (view && root) root.replaceChildren();
     view = null;
     pendingTicket = null;
+    draftQuestionId = null;
+    draftChoice = null;
+    draftNote = '';
     locked = true;
     frozen = !local && !!window.roomCommon?.frozen;
   }
@@ -200,6 +209,9 @@
       return window.makeGameMove(move);
     }
     rules.handleMove(move, state, me, light);
+    draftQuestionId = null;
+    draftChoice = null;
+    draftNote = '';
     save();
     const next = rules.pending(state)[0];
     if (next != null && next !== me) locked = true;
@@ -208,6 +220,11 @@
 
   function question() {
     const q = view.question;
+    if (draftQuestionId !== q.id) {
+      draftQuestionId = q.id;
+      draftChoice = null;
+      draftNote = '';
+    }
     const total = view.total || 36;
     const stageTotal = view.stageTotal || 12;
     const stageStart = view.stageStart ?? (view.stage - 1) * 12;
@@ -222,6 +239,11 @@
       <div class="pq-submit-status" role="status" aria-live="polite"></div>
       <small>18+ · 尊重彼此边界，随时可喊停。</small>`);
     root.querySelector('h2').textContent = q.text;
+    const noteInput = q.allow_free_text ? root.querySelector('input') : null;
+    if (noteInput) {
+      noteInput.value = draftNote;
+      noteInput.oninput = () => { draftNote = noteInput.value; };
+    }
     const [skip, confirm] = root.querySelectorAll('.pq-actions button');
     const choices = root.querySelector('.pq-choices');
     const statusEl = root.querySelector('.pq-submit-status');
@@ -230,14 +252,20 @@
     q.options.forEach((option, index) => {
       const button = document.createElement('button');
       button.textContent = option;
+      if (draftChoice === index) button.setAttribute('aria-pressed', 'true');
       button.onclick = () => {
         if (submitting) return;
+        draftChoice = index;
         for (const other of choices.children) other.setAttribute('aria-pressed', String(button === other));
         confirm.disabled = false;
         confirm.onclick = () => submit(index, controls);
       };
       choices.append(button);
     });
+    if (draftChoice !== null && draftChoice >= 0 && draftChoice < q.options.length) {
+      confirm.disabled = false;
+      confirm.onclick = () => submit(draftChoice, controls);
+    }
   }
 
   // Adapted from ZeneSu/party-game-site 2082d43, public/games/couple/certificate.js.
@@ -281,7 +309,7 @@
   }
 
   function results() {
-    if (!view.results?.length) return card('<h2>本局已结束</h2><p>参与人数不足三人，请点「返回房间」重新邀请玩家。</p>');
+    if (!view.results?.length) return card('<h2>本局已结束</h2><p>参与人数不足，请点「返回房间」重新邀请玩家。</p>');
     card(`<header>色心成双 · 三阶段完成</header><h2>我们的默契</h2>
       <table><thead><tr><th>配对</th><th>总分</th>${rules.dimensions.map(d => '<th>' + d + '</th>').join('')}</tr></thead>
       <tbody>${view.results.map(pair => `<tr><th>${letter(pair.a)} × ${letter(pair.b)}</th>
@@ -327,6 +355,11 @@
     view = next;
     if (changed || (!samePage && view.phase === 'over')) locked = true;
     if (!samePage) {
+      if (view.question?.id !== draftQuestionId) {
+        draftQuestionId = view.question?.id || null;
+        draftChoice = null;
+        draftNote = '';
+      }
       clearSubmitting(false);
       show();
     }
@@ -367,6 +400,7 @@
   }
 
   function restore() {
+    const freshEntry = typeof PartyUI !== 'undefined' && typeof PartyUI.consumeFreshLocal === 'function' && PartyUI.consumeFreshLocal();
     let saved;
     try {
       saved = JSON.parse(localStorage.getItem(saveKey));
@@ -378,7 +412,11 @@
     preset = saved.preset;
     light = saved.light;
     roles = Object.values(presetTable[preset]);
-    if (!validSaved(saved.state, roles.length)) return showSetup();
+    if (freshEntry || saved.state?.phase === 'over' || !validSaved(saved.state, roles.length)) {
+      state = null;
+      if (freshEntry || saved.state?.phase === 'over') save();
+      return showSetup();
+    }
     state = rebuildState(saved.state, roles.length);
     bindPause();
     const next = rules.pending(state)[0] ?? 0;

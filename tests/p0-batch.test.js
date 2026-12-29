@@ -213,7 +213,7 @@ test('random room creation respects candidates, excludeGame, and couple/swap mod
 
   const errCoupleOnly3p = await request(wsErr, 'create_room', {
     random: true,
-    candidates: ['pairquiz'],
+    candidates: ['coupleundercover'],
     mode: 'couple',
   }, 'error');
   assert.equal(errCoupleOnly3p.type, 'error');

@@ -17,6 +17,7 @@ const PartyLudo = (() => {
     for (const id of ITEM_ORDER) {
       if (!Number.isInteger(player.items[id]) || player.items[id] < 0) player.items[id] = 0;
     }
+    if (!Array.isArray(player.claimedStars)) player.claimedStars = [];
     return player.items;
   }
   const stars = [7, 16, 25, 34, 43];
@@ -68,12 +69,12 @@ const PartyLudo = (() => {
 
   function createState() {
     return { phase: 'setup', players: [], currentPlayer: null, winner: null,
-      card: null, roll: null, rollCount: 0, lastItem: null, bags: {}, packs: [] };
+      card: null, roll: null, rollCount: 0, lastItem: null, swappedTurn: false, bags: {}, packs: [] };
   }
 
   function initGame(state, count) {
     Object.assign(state, createState(), { first: null });
-    state.players = Array.from({ length: count }, () => ({ step: 0, config: null, items: defaultItems() }));
+    state.players = Array.from({ length: count }, () => ({ step: 0, config: null, items: defaultItems(), claimedStars: [] }));
   }
 
   function configure(state, seat, config, library, random, mode = state._mode || 'swap') {
@@ -98,6 +99,7 @@ const PartyLudo = (() => {
     state.rollCount = state.roll?.number ?? state.rollCount ?? 0;
     state.roll = null;
     state.card = null;
+    state.swappedTurn = false;
     for (let distance = 1; distance <= state.players.length; distance++) {
       const seat = (state.currentPlayer + distance) % state.players.length;
       if (!state.players[seat].left) {
@@ -158,12 +160,15 @@ const PartyLudo = (() => {
     return { text, source: cards.get(text) };
   }
 
-  function grantLuckyItem(player) {
+  function grantLuckyItem(player, starIndex, excludeItem = null) {
     const items = ensureItems(player);
-    let pick = ITEM_ORDER.find(id => items[id] === 0);
-    if (!pick) pick = ITEM_ORDER.find(id => items[id] < MAX_ITEM_STACK);
+    if (Number.isInteger(starIndex) && player.claimedStars.includes(starIndex)) return null;
+    const candidates = ITEM_ORDER.filter(id => id !== excludeItem);
+    let pick = candidates.find(id => items[id] === 0);
+    if (!pick) pick = candidates.find(id => items[id] < MAX_ITEM_STACK);
     if (!pick) return null;
     items[pick]++;
+    if (Number.isInteger(starIndex)) player.claimedStars.push(starIndex);
     return pick;
   }
 
@@ -197,19 +202,21 @@ const PartyLudo = (() => {
     state.lastItem = item ? { seat, item } : null;
     player.step = Math.min(52, player.step + face + bonus);
     if (player.step === 52) {
+      if (armedShield) items.shield = Math.min(MAX_ITEM_STACK, items.shield + 1);
       state.winner = seat;
       return null;
     }
     const point = paths[seat][player.step];
     const index = ring.indexOf(point);
-    const lucky = index >= 0 && stars.some(star => Math.abs(star - index) <= 1);
+    const matchedStar = index >= 0 ? stars.find(star => Math.abs(star - index) <= 1) : undefined;
+    const lucky = matchedStar !== undefined;
     const opponent = state.players.findIndex((other, i) => i !== seat && !other.left && paths[i][other.step] === point);
     const executor = opponent < 0 ? seat : opponent;
     if (armedShield && executor !== seat) {
       items.shield = Math.min(MAX_ITEM_STACK, items.shield + 1);
       armedShield = false;
     }
-    const rewardItem = lucky ? grantLuckyItem(player) : null;
+    const rewardItem = lucky ? grantLuckyItem(player, matchedStar, item || null) : null;
     state.card = {
       ...draw(state, seat, lucky, random),
       executor,
@@ -221,7 +228,8 @@ const PartyLudo = (() => {
     return null;
   }
 
-  function useSwap(state, seat, target, random) {
+  function useSwap(state, seat, target) {
+    if (state.swappedTurn) return 'g_invalid_action';
     const player = state.players[seat];
     const items = ensureItems(player);
     if (items.swap <= 0) return 'g_invalid_action';
@@ -233,30 +241,15 @@ const PartyLudo = (() => {
     const to = other.step;
     player.step = to;
     other.step = from;
+    state.swappedTurn = true;
     state.lastItem = { seat, item: 'swap', target, from, to };
-    if (player.step === 0) {
-      advanceTurn(state);
-      return null;
-    }
-    state.roll = { seat, face: 0, from, number: (state.rollCount || 0) + 1, item: 'swap' };
-    const point = paths[seat][player.step];
-    const index = ring.indexOf(point);
-    const lucky = index >= 0 && stars.some(star => Math.abs(star - index) <= 1);
-    const rewardItem = lucky ? grantLuckyItem(player) : null;
-    state.card = {
-      ...draw(state, seat, lucky, random),
-      executor: seat,
-      lucky,
-      collision: false,
-      ...(rewardItem ? { rewardItem } : {}),
-    };
     return null;
   }
 
   function handleMove(move, state, seat, library, random = Math.random, mode = state._mode || 'swap') {
     if (state.winner !== null || !state.players[seat] || state.players[seat].left) return 'g_invalid_action';
     if (move.action === 'stop') {
-      const players = state.players.map(player => ({ step: 0, config: null, items: defaultItems(), left: player.left }));
+      const players = state.players.map(player => ({ step: 0, config: null, items: defaultItems(), claimedStars: [], left: player.left }));
       const keptMode = state._mode;
       Object.assign(state, createState(), { players, first: null, ...(keptMode && { _mode: keptMode }) });
       return null;
@@ -272,10 +265,15 @@ const PartyLudo = (() => {
     }
     if (!card && move.action === 'use_item') {
       if (move.item !== 'swap') return 'g_invalid_action';
-      return useSwap(state, seat, move.target, random);
+      return useSwap(state, seat, move.target);
     }
     if (!card || !['accept', 'reject'].includes(move.action)) return 'g_invalid_action';
-    if (move.action === 'reject') {
+    if (move.action === 'accept') {
+      if (card.shielded) {
+        const items = ensureItems(state.players[seat]);
+        items.shield = Math.min(MAX_ITEM_STACK, items.shield + 1);
+      }
+    } else if (move.action === 'reject') {
       const player = state.players[seat];
       const items = ensureItems(player);
       let shielded = !!card.shielded;

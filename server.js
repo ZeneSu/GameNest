@@ -612,9 +612,10 @@ function uniqueRoomName(room, ws, name) {
   for (const [client, info] of room.players) if (client !== ws) taken.add(info.name);
   if (room.bots) for (const [, bot] of room.bots) taken.add(bot.name);
   if (!taken.has(name)) return name;
+  const cap = name.length <= 8 ? 8 : 12;
   for (let n = 2; ; n++) {
     const suffix = String(n);
-    const cand = name.slice(0, 8 - suffix.length) + suffix;
+    const cand = name.slice(0, cap - suffix.length) + suffix;
     if (!taken.has(cand)) return cand;
   }
 }
@@ -1851,6 +1852,11 @@ wss.on('connection', (ws) => {
       }
       currentRoomId = result.roomId;
       currentRoom = rooms.get(result.roomId);
+      const creatorInfo = currentRoom.players.get(ws);
+      const cleanCreatorName = sanitizeText(data?.name);
+      if (cleanCreatorName.length > 0 && cleanCreatorName.length <= 12) creatorInfo.name = cleanCreatorName;
+      const cleanCreatorAv = sanitizeText(data?.avatar);
+      if (cleanCreatorAv && cleanCreatorAv.length <= 4) creatorInfo.avatar = cleanCreatorAv;
       if (['permission', 'ledgeraffair', 'redline', 'greenhat'].includes(game) && data.shared === true) {
         currentRoom.isPrivate = true;
         currentRoom.options = { mode: roomMode, shared: true, count: 2 };
@@ -2108,6 +2114,7 @@ wss.on('connection', (ws) => {
         currentRoom = room;
         if (room.game === 'couplemono') gameRegistry.couplemono.syncRoom(room);
         ws.send(JSON.stringify({ type: 'room_joined', roomId, game: room.game, mode: room.mode, maxPlayers: room.maxPlayers, minPlayers: minPlayersOf(room), botNightmare: hasNightmareBot(room),
+          standalone: STANDALONE_BOARD_GAMES.has(room.game),
           common: common.publicSnapshot(room, info),
           playerIndex: gameSeat(info), players: roomPlayersList(room), state: viewFor(room, gameSeat(info)), match: room.match || null, phase: room.phase,
           spectator: !!info.spectator, spectators: roomSpectatorsList(room),
@@ -2190,8 +2197,12 @@ wss.on('connection', (ws) => {
       const hostGone = hostLeft || hostDisconnected(room, hostInfo, Date.now());
       if (full) return roomFull(ws, lang);
       const defaultName = `Player ${idx + 1}`;
-      const name = tabGuest ? uniqueRoomName(room, ws, defaultName) : defaultName;
-      room.players.set(ws, { name, index: idx, avatar: freeAvatar(room), resumeToken: crypto.randomUUID(), disconnectedAt: null, spectator });
+      const cleanJoinName = !tabGuest ? sanitizeText(data?.name) : '';
+      const desiredName = cleanJoinName.length > 0 && cleanJoinName.length <= 12 ? cleanJoinName : defaultName;
+      const name = uniqueRoomName(room, ws, desiredName);
+      const cleanJoinAv = !tabGuest ? sanitizeText(data?.avatar) : '';
+      const avatar = cleanJoinAv && cleanJoinAv.length <= 4 ? cleanJoinAv : freeAvatar(room);
+      room.players.set(ws, { name, index: idx, avatar, resumeToken: crypto.randomUUID(), disconnectedAt: null, spectator });
       // Nobody else here: a host who left hands over to the newcomer, one who only dropped keeps the role
       const newHost = hostGone ? pickNewHost(room) : null;
       const hostMoved = !!newHost && (newHost !== ws || hostLeft);
@@ -2481,7 +2492,7 @@ wss.on('connection', (ws) => {
       if (!info) return;
       const { name } = data || {};
       const clean = sanitizeText(name);
-      if (clean.length > 0 && clean.length <= 8) {
+      if (clean.length > 0 && clean.length <= 12) {
         info.name = uniqueRoomName(currentRoom, ws, clean);
         broadcastRoom(currentRoom, { type: 'room_update', phase: currentRoom.phase, players: roomPlayersList(currentRoom) });
       }

@@ -22,6 +22,8 @@
   let skipped = false;
   let safety = null;
   let frozen = false;
+  let clueDraft = '';
+  let clueDraftKey = '';
 
   function player(seat) {
     return window.gamePlayers?.find(p => p.index === seat);
@@ -173,8 +175,13 @@
       controls = me >= 0 && !view.submitted[me] ? '<button class="gc-gold" data-action="ready">确认，已看词</button>' : '<p>等待其他玩家确认。</p>';
     } else if (phase === 'describe') {
       controls = `<p>轮到 ${name(view.speaker)} 描述。</p>`;
+      const nextKey = `${view.round}:${view.speaker}:${view.revision}`;
+      if (clueDraftKey !== nextKey) {
+        clueDraftKey = nextKey;
+        clueDraft = '';
+      }
       if (me === view.speaker) controls += `<form class="cu-description">
-        <label>一句话描述（最多 80 字）<input name="clue" required maxlength="160" autocomplete="off"></label>
+        <label>一句话描述（最多 80 字）<input name="clue" required maxlength="160" autocomplete="off" value="${escape(clueDraft)}"></label>
         <button class="gc-gold">提交描述</button></form>`;
     } else if (phase === 'vote') {
       controls = me >= 0 && view.alive[me] && !view.submitted[me]
@@ -240,10 +247,15 @@
         <button data-ui="leave">返回大厅</button>
       </div></div></section>`;
     const form = root.querySelector('.cu-description');
-    if (form) form.onsubmit = event => {
-      event.preventDefault();
-      move('describe', { text: form.elements.clue.value });
-    };
+    if (form) {
+      const clueField = form.elements?.clue;
+      if (clueField) clueField.oninput = () => { clueDraft = clueField.value; };
+      form.onsubmit = event => {
+        event.preventDefault();
+        clueDraft = form.elements.clue.value;
+        move('describe', { text: form.elements.clue.value });
+      };
+    }
     root.querySelectorAll('button[data-ui], button[data-action]').forEach(button => {
       button.onclick = () => {
         if (!button.isConnected) return;
@@ -312,7 +324,7 @@
         if (frozen) wordVisible = false;
         if (changed) render();
       },
-      onReturnToLobby() { root = view = null; wordVisible = false; }
+      onReturnToLobby() { root = view = null; wordVisible = false; clueDraft = ''; clueDraftKey = ''; }
     });
   }
 })();

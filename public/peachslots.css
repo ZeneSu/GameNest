@@ -1,3 +1,25 @@
+:root {
+  --ps-void: #080507;
+  --ps-obsidian: #11090c;
+  --ps-wine-deep: #1e0b12;
+  --ps-wine: #5e1326;
+  --ps-wine-bright: #8a1d37;
+  --ps-gold: #e4c17a;
+  --ps-gold-bright: #fae3a8;
+  --ps-gold-deep: #a97f36;
+  --ps-gold-line: rgba(228, 193, 122, 0.34);
+  --ps-gold-line-strong: rgba(244, 211, 139, 0.72);
+  --ps-ink: #faf0dc;
+  --ps-muted: #c6ae93;
+  --ps-panel-bg: linear-gradient(155deg, #210e15 0%, #11080b 58%, #1a0b10 100%);
+  --ps-cabinet-bg: linear-gradient(175deg, #3b0e1b 0%, #1d080f 52%, #110509 100%);
+  --ps-gold-btn: linear-gradient(135deg, #fae2a3 0%, #dfb45e 48%, #b78532 100%);
+  --ps-gold-btn-ink: #211106;
+  --ps-reel-drum: linear-gradient(180deg, #5d432a 0%, #be9869 10%, #f4e2bc 26%, #fff8ea 50%, #f4e2bc 74%, #be9869 90%, #5d432a 100%);
+  --ps-reel-ink: #3c0f1b;
+}
+
+/* Shared base classes retained for other party games (lovedice, posedice, partywheel, truthdare) */
 .ps-local {
   margin: 0;
   min-height: 100dvh;
@@ -66,72 +88,865 @@
   font-weight: 700;
   box-shadow: inset 0 1px #ffffff36, 0 5px 12px #0006;
 }
-.ps-panel button:hover { filter: brightness(1.25); }
+.ps-panel button:hover { filter: brightness(1.12); }
 .ps-credit { display: block; font-size: 11px; margin-top: 12px; }
-.ps-machine {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0,1fr));
-  gap: 5px;
-  border: 2px solid #dfc086;
-  padding: 8px;
-  border-radius: 16px;
-  background: linear-gradient(#661625,#270b11);
-  box-shadow: inset 0 1px 4px #000, 0 8px 20px #0006;
-  margin: 16px 0;
-}
-.ps-machine small { color: #ffe4ad; margin-bottom: 6px; letter-spacing: .18em; }
-.ps-reel {
-  height: clamp(106px, 17vh, 152px);
-  position: relative;
+
+/* =====================================================================
+   PeachSlots Luxury Candlelit Slot UI (deep black + wine + fine gold)
+   ===================================================================== */
+
+body.ps-slots-page {
+  box-sizing: border-box;
+  height: 100dvh;
+  max-height: 100dvh;
   overflow: hidden;
-  border-radius: 9px;
-  background: linear-gradient(#a07b55, #ffedc7 24%, #fff4db 50%, #f9e2b3 76%, #a07b55);
-  box-shadow: inset 0 2px 9px #311709aa;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(126, 22, 46, 0.48), rgba(48, 10, 21, 0.22) 48%, transparent 74%),
+    radial-gradient(ellipse at 50% 100%, rgba(92, 16, 35, 0.32), transparent 58%),
+    var(--ps-void);
+  color: var(--ps-ink);
+  font: 15px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
 }
-.ps-strip { position: absolute; width: 100%; height: 100%; }
-.ps-strip span {
+
+body.ps-slots-page *,
+.ps-slots,
+.ps-slots * {
+  box-sizing: border-box;
+}
+
+/* Single-row top bar */
+body.ps-slots-page nav.ps-topbar {
+  flex: none;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  min-height: 46px;
+  padding: max(6px, env(safe-area-inset-top)) 10px 6px;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(180deg, rgba(16, 7, 11, 0.96), rgba(11, 6, 8, 0.88));
+  border-bottom: 1px solid var(--ps-gold-line);
+  backdrop-filter: blur(8px);
+}
+
+.ps-slots-page .ps-nav-link,
+.ps-slots-page nav.ps-topbar button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 4px 10px;
+  margin: 0;
+  border-radius: 999px;
+  border: 1px solid var(--ps-gold-line);
+  background: rgba(34, 13, 20, 0.86);
+  color: var(--ps-gold-bright);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ps-slots-page nav.ps-topbar #psFreeze {
+  background: linear-gradient(145deg, var(--ps-wine-bright), var(--ps-wine));
+  border-color: var(--ps-gold-line-strong);
+  color: #fff6e6;
+}
+
+.ps-slots-page .ps-nav-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  color: var(--ps-gold-bright);
+  font-family: "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+  font-size: clamp(14px, 3.8vw, 17px);
+  letter-spacing: 0.08em;
+}
+
+/* Zero-scroll viewport main container */
+body.ps-slots-page #psLocal {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: clamp(6px, 1.4dvh, 12px) 10px calc(8px + env(safe-area-inset-bottom));
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Online room (game.html) zero-scroll viewport lock when playing PeachSlots */
+body.gn-in-play:has(.ps-slots-play) {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+body.gn-in-play:has(.ps-slots-play) .game-page-shell {
   height: 100%;
-  display: grid;
-  align-content: center;
-  padding-inline: 5px;
-  font: bold clamp(14px, 4vw, 22px)/1.35 'Songti SC', serif;
-  color: #4c1620;
+  min-height: 0;
+  gap: 6px;
 }
-.ps-scores { display: flex; flex-wrap: wrap; gap: 6px; }
-.ps-scores div {
-  flex: 1 1 110px;
-  border: 1px solid #60462d;
-  border-radius: 10px;
+
+body.gn-in-play:has(.ps-slots-play) .room-stage,
+body.gn-in-play:has(.ps-slots-play) #gameStage,
+body.gn-in-play:has(.ps-slots-play) .board-wrap.stage-board,
+body.gn-in-play:has(.ps-slots-play) #boardArea {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+body.gn-in-play:has(.ps-slots-play) #gameStage {
   padding: 6px;
-  background: #100d0b;
-  font-size: 13px;
+  gap: 6px;
 }
-.ps-scores .ps-active { color: #ffe5ad; border-color: #dfc086; box-shadow: 0 0 12px #dfc08640; }
+
+body.gn-in-play:has(.ps-slots-play) .game-stage-header,
+body.gn-in-play:has(.ps-slots-play) #playerBar {
+  display: none !important;
+}
+
+/* Luxury panel shell (shared by setup & play views) */
+.ps-panel.ps-slots {
+  width: 100%;
+  max-width: 580px;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 auto;
+  padding: clamp(10px, 1.9dvh, 18px) clamp(12px, 3vw, 20px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: clamp(6px, 1.2dvh, 11px);
+  overflow: hidden;
+  background: var(--ps-panel-bg);
+  color: var(--ps-ink);
+  border: 1px solid var(--ps-gold-line-strong);
+  border-radius: 20px;
+  box-shadow:
+    inset 0 0 0 3px #0a0507,
+    inset 0 0 0 4px rgba(228, 193, 122, 0.22),
+    0 20px 54px rgba(0, 0, 0, 0.72);
+  line-height: 1.4;
+}
+
+.ps-slots h1,
+.ps-slots h2 {
+  margin: 0;
+  color: var(--ps-gold-bright);
+  font-family: "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.25;
+}
+
+/* Setup view */
+.ps-slots-setup {
+  justify-content: space-between;
+}
+
+.ps-setup-hero {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--ps-gold-line);
+  background: #12070b;
+  flex: 0 1 auto;
+}
+
+.ps-slots-setup .ps-cover {
+  display: block;
+  width: 100%;
+  height: clamp(84px, 16dvh, 152px);
+  object-fit: cover;
+  border-radius: 0;
+}
+
+.ps-setup-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 40%, rgba(12, 5, 8, 0.76) 100%);
+  pointer-events: none;
+}
+
+.ps-setup-title {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ps-slots-setup h1 {
+  font-size: clamp(20px, 5vw, 26px);
+}
+
+.ps-setup-sub {
+  margin: 0;
+  font-size: clamp(11.5px, 3vw, 13px);
+  color: var(--ps-muted);
+}
+
+.ps-setup-fields {
+  display: grid;
+  gap: clamp(6px, 1.2dvh, 10px);
+  text-align: left;
+}
+
+.ps-setup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--ps-gold-line);
+  background: rgba(13, 6, 9, 0.72);
+  color: var(--ps-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.ps-setup-row select {
+  margin: 0;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--ps-gold-line-strong);
+  background: #180a0f;
+  color: var(--ps-gold-bright);
+  font-size: 13px;
+  max-width: 64%;
+}
+
+.ps-slots-setup #psSeats {
+  margin: 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px dashed var(--ps-gold-line);
+  background: rgba(94, 19, 38, 0.25);
+  color: var(--ps-gold-bright);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.ps-setup-rule {
+  margin: 0;
+  font-size: clamp(11px, 2.8vw, 12.5px);
+  color: var(--ps-muted);
+  line-height: 1.45;
+}
+
+/* Gameplay header */
+.ps-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.ps-eyebrow {
+  margin: 0;
+  font-size: clamp(10.5px, 2.6vw, 12px);
+  color: var(--ps-gold);
+  letter-spacing: 0.1em;
+}
+
+.ps-slots-play h2 {
+  font-size: clamp(17px, 4.4vw, 22px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Compact single-row score strip */
+.ps-scores {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(var(--ps-players, 2), minmax(0, 1fr));
+  gap: 5px;
+  width: 100%;
+}
+
+.ps-scores > div {
+  min-width: 0;
+  border: 1px solid var(--ps-gold-line);
+  border-radius: 11px;
+  padding: 5px 7px 6px;
+  background: linear-gradient(155deg, rgba(31, 12, 18, 0.88), rgba(12, 6, 9, 0.94));
+  font-size: clamp(11px, 2.8vw, 12.5px);
+  text-align: left;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.ps-score-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.ps-score-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ps-ink);
+  font-weight: 600;
+}
+
+.ps-score-val {
+  flex: none;
+  color: var(--ps-gold);
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(10.5px, 2.6vw, 12px);
+}
+
+.ps-score-val b {
+  color: var(--ps-gold-bright);
+  font-weight: 800;
+}
+
+.ps-scores .ps-active {
+  color: var(--ps-gold-bright);
+  border-color: var(--ps-gold-bright);
+  background: linear-gradient(145deg, rgba(94, 19, 38, 0.9), rgba(30, 10, 17, 0.96));
+  box-shadow:
+    0 0 0 1px rgba(250, 227, 168, 0.28),
+    0 4px 14px rgba(138, 29, 55, 0.45);
+}
+
 .ps-scores progress {
   display: block;
   width: 100%;
-  height: 9px;
+  height: 5px;
   appearance: none;
   border: 0;
-  border-radius: 6px;
+  border-radius: 999px;
   overflow: hidden;
-  background: #291a24;
+  background: rgba(250, 227, 168, 0.12);
 }
-.ps-scores progress::-webkit-progress-bar { background: #291a24; }
-.ps-scores progress::-webkit-progress-value { background: #ed7885; }
-.ps-scores progress::-moz-progress-bar { background: #ed7885; }
-.ps-effect { color: #ffcc8c; }
-.ps-result { margin: 14px 0; }
-#psPaused { background: #161312; color: #ffeacc; border: 1px solid #dfc086; border-radius: 14px; }
-#psPaused::backdrop { background: #0c0a09f5; backdrop-filter: blur(10px); }
+
+.ps-scores progress::-webkit-progress-bar { background: rgba(250, 227, 168, 0.12); }
+.ps-scores progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #b83354 0%, #e4c17a 75%, #fae3a8 100%);
+  border-radius: 999px;
+}
+.ps-scores progress::-moz-progress-bar {
+  background: linear-gradient(90deg, #b83354 0%, #e4c17a 75%, #fae3a8 100%);
+  border-radius: 999px;
+}
+
+/* =====================================================================
+   Tactile Slot Cabinet & 3D Drum Reels (转轮质感)
+   ===================================================================== */
+
+.ps-cabinet {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(6px, 1.2dvh, 10px);
+  padding: clamp(8px, 1.5dvh, 12px);
+  border-radius: 16px;
+  background: var(--ps-cabinet-bg);
+  border: 1px solid var(--ps-gold-line-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(250, 227, 168, 0.25),
+    inset 0 0 24px rgba(0, 0, 0, 0.72),
+    0 12px 28px rgba(0, 0, 0, 0.62);
+}
+
+.ps-cabinet[data-special] {
+  border-color: var(--ps-gold-bright);
+  box-shadow:
+    0 0 20px rgba(244, 211, 139, 0.18),
+    inset 0 1px 0 rgba(250, 227, 168, 0.35),
+    inset 0 0 24px rgba(0, 0, 0, 0.72),
+    0 12px 28px rgba(0, 0, 0, 0.62);
+}
+
+.ps-marquee {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ps-gold-line);
+  background: linear-gradient(180deg, rgba(16, 6, 10, 0.92), rgba(29, 10, 17, 0.85));
+  font-size: clamp(10.5px, 2.7vw, 12px);
+  color: var(--ps-gold-bright);
+  letter-spacing: 0.08em;
+}
+
+.ps-marquee-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff9e3, var(--ps-gold) 65%, #8a5e22 100%);
+  box-shadow: 0 0 8px rgba(250, 227, 168, 0.75);
+}
+
+.ps-marquee-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-weight: 700;
+}
+
+/* 3-Reel Bay with gold payline pointers */
+.ps-machine {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 1.6vw, 10px);
+  padding: clamp(7px, 1.4dvh, 11px) clamp(10px, 2.4vw, 14px);
+  margin: 0;
+  border-radius: 13px;
+  border: 1px solid var(--ps-gold-line-strong);
+  background: linear-gradient(180deg, #1b070e 0%, #0d0407 52%, #1d0810 100%);
+  box-shadow:
+    inset 0 4px 14px rgba(0, 0, 0, 0.85),
+    inset 0 0 0 1px rgba(250, 227, 168, 0.14);
+}
+
+/* Gold payline triangles on left & right of reel window */
+.ps-machine::before,
+.ps-machine::after {
+  content: "";
+  position: absolute;
+  top: calc(50% + 9px);
+  width: 8px;
+  height: 12px;
+  transform: translateY(-50%);
+  background: linear-gradient(135deg, #fff3c9, #dfb45e 60%, #996d24);
+  filter: drop-shadow(0 0 5px rgba(250, 227, 168, 0.65));
+  pointer-events: none;
+  z-index: 4;
+}
+
+.ps-machine::before {
+  left: 1px;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.ps-machine::after {
+  right: 1px;
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+
+.ps-machine.is-spinning {
+  border-color: var(--ps-gold-bright);
+  box-shadow:
+    0 0 22px rgba(244, 207, 132, 0.24),
+    inset 0 4px 14px rgba(0, 0, 0, 0.85);
+}
+
+.ps-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ps-machine small {
+  margin: 0;
+  font-size: clamp(10px, 2.5vw, 11.5px);
+  font-weight: 700;
+  color: var(--ps-gold);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+/* Cylindrical drum window */
+.ps-reel {
+  height: clamp(86px, 16.5dvh, 146px);
+  position: relative;
+  overflow: hidden;
+  border-radius: 9px;
+  border: 1px solid rgba(244, 211, 139, 0.65);
+  background: var(--ps-reel-drum);
+  box-shadow:
+    inset 0 12px 16px -8px rgba(22, 6, 10, 0.72),
+    inset 0 -12px 16px -8px rgba(22, 6, 10, 0.72),
+    inset 0 0 0 1px rgba(255, 250, 236, 0.4),
+    0 4px 12px rgba(0, 0, 0, 0.6);
+}
+
+/* Curved drum shading & glass sheen */
+.ps-reel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(26, 8, 12, 0.44) 0%,
+      rgba(26, 8, 12, 0.08) 18%,
+      rgba(255, 255, 255, 0.22) 34%,
+      rgba(255, 255, 255, 0) 50%,
+      rgba(26, 8, 12, 0.06) 82%,
+      rgba(26, 8, 12, 0.46) 100%
+    );
+}
+
+/* Subtle metallic center payline guide across the drum */
+.ps-reel::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(169, 127, 54, 0.42), rgba(228, 193, 122, 0.14) 22%, rgba(228, 193, 122, 0.14) 78%, rgba(169, 127, 54, 0.42));
+}
+
+.ps-reel.is-landed {
+  animation: ps-reel-settle 0.3s ease-out;
+}
+
+@keyframes ps-reel-settle {
+  0% { box-shadow: 0 0 0 2px rgba(250, 227, 168, 0.75), inset 0 0 14px rgba(250, 227, 168, 0.45); }
+  100% { box-shadow: inset 0 12px 16px -8px rgba(22, 6, 10, 0.72), inset 0 -12px 16px -8px rgba(22, 6, 10, 0.72), 0 4px 12px rgba(0, 0, 0, 0.6); }
+}
+
+.ps-strip {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.ps-strip span {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding-inline: 6px;
+  font-family: "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(13.5px, 3.7vw, 20px);
+  line-height: 1.3;
+  color: var(--ps-reel-ink);
+  text-shadow: 0 1px 0 rgba(255, 250, 238, 0.85);
+}
+
+.ps-strip span.ps-idle-mark {
+  font-size: clamp(22px, 6vw, 32px);
+  color: #8f6327;
+  text-shadow: 0 1px 2px rgba(255, 248, 225, 0.9);
+}
+
+/* Progress line (hidden when empty) */
+.ps-progress {
+  flex: none;
+  min-height: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ps-gold-bright);
+  letter-spacing: 0.06em;
+}
+
+.ps-progress:empty {
+  display: none;
+}
+
+/* Feedback toast inside cabinet */
 .ps-feedback {
-  margin: 8px auto;
-  padding: 8px 12px;
+  margin: 0;
+  padding: 5px 10px;
   border-radius: 10px;
-  background: #2b1a1d;
-  border: 1px solid #bd935966;
-  color: #ffe4ad;
+  background: rgba(94, 19, 38, 0.36);
+  border: 1px solid var(--ps-gold-line);
+  color: var(--ps-gold-bright);
+  font-size: clamp(11.5px, 2.9vw, 13px);
+  line-height: 1.35;
+}
+
+/* Result summary & bottom action dock */
+.ps-result {
+  flex: none;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 1.1dvh, 9px);
+}
+
+.ps-result[hidden] {
+  display: none;
+}
+
+.ps-readout {
+  padding: 7px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--ps-gold-line);
+  background: linear-gradient(155deg, rgba(33, 12, 19, 0.84), rgba(14, 6, 9, 0.92));
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ps-readout-meta {
+  font-size: clamp(10.5px, 2.6vw, 12px);
+  color: var(--ps-gold);
+  letter-spacing: 0.05em;
+}
+
+.ps-readout-phrase {
+  margin: 0;
+  font-family: "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+  font-size: clamp(14.5px, 3.9vw, 18px);
+  font-weight: 700;
+  color: var(--ps-ink);
+  line-height: 1.35;
+}
+
+.ps-effect {
+  margin: 0;
+  color: var(--ps-gold-bright);
+  font-size: clamp(11.5px, 2.9vw, 13px);
+  line-height: 1.35;
+}
+
+.ps-idle-hint {
+  margin: 0;
+  font-size: clamp(11.5px, 2.9vw, 13px);
+  color: var(--ps-muted);
+}
+
+/* Special controls (wild / hold) */
+.ps-special-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.ps-special-bar:empty {
+  display: none;
+}
+
+.ps-special-bar button,
+.ps-special-bar select {
+  margin: 0;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--ps-gold-line-strong);
+  background: rgba(24, 9, 15, 0.92);
+  color: var(--ps-gold-bright);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ps-special-bar button[data-hold] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.ps-special-bar select {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+}
+
+.ps-special-bar button[data-wild] {
+  flex: none;
+  background: linear-gradient(145deg, var(--ps-wine-bright), var(--ps-wine));
+  color: #fff6e6;
+}
+
+/* Bottom Gold Action Dock (底部金色按钮) */
+.ps-dock {
+  flex: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ps-panel.ps-slots button.ps-gold-btn,
+#psPaused button.ps-gold-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  min-height: clamp(46px, 6.4dvh, 52px);
+  padding: 10px 16px;
+  border-radius: 14px;
+  border: 1.5px solid var(--ps-gold-bright);
+  background: var(--ps-gold-btn);
+  color: var(--ps-gold-btn-ink);
+  font-family: "Songti SC", "Noto Serif CJK SC", system-ui, serif;
+  font-size: clamp(15px, 4vw, 17.5px);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  box-shadow:
+    0 8px 22px rgba(217, 168, 78, 0.34),
+    0 2px 0 #8d6321,
+    inset 0 1px 0 rgba(255, 252, 238, 0.85);
+  transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ps-panel.ps-slots button.ps-gold-btn:hover,
+#psPaused button.ps-gold-btn:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    0 10px 26px rgba(235, 190, 102, 0.44),
+    0 2px 0 #8d6321,
+    inset 0 1px 0 rgba(255, 252, 238, 0.92);
+}
+
+.ps-panel.ps-slots button.ps-gold-btn:active,
+#psPaused button.ps-gold-btn:active {
+  transform: translateY(1px);
+}
+
+.ps-slots button.ps-ghost-btn {
+  flex: 0 0 auto;
+  margin: 0;
+  min-height: clamp(46px, 6.4dvh, 52px);
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--ps-gold-line);
+  background: rgba(24, 10, 15, 0.9);
+  color: var(--ps-gold-bright);
   font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ps-waiting-pill {
+  flex: 1;
+  padding: 11px 14px;
+  border-radius: 14px;
+  border: 1px dashed var(--ps-gold-line);
+  background: rgba(16, 7, 11, 0.72);
+  color: var(--ps-muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* Ultra-slim bottom notice & credit */
+.ps-foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 10px;
+  font-size: 11px;
+  color: var(--ps-muted);
+  line-height: 1.3;
+}
+
+.ps-foot small {
+  display: inline;
+  font-size: inherit;
+  color: inherit;
+}
+
+.ps-foot .ps-credit {
+  display: inline;
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--ps-gold);
+  opacity: 0.82;
+  text-decoration: none;
+}
+
+.ps-foot .ps-credit:hover {
+  text-decoration: underline;
+  opacity: 1;
+}
+
+#psPaused {
+  background: linear-gradient(160deg, #270f18 0%, #13080c 58%, #1e0b12 100%);
+  color: var(--ps-ink);
+  border: 1.5px solid var(--ps-gold-line-strong);
+  border-radius: 18px;
+  padding: 20px 22px;
+  width: min(88vw, 360px);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.82);
+}
+#psPaused::backdrop { background: rgba(7, 4, 6, 0.82); backdrop-filter: blur(10px); }
+#psPaused form { margin-top: 14px; display: flex; }
+
+@media (max-height: 670px) {
+  .ps-panel.ps-slots {
+    padding: 8px 10px;
+    gap: 5px;
+  }
+  .ps-cabinet {
+    padding: 7px 8px;
+    gap: 5px;
+  }
+  .ps-reel {
+    height: clamp(74px, 14.5dvh, 112px);
+  }
+  .ps-readout {
+    padding: 5px 8px;
+  }
+  .ps-slots-setup .ps-cover {
+    height: clamp(68px, 13dvh, 110px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ps-reel.is-landed { animation: none; }
+}
+
+/* =====================================================================
+   Light Theme Overrides (shared games + PeachSlots luxury light)
+   ===================================================================== */
+
+:root[data-theme="light"] {
+  --ps-void: #F7F2EB;
+  --ps-obsidian: #EFE6DB;
+  --ps-wine-deep: #F3E5E0;
+  --ps-wine: #6B1829;
+  --ps-wine-bright: #832035;
+  --ps-gold: #8A5D1E;
+  --ps-gold-bright: #6B1829;
+  --ps-gold-deep: #6B1829;
+  --ps-gold-line: rgba(107, 24, 41, 0.28);
+  --ps-gold-line-strong: rgba(107, 24, 41, 0.62);
+  --ps-ink: #261016;
+  --ps-muted: #6C4E54;
+  --ps-panel-bg: linear-gradient(155deg, #FFFCF7 0%, #F7EFE5 100%);
+  --ps-cabinet-bg: linear-gradient(175deg, #7A1B30 0%, #581121 56%, #3D0B17 100%);
+  --ps-gold-btn: linear-gradient(135deg, #F3D185 0%, #D9A94B 52%, #B9832B 100%);
+  --ps-gold-btn-ink: #261016;
 }
 
 :root[data-theme="light"] .ps-local {
@@ -141,6 +956,11 @@
 :root[data-theme="light"] .ps-local nav button {
   color: #6B1829;
   border-color: #6b182938;
+}
+:root[data-theme="light"] .ps-local nav button:hover {
+  color: #6B1829;
+  background: #EFE4D8;
+  border-color: #6B1829;
 }
 :root[data-theme="light"] .ps-local a,
 :root[data-theme="light"] .ps-panel a { color: #6B1829; }
@@ -172,6 +992,7 @@
 :root[data-theme="light"] .ps-scores .ps-active {
   color: #6B1829;
   border-color: #6B1829;
+  background: #F6E6E9;
   box-shadow: 0 0 0 2px #6b182924;
 }
 :root[data-theme="light"] .ps-scores progress,
@@ -186,3 +1007,61 @@
 }
 :root[data-theme="light"] #psPaused { background: #FFFCF7; color: #261016; border-color: #6B1829; }
 :root[data-theme="light"] #psPaused::backdrop { background: rgba(38, 16, 22, 0.5); }
+
+:root[data-theme="light"] body.ps-slots-page {
+  background: radial-gradient(ellipse at 50% 0%, rgba(185, 130, 90, 0.2), transparent 68%), #F7F2EB;
+  color: #261016;
+}
+:root[data-theme="light"] body.ps-slots-page nav.ps-topbar {
+  background: rgba(247, 242, 235, 0.96);
+  border-bottom-color: rgba(107, 24, 41, 0.22);
+}
+:root[data-theme="light"] .ps-slots-page .ps-nav-link {
+  background: #FFFCF7;
+  color: #6B1829;
+}
+:root[data-theme="light"] .ps-slots-page nav.ps-topbar #psFreeze {
+  background: #6B1829;
+  color: #FFFCF7;
+  border-color: #6B1829;
+}
+:root[data-theme="light"] .ps-panel.ps-slots {
+  background: var(--ps-panel-bg);
+  border-color: rgba(107, 24, 41, 0.35);
+  box-shadow: 0 12px 32px rgba(38, 16, 22, 0.12);
+}
+:root[data-theme="light"] .ps-setup-row,
+:root[data-theme="light"] .ps-readout,
+:root[data-theme="light"] .ps-waiting-pill {
+  background: #F7F2EB;
+  border-color: rgba(107, 24, 41, 0.24);
+}
+:root[data-theme="light"] .ps-setup-row select,
+:root[data-theme="light"] .ps-special-bar button,
+:root[data-theme="light"] .ps-special-bar select,
+:root[data-theme="light"] .ps-slots button.ps-ghost-btn {
+  background: #FFFCF7;
+  color: #6B1829;
+  border-color: rgba(107, 24, 41, 0.34);
+}
+:root[data-theme="light"] .ps-marquee {
+  background: rgba(45, 10, 19, 0.85);
+  color: #FCE8B8;
+  border-color: rgba(244, 211, 139, 0.5);
+}
+:root[data-theme="light"] .ps-machine small {
+  color: #FCE8B8;
+}
+:root[data-theme="light"] .ps-cabinet .ps-feedback {
+  background: rgba(255, 252, 247, 0.94);
+  color: #6B1829;
+}
+:root[data-theme="light"] .ps-panel.ps-slots button.ps-gold-btn,
+:root[data-theme="light"] #psPaused button.ps-gold-btn {
+  background: var(--ps-gold-btn);
+  color: #261016;
+  border-color: #9A6B21;
+}
+:root[data-theme="light"] .ps-score-val b {
+  color: #6B1829;
+}

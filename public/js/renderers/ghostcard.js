@@ -249,6 +249,7 @@
         if (frozen) pendingDraw = null;
         if (root && view) render();
       },
+      onError() { pendingDraw = null; if (root && view) render(); },
       onReturnToLobby() { root = view = pendingDraw = null; }
     });
   }

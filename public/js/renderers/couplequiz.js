@@ -1,7 +1,7 @@
 (() => {
   const local = document.getElementById('coupleQuizLocal');
   const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
-  const rules = '每批先预填 5 题再一起批量揭晓，大幅减少传机次数。两人同选得 1 分，连续同选从第二题起每题额外加 1 分。不同、跳过或缺答均为 0 分并中断连对。三人时第三位与第一位另算一组，四人时前两位、后两位各一组。';
+  const rules = '每批先预填 5 题再一起批量揭晓，大幅减少传机次数。两人同选得 1 分，连续同选从第二题起每题额外加 1 分。不同、跳过或缺答均为 0 分并中断连对。三人时首尾两位另算一组，四人时前两位、后两位各一组。';
   let root = local;
   let names, table, view, me;
   let frozen = false;
