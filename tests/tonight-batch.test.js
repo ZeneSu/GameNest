@@ -149,7 +149,7 @@ test('4a. adventure level 2 never draws level 1 cards (and level 3 draws only le
   const consent = { adult: true, willing: true, canSkip: true };
   for (const mode of ['couple', 'swap']) {
     for (const targetLevel of [1, 2, 3]) {
-      for (const [die, expectedType] of [[2, '真心'], [3, '挑战'], [4, '事件']]) {
+      for (const [die, expectedType] of [[2, '真心'], [4, '事件'], [5, '挑战']]) {
         for (let pickIdx = 0; pickIdx < 16; pickIdx++) {
           const state = Adventure.createState();
           Adventure.initGame(state, 2, mode);
@@ -163,6 +163,9 @@ test('4a. adventure level 2 never draws level 1 cards (and level 3 draws only le
             n => n === 6 ? die - 1 : pickIdx % n
           );
           assert.equal(err, null);
+          if (state.step === 'choice') {
+            assert.equal(Adventure.handleMove({ revision: state.revision, action: 'choose', option: 'outer' }, state, 0, n => pickIdx % n), null);
+          }
           assert.equal(state.card.type, expectedType);
           assert.equal(state.card.level, targetLevel, `mode=${mode} L${targetLevel} drew L${state.card.level} ${expectedType}`);
         }

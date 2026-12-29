@@ -480,8 +480,8 @@
     adventure: {
       name: '冒险棋',
       icon: '♟',
-      subtitle: '分轨竞速，先到终点',
-      description: '每人一条 28 格路线，抽取真心、挑战与全员事件卡。18+ 自愿参与。',
+      subtitle: '双圈换轨，追击结盟',
+      description: '内外双圈棋盘，组队、追击和投票让每回合都牵连他人。18+ 自愿参与。',
       duration: '约15分钟',
       category: '派对同乐',
       tags: ['情侣', '棋盘', '传机'],

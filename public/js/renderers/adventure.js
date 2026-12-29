@@ -7,33 +7,35 @@
   const local = room ? null : Adventure.createState();
   const levels = ['破冰', '心动', '角色幻想'];
 
-  // 28 perimeter coordinates clockwise on an 8x8 square ring (1-indexed [row, col]).
-  const RING_COORDS = [
-    [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8],
-    [2, 8], [3, 8], [4, 8], [5, 8], [6, 8], [7, 8],
-    [8, 8], [8, 7], [8, 6], [8, 5], [8, 4], [8, 3], [8, 2], [8, 1],
-    [7, 1], [6, 1], [5, 1], [4, 1], [3, 1], [2, 1],
-  ];
-
   const TILE_KIND = {
-    普通: 'normal',
-    真心: 'truth',
-    挑战: 'dare',
-    事件: 'event',
-    捷径: 'shortcut',
-    陷阱: 'trap',
-    休息: 'rest',
-    终点: 'goal',
+    真心: 'truth', 挑战: 'dare', 事件: 'event', 捷径: 'shortcut', 陷阱: 'trap',
+    追击: 'chase', 结盟: 'ally', 投票: 'vote', 岔路: 'fork', 终点: 'goal',
   };
 
+  // Clockwise coordinates around the 7 × 9 outer ring.
+  const OUTER_COORDS = [];
+  for (let c = 1; c <= 7; c++) OUTER_COORDS.push([1, c]);
+  for (let r = 2; r < 9; r++) OUTER_COORDS.push([r, 7]);
+  for (let c = 7; c >= 1; c--) OUTER_COORDS.push([9, c]);
+  for (let r = 8; r >= 2; r--) OUTER_COORDS.push([r, 1]);
+  // Inner shortcuts run clockwise around a 4 × 4 frame beside the stretch of outer ring they bypass.
+  const INNER_COORDS = [
+    [1, 2], [1, 3], [1, 4], [2, 4], [3, 4], [4, 4],
+    [4, 3], [4, 2], [4, 1], [3, 1], [2, 1], [1, 1],
+  ];
+
+  function icon(d) { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`; }
+
   const TILE_ICONS = {
-    普通: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 7l5 5-5 5-5-5z"/></svg>',
     真心: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.5l-1.35-1.23C5.4 14.54 2 11.46 2 7.75 2 4.72 4.38 2.5 7.3 2.5c1.66 0 3.25.78 4.2 2.02A5.36 5.36 0 0115.7 2.5c2.92 0 5.3 2.22 5.3 5.25 0 3.71-3.4 6.79-8.65 11.53L12 20.5z"/></svg>',
     挑战: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 2.5L5 14h6l-1 7.5L19 10h-6l.5-7.5z"/></svg>',
     事件: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.6 6.4L21 11l-6.4 2.6L12 20l-2.6-6.4L3 11l6.4-2.6L12 2z"/></svg>',
     捷径: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7l5 5-5 5M13 7l5 5-5 5"/></svg>',
     陷阱: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l9 16H3l9-16z"/><path d="M12 10v4.2"/><circle cx="12" cy="16.8" r="0.9" fill="currentColor" stroke="none"/></svg>',
-    休息: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.2 14.9A7.8 7.8 0 019.1 4.8a8.4 8.4 0 1010.1 10.1z"/></svg>',
+    追击: icon('<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>'),
+    结盟: icon('<circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/>'),
+    投票: icon('<rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V4h8v7M10.5 7.5l1.2 1.2 2.3-2.4"/>'),
+    岔路: icon('<path d="M12 21v-8L6 6M12 13l6-7M6 10V6h4M14 6h4v4"/>'),
     终点: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v2H3v-2zm0-2l2-10 5 4 2-6 2 6 5-4 2 10H3z"/></svg>',
   };
 
@@ -65,6 +67,8 @@
   let lastDieFace = 6;
   let rollingDie = false;
   let taskMinimized = false;
+  let lastRolls = null;
+  let lastStep = null;
 
   function escape(value) {
     return String(value ?? '')
@@ -96,54 +100,27 @@
   }
 
   function syncRollTracking() {
-    const isNewRev = lastRevision !== null && view.revision !== lastRevision;
-    if (isNewRev) {
-      taskMinimized = false;
-      rollingDie = false;
-      if (Number.isInteger(view.die) && view.die >= 1 && view.die <= 6) {
-        lastDieFace = view.die;
-        rollingDie = true;
-      } else if (['playing', 'finished'].includes(view.phase) && positions.length === view.players?.length) {
-        const notice = view.notice || '';
-        const isResolveMove = notice.includes('完成') || notice.includes('跳过');
-        if (!isResolveMove) {
-          let inferred = null;
-          for (let i = 0; i < view.players.length; i++) {
-            const before = positions[i] ?? 0;
-            const after = view.players[i].position;
-            if (before !== after) {
-              let delta = after - before;
-              if (notice.includes('+2 格')) delta -= 2;
-              else if (notice.includes('−2 格')) delta += 2;
-              if (delta >= 1 && delta <= 6) inferred = delta;
-              break;
-            }
-          }
-          if (inferred === null && notice.includes('陷阱') && notice.includes('−2 格')) {
-            inferred = 2;
-          }
-          if (inferred !== null) {
-            lastDieFace = inferred;
-            rollingDie = true;
-          }
-        }
-      }
-    } else if (Number.isInteger(view.die) && view.die >= 1 && view.die <= 6) {
-      lastDieFace = view.die;
+    if (lastRevision !== null && view.revision !== lastRevision) {
+      const sameVote = view.step === 'vote' && lastStep === 'vote';
+      if (!sameVote) taskMinimized = false;
+      rollingDie = Number.isInteger(view.rolls) && lastRolls !== null && view.rolls > lastRolls;
     }
+    if (Number.isInteger(view.lastDie)) lastDieFace = view.lastDie;
     if (view.phase === 'lobby' || view.phase === 'setup') {
       lastDieFace = 6;
       rollingDie = false;
       taskMinimized = false;
     }
     lastRevision = view.revision;
+    lastRolls = view.rolls ?? 0;
+    lastStep = view.step;
   }
 
   function lobby() {
     if (local) {
       return `<section class="adv-card">
         <h1>同屏冒险棋</h1>
-        <p>18+ · 外圈 28 格顺时针角逐，先到王冠终点获胜。</p>
+        <p>18+ · 内外双圈，可换路线。组队、追击、投票，每回合都会牵连他人。</p>
         ${counts}
         ${button('setup', '分配角色')}
       </section>`;
@@ -192,100 +169,139 @@
     </section>`;
   }
 
+  const cellOf = id => Adventure.board[id - 1];
+  const progressLabel = id => id === Adventure.GOAL ? '终点' : String(Math.floor(Adventure.progressOf(id)));
+
+  function chipButton(action, seatIndex, attrs) {
+    const p = view.players[seatIndex];
+    return `<button type="button" class="adv-pick" data-action="${action}" ${attrs}>${badge(seatIndex, false, p.role)}<span>${escape(p.role)}</span></button>`;
+  }
+
   function renderHud() {
     const count = view.players.length;
     const chips = view.players.map((p, index) => {
       const active = view.phase === 'playing' && view.currentPlayer === index;
       const isWinner = view.phase === 'finished' && view.winner === index;
       const meTag = room && seat === index ? '·我' : '';
-      const restTag = p.rest ? '·休' : '';
-      return `<div class="adv-player-chip${active || isWinner ? ' is-active' : ''}" data-seat="${index}">
-        ${badge(index, active || isWinner, p.role)}
+      const allyTag = p.ally != null ? `盟${p.ally + 1}` : '';
+      const linked = view.phase === 'playing' && view.link === index && view.step === 'card' && view.tile !== '事件';
+      return `<div class="adv-player-chip${active || isWinner ? ' is-active' : ''}${linked ? ' is-linked' : ''}" data-seat="${index}">
+        ${p.ally != null ? `<span class="adv-ally-tag" title="盟友 ${p.ally + 1} 号">${allyTag}</span>` : ''}${badge(index, active || isWinner, p.role)}
         <div class="adv-player-meta">
-          <span class="adv-player-name">${escape(p.role)}${meTag}${restTag}</span>
-          <span class="adv-player-stats">${p.position}/28 · ${p.score}分</span>
+          <span class="adv-player-name">${escape(p.role)}${meTag}</span>
+          <span class="adv-player-stats">${progressLabel(p.position)}${count >= 3 ? '格·' : '/' + Adventure.outer.length + ' · '}${p.score}分</span>
         </div>
       </div>`;
     }).join('');
     return `<section class="adv-hud${count >= 3 ? ' is-compact' : ''}" style="--adv-players:${count}" aria-label="玩家状态">${chips}</section>`;
   }
 
+  function headingOf(id) {
+    const [x1, y1] = centerOf(id);
+    const [x2, y2] = centerOf(cellOf(id).next);
+    return Math.round(Math.atan2(x2 - x1, y1 - y2) * 180 / Math.PI);
+  }
+
+  function routeOptions() {
+    return view.phase === 'playing' && view.step === 'choice' && view.choice?.kind === 'route' ? view.choice.options : [];
+  }
+
+  function renderCell(cell, coord, byPos) {
+    const [row, col] = coord;
+    const pos = cell.id;
+    const type = cell.type;
+    const kind = TILE_KIND[type];
+    const occupants = byPos.get(pos) || [];
+    const activePos = view.phase === 'playing' ? view.players[view.currentPlayer]?.position : null;
+    const route = seat === view.currentPlayer ? routeOptions().find(o => o.landing === pos) : null;
+    const tokensHtml = occupants.length
+      ? `<span class="adv-cell-tokens${occupants.length > 1 ? ' is-multi' : ''}">${occupants.map(({ p, index }) =>
+          badge(index, view.phase === 'playing' && view.currentPlayer === index, p.role, 'adv-token' + (p.ally != null ? ' is-allied' : ''))
+        ).join('')}</span>`
+      : '';
+    const cls = ['adv-cell', occupants.length ? 'has-tokens' : '', activePos === pos ? 'is-current-cell' : '', route ? 'is-landing' : ''].filter(Boolean).join(' ');
+    const pick = route ? ` data-action="choose" data-option="${route.id}" data-route="${route.id}" role="button" tabindex="0"` : '';
+    const area = cell.ring === 'outer' ? '外圈' : '内圈';
+    return `<div class="${cls}" data-pos="${pos}" data-kind="${kind}" data-ring="${cell.ring}"${cell.lane ? ` data-lane="${cell.lane}"` : ''} style="grid-area:${row}/${col}${cell.ring === 'inner' ? ';--dir:' + headingOf(pos) + 'deg' : ''}" title="${area} ${cell.label} 号格 · ${type}" aria-label="${area}第 ${cell.label} 格 ${type}"${pick}>
+      <span class="adv-cell-num">${cell.label}</span>
+      <span class="adv-cell-icon" aria-hidden="true">${TILE_ICONS[type]}</span>
+      ${tokensHtml}
+    </div>`;
+  }
+
+  // Board space is 700 × 900; the inner frame fills 100,100 to 600,800.
+  function centerOf(id) {
+    const cell = cellOf(id);
+    if (cell.ring === 'outer') {
+      const [r, c] = OUTER_COORDS[id - 1];
+      return [(c - 0.5) * 100, (r - 0.5) * 100];
+    }
+    const [r, c] = INNER_COORDS[id - 1 - Adventure.outer.length];
+    return [120 + (c - 0.5) * 115, 120 + (r - 0.5) * 165];
+  }
+  function renderLinks() {
+    const lines = Adventure.branches.map((br, i) => [[br.gate, br.entry], [br.last, br.exit]].map(([from, to]) => {
+      const [x1, y1] = centerOf(from);
+      const [x2, y2] = centerOf(to);
+      return `<line class="adv-bridge" data-lane="${i + 1}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+    }).join('')).join('');
+    return `<svg class="adv-links" viewBox="0 0 700 900" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>`;
+  }
+
   function renderBoard() {
     const byPos = new Map();
     const atStart = [];
     view.players.forEach((p, index) => {
-      if (!p.position) {
-        atStart.push({ p, index });
-      } else {
+      if (!p.position) atStart.push({ p, index });
+      else {
         if (!byPos.has(p.position)) byPos.set(p.position, []);
         byPos.get(p.position).push({ p, index });
       }
     });
+    const outerCells = Adventure.board.filter(c => c.ring === 'outer').map((c, i) => renderCell(c, OUTER_COORDS[i], byPos)).join('');
+    const innerCells = Adventure.board.filter(c => c.ring === 'inner').map((c, i) => renderCell(c, INNER_COORDS[i], byPos)).join('');
+    const goal = cellOf(Adventure.GOAL);
+    const crowned = byPos.get(goal.id) || [];
+    const startDock = atStart.length
+      ? `<div class="adv-start-dock" aria-label="起点等待区"><span class="adv-start-label">起点</span>${atStart.map(({ p, index }) =>
+          badge(index, view.phase === 'playing' && view.currentPlayer === index, p.role, 'adv-token')
+        ).join('')}</div>`
+      : '';
+    const route = seat === view.currentPlayer ? routeOptions().find(o => o.landing === goal.id) : null;
+    const core = `<div class="adv-cell adv-crown${route ? ' is-landing' : ''}" data-pos="${goal.id}" data-kind="goal" data-ring="goal" style="grid-area:2/2/4/4" title="王冠终点" aria-label="王冠终点"${route ? ` data-action="choose" data-option="${route.id}" data-route="${route.id}" role="button" tabindex="0"` : ''}>
+      <span class="adv-cell-icon" aria-hidden="true">${TILE_ICONS['终点']}</span>
+      <span class="adv-crown-label">终点</span>
+      ${crowned.length ? `<span class="adv-crown-tokens">${crowned.map(({ p, index }) => badge(index, true, p.role, 'adv-token')).join('')}</span>` : startDock}
+    </div>`;
+    return `<div class="adv-stage"><div class="adv-board" role="region" aria-label="冒险棋棋盘">${outerCells}<div class="adv-inner">${innerCells}${core}</div>${renderLinks()}</div></div>`;
+  }
 
-    const activePos = view.phase === 'playing' ? view.players[view.currentPlayer]?.position : null;
-    const cells = Adventure.track.map((type, i) => {
-      const pos = i + 1;
-      const [row, col] = RING_COORDS[i];
-      const kind = TILE_KIND[type] || 'normal';
-      const occupants = byPos.get(pos) || [];
-      const tokensHtml = occupants.length
-        ? `<span class="adv-cell-tokens${occupants.length > 1 ? ' is-multi' : ''}">${occupants.map(({ p, index }) =>
-            badge(index, view.phase === 'playing' && view.currentPlayer === index, p.role, 'adv-token')
-          ).join('')}</span>`
-        : '';
-      const cls = [
-        'adv-cell',
-        occupants.length ? 'has-tokens' : '',
-        activePos === pos ? 'is-current-cell' : '',
-      ].filter(Boolean).join(' ');
-      return `<div class="${cls}" data-pos="${pos}" data-kind="${kind}" style="grid-area:${row}/${col}" title="${pos} 号格 · ${type}" aria-label="第 ${pos} 格 ${type}">
-        <span class="adv-cell-num">${pos}</span>
-        <span class="adv-cell-icon" aria-hidden="true">${TILE_ICONS[type] || TILE_ICONS['普通']}</span>
-        ${tokensHtml}
-      </div>`;
-    }).join('');
-
-    const actor = view.phase === 'finished'
-      ? view.players[view.winner]
-      : view.players[view.currentPlayer];
+  function renderStatus() {
+    const actor = view.phase === 'finished' ? view.players[view.winner] : view.players[view.currentPlayer];
     const actorIndex = view.phase === 'finished' ? view.winner : view.currentPlayer;
     const canRoll = view.phase === 'playing' && view.step === 'roll' && seat === view.currentPlayer;
     const turnText = view.phase === 'finished'
       ? (actor ? `${escape(actor.role)} 获胜` : '本局结束')
       : (actor ? `轮到 · ${escape(actor.role)}` : '进行中');
     const levelLabel = view.level ? `L${view.level}·${levels[view.level - 1]}` : '';
-    const trayCaption = view.phase === 'finished'
-      ? '抵达终点'
-      : rollingDie || Number.isInteger(view.die)
-        ? `掷出 ${lastDieFace} 点`
-        : canRoll
-          ? '点击投骰'
-          : (view.step === 'card' ? '任务结算' : '等待投骰');
-    const noticeText = view.notice
-      ? escape(view.notice)
-      : (canRoll ? '点击下方金色按钮投掷骰子' : '等待当前玩家行动');
-    const startDock = atStart.length
-      ? `<div class="adv-start-dock" aria-label="起点等待区"><span class="adv-start-label">起点</span>${atStart.map(({ p, index }) =>
-          badge(index, view.phase === 'playing' && view.currentPlayer === index, p.role, 'adv-token')
-        ).join('')}</div>`
-      : '';
-
-    const center = `<div class="adv-center">
-      <div class="adv-center-head">
-        <span class="adv-turn-pill">${actorIndex >= 0 && actor ? badge(actorIndex, true, actor.role) : ''}<span>${turnText}</span></span>
-        ${levelLabel ? `<span class="adv-level-tag">${levelLabel}</span>` : ''}
-      </div>
-      <div class="adv-dice-tray${canRoll ? ' is-clickable' : ''}"${canRoll ? ' data-action="roll" role="button" tabindex="0" aria-label="投掷骰子"' : ''}>
-        ${renderDie(lastDieFace, rollingDie)}
-        <span class="adv-tray-caption">${trayCaption}</span>
-      </div>
-      <div class="adv-center-foot">
+    const noticeText = view.notice ? escape(view.notice) : (canRoll ? '点击下方金色按钮投掷骰子' : '等待当前玩家行动');
+    return `<section class="adv-center">
+      <div class="adv-dice-tray${canRoll ? ' is-clickable' : ''}"${canRoll ? ' data-action="roll" role="button" tabindex="0" aria-label="投掷骰子"' : ''}>${renderDie(lastDieFace, rollingDie)}</div>
+      <div class="adv-center-body">
+        <div class="adv-center-head">
+          <span class="adv-turn-pill">${actor ? badge(actorIndex, true, actor.role) : ''}<span>${turnText}</span></span>
+          ${levelLabel ? `<span class="adv-level-tag">${levelLabel}</span>` : ''}
+        </div>
         <p class="adv-notice">${noticeText}</p>
-        ${startDock}
       </div>
-    </div>`;
+    </section>`;
+  }
 
-    return `<div class="adv-stage"><div class="adv-board" role="region" aria-label="冒险棋棋盘">${cells}${center}</div></div>`;
+  function hasPanel() {
+    if (view.phase !== 'playing') return false;
+    if (view.step === 'card') return !!view.card || (!room && true);
+    if (view.step === 'vote') return !!view.vote;
+    return view.step === 'choice' && view.choice?.kind === 'ally' && seat === view.currentPlayer;
   }
 
   function renderDock() {
@@ -298,52 +314,122 @@
     }
     const actor = view.players[view.currentPlayer];
     const mine = seat === view.currentPlayer;
+    const who = escape(actor?.role || '当前玩家');
     if (view.step === 'roll') {
       if (mine) {
-        return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" data-action="roll">${DIE_ICON}<span>投掷骰子</span></button></footer>`;
+        const boost = actor.score >= Adventure.BOOST_COST
+          ? `<button type="button" class="adv-boost-btn" data-action="boost"><b>借力 +1</b><small>${Adventure.BOOST_COST} 分</small></button>` : '';
+        return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" data-action="roll">${DIE_ICON}<span>投掷骰子</span></button>${boost}</footer>`;
       }
-      return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" disabled>${DIE_ICON}<span>等待 ${escape(actor?.role || '当前玩家')} 投骰…</span></button></footer>`;
+      return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" disabled>${DIE_ICON}<span>等待 ${who} 投骰…</span></button></footer>`;
     }
-    if (view.card) {
-      return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" data-action="open-task"><span>查看当前任务</span></button></footer>`;
+    if (mine && routeOptions().length) {
+      const btns = routeOptions().map(o => {
+        const land = cellOf(o.landing);
+        const title = o.id === 'inner' ? cellOf(o.to).lane === 1 ? '内圈快道' : '内圈险道' : '走外圈';
+        return `<button type="button" class="adv-roll-btn adv-route-btn" data-action="choose" data-option="${o.id}" data-route="${o.id}" data-lane="${cellOf(o.to).lane}"><span>${title}</span><small>落在${land.type}</small></button>`;
+      }).join('');
+      return `<footer class="adv-dock">${btns}</footer>`;
     }
-    return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" disabled><span>${escape(actor?.role || '对方')} 正在查看私密卡…</span></button></footer>`;
+    if (hasPanel()) {
+      const label = view.step === 'vote' ? '查看投票' : view.step === 'choice' ? '选择盟友' : '查看当前任务';
+      return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" data-action="open-task"><span>${label}</span></button></footer>`;
+    }
+    if (view.step === 'card' && seat === view.link) {
+      return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" disabled><span>${who} 牵连了你</span></button><button type="button" class="adv-boost-btn" data-action="skip"><b>婉拒</b><small>结束此卡</small></button></footer>`;
+    }
+    const waiting = view.step === 'card' ? `${who} 正在查看私密卡…` : `${who} 正在做选择…`;
+    return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" disabled><span>${waiting}</span></button></footer>`;
   }
 
-  function renderTaskModal() {
-    if (view.phase !== 'playing' || view.step !== 'card' || !view.card || taskMinimized) return '';
+  function modal(type, label, body) {
+    return `<div class="adv-modal-backdrop" role="presentation">
+      <div class="adv-modal" role="dialog" aria-modal="true" aria-label="${escape(label)}">
+        <div class="adv-modal-head">
+          <span class="adv-modal-kind">${TILE_ICONS[type] || TILE_ICONS['事件']}<span>${escape(label)}</span></span>
+          <button type="button" class="adv-modal-peek" data-action="minimize-task">看棋盘</button>
+        </div>
+        ${body}
+      </div>
+    </div>`;
+  }
+
+  function stakeText() {
+    const actor = view.players[view.currentPlayer];
+    const link = view.players[view.link];
+    const inner = cellOf(actor.position)?.ring === 'inner' ? 1 : 0;
+    const friend = actor.ally != null && actor.ally === view.link;
+    const l = escape(link?.role || '');
+    if (view.tile === '事件') return '完成后全员 +2 分，并投票助推一人；跳过则全员 −1 分。';
+    if (view.tile === '挑战') return friend
+      ? `完成：你 +${1 + inner} 格，盟友${l} +1 格。`
+      : `完成：你 +${1 + inner} 格，${l} −1 格。`;
+    if (view.tile === '追击') return friend
+      ? `完成：你 +${2 + inner} 格，盟友${l} +1 格。`
+      : `追击${l}：完成你 +${2 + inner} 格，对方 −2 格 −1 分。`;
+    return `完成：你 +${1 + inner} 格，带${l} 同进 +1 格${view.tile === '岔路' ? '。再出发时可选内外圈' : ''}。`;
+  }
+
+  function renderCard() {
     const actor = view.players[view.currentPlayer];
     const mine = seat === view.currentPlayer;
     const isEvent = view.card.type === '事件';
-    const typeLabel = `L${view.card.level} · ${isEvent ? '全员事件' : '私密' + view.card.type}`;
-    const typeIcon = TILE_ICONS[view.card.type] || TILE_ICONS['事件'];
-    const skipBtn = seat >= 0 ? button('skip', '跳过 −1 分', false, true) : '';
-
+    const typeLabel = `L${view.card.level} · ${view.tile === view.card.type ? (isEvent ? '全员事件' : '私密' + view.card.type) : view.tile + ' · ' + view.card.type}`;
+    const skipBtn = seat >= 0 ? button('skip', isEvent ? '跳过 −1 分' : '跳过 −1 分', false, true) : '';
+    const link = view.players[view.link];
+    const pair = isEvent ? '<span class="adv-link-arrow">→ 全员</span>'
+      : `<span class="adv-link-arrow">${['挑战', '追击'].includes(view.tile) ? 'VS' : '→'}</span>${badge(view.link, false, link.role)}<span>${escape(link.role)}</span>`;
     let body;
     let actions;
     if (local && !isEvent && !revealed) {
       body = `<p class="adv-privacy-hint">请把手机交给 <strong>${escape(actor.role)}</strong>，由本人翻开私密卡。</p>`;
       actions = button('reveal', '我是' + escape(actor.role) + '，查看') + skipBtn;
     } else {
-      const completeBtn = mine ? button('complete', isEvent ? '全员完成 +2 分' : '完成 +2 分 / +1 格') : '';
-      body = `<blockquote class="adv-task-card">${escape(view.card.text)}</blockquote>`;
+      const completeBtn = mine ? button('complete', isEvent ? '完成并投票' : '完成') : '';
+      body = `<blockquote class="adv-task-card">${escape(view.card.text)}</blockquote><p class="adv-stake">${stakeText()}</p>`;
       actions = completeBtn + skipBtn;
     }
+    return modal(view.tile || view.card.type, typeLabel, `<div class="adv-modal-actor">
+          ${badge(view.currentPlayer, true, actor.role)}<span>${escape(actor.role)}</span>${pair}
+        </div>${body}<div class="adv-modal-actions">${actions}</div>`);
+  }
 
-    return `<div class="adv-modal-backdrop" role="presentation">
-      <div class="adv-modal" role="dialog" aria-modal="true" aria-label="${escape(typeLabel)}">
-        <div class="adv-modal-head">
-          <span class="adv-modal-kind">${typeIcon}<span>${escape(typeLabel)}</span></span>
-          <button type="button" class="adv-modal-peek" data-action="minimize-task">看棋盘</button>
-        </div>
-        <div class="adv-modal-actor">
-          ${badge(view.currentPlayer, true, actor.role)}
-          <span>${PartyUI.avatarLabel(view.currentPlayer, actor.role, `${view.currentPlayer + 1} 号 · ${escape(actor.role)}`, roster)}</span>
-        </div>
-        ${body}
-        <div class="adv-modal-actions">${actions}</div>
-      </div>
-    </div>`;
+  function renderAlly() {
+    const actor = view.players[view.currentPlayer];
+    const picks = view.choice.options.map(o => chipButton('choose', o.id, `data-option="${o.id}"`)).join('');
+    return modal('结盟', '结盟', `<div class="adv-modal-actor">${badge(view.currentPlayer, true, actor.role)}<span>${escape(actor.role)} 选一位盟友</span></div>
+      <p class="adv-stake">结盟时双方各 +1 格。之后两轮内，一方完成任务另一方跟着前进；踩到陷阱由盟友分担。</p>
+      <div class="adv-picks">${picks}</div>`);
+  }
+
+  function renderVote() {
+    const vote = view.vote;
+    const duet = vote.kind === 'duet';
+    const total = view.players.length;
+    const pending = vote.voted.length;
+    const title = duet ? '双人默契' : vote.kind === 'boost' ? '投票 · 助推' : '投票 · 拦截';
+    const canVote = seat >= 0 && vote.mine == null;
+    const voter = canVote ? `<div class="adv-modal-actor">${badge(seat, true, view.players[seat].role)}<span>${escape(view.players[seat].role)} ${duet ? '暗选' : '投票'}</span><small class="adv-count">${pending}/${total}</small></div>`
+      : `<p class="adv-privacy-hint">已收到 ${pending}/${total} 票，等待其他人…</p>`;
+    let body;
+    if (duet) {
+      body = `<p class="adv-stake">都选同心：各 +2 格 +1 分。一人抢跑：抢跑者 +2 格，同心者 +1 分。都抢跑：各 −1 格。</p>` +
+        (canVote ? `<div class="adv-modal-actions"><button type="button" class="adv-btn adv-btn-gold" data-action="vote" data-target="share">同心</button><button type="button" class="adv-btn secondary adv-btn-secondary" data-action="vote" data-target="solo">抢跑</button></div>` : '');
+    } else {
+      const effect = vote.kind === 'boost' ? '得票最多的人 +2 格' : '得票最多的人 −2 格';
+      const picks = canVote ? view.players.map((_, i) => i === seat ? '' : chipButton('vote', i, `data-target="${i}"`)).join('') : '';
+      body = `<p class="adv-stake">${effect}，平票各 ${vote.kind === 'boost' ? '+' : '−'}1 格。票数在投完后揭晓。</p>${picks ? `<div class="adv-picks">${picks}</div>` : ''}`;
+    }
+    const close = room && seat === view.currentPlayer && vote.mine != null
+      ? `<div class="adv-modal-actions adv-after">${button('close-vote', '提前结算', false, true)}</div>` : '';
+    return modal('投票', title, voter + body + close);
+  }
+
+  function renderTaskModal() {
+    if (!hasPanel() || taskMinimized) return '';
+    if (view.step === 'vote') return renderVote();
+    if (view.step === 'choice') return renderAlly();
+    return renderCard();
   }
 
   function animatePieces() {
@@ -355,15 +441,25 @@
         if (!after || before === after) return;
         const token = root.querySelector(`.adv-cell[data-pos="${after}"] .adv-token[data-seat="${index}"]`);
         if (!token || typeof token.animate !== 'function' || typeof token.getBoundingClientRect !== 'function') return;
-        const targetCell = root.querySelector(`.adv-cell[data-pos="${after}"]`);
-        const targetRect = targetCell?.getBoundingClientRect?.();
+        const targetRect = root.querySelector(`.adv-cell[data-pos="${after}"]`)?.getBoundingClientRect?.();
         if (!targetRect) return;
+        let path = [];
+        if (rollingDie && Array.isArray(view.trail) && view.trail.length && view.trail[view.trail.length - 1] === after) {
+          path = [before, ...view.trail.slice(0, -1)];
+        } else {
+          path = [before];
+          const forward = Adventure.progressOf(after) > Adventure.progressOf(before);
+          let pos = before;
+          for (let i = 0; i < 8 && pos !== after; i++) {
+            pos = forward ? (pos ? cellOf(pos).next : 1) : cellOf(pos).prev;
+            if (pos === after || pos === 0) break;
+            path.push(pos);
+          }
+          if (pos !== after) path = [before];
+        }
         const frames = [];
-        const direction = Math.sign(after - before);
-        for (let pos = before; pos !== after; pos += direction) {
-          const el = pos > 0
-            ? root.querySelector(`.adv-cell[data-pos="${pos}"]`)
-            : root.querySelector('.adv-start-dock') || root.querySelector('.adv-center');
+        for (const pos of path) {
+          const el = root.querySelector(`.adv-cell[data-pos="${pos || Adventure.GOAL}"]`);
           const rect = el?.getBoundingClientRect?.();
           if (!rect) continue;
           const dx = (rect.left + rect.width / 2) - (targetRect.left + targetRect.width / 2);
@@ -371,9 +467,7 @@
           frames.push({ transform: `translate(${dx}px, ${dy}px) scale(${pos ? 1 : 0.7})` });
         }
         frames.push({ transform: 'translate(0, 0) scale(1)' });
-        if (frames.length > 1) {
-          token.animate(frames, { duration: Math.min(720, frames.length * 105), easing: 'ease-out' });
-        }
+        if (frames.length > 1) token.animate(frames, { duration: Math.min(720, frames.length * 105), easing: 'ease-out' });
       });
     }
     positions = view.players.map(p => p.position);
@@ -398,7 +492,7 @@
     } else if (view.phase === 'setup') {
       root.innerHTML = setup();
     } else {
-      root.innerHTML = renderHud() + renderBoard() + renderDock() + renderTaskModal();
+      root.innerHTML = renderHud() + renderBoard() + renderStatus() + renderDock() + renderTaskModal();
       animatePieces();
     }
     rollingDie = false;
@@ -407,7 +501,14 @@
   function updateLocal() {
     if (local.frozenBy !== null) seat = local.frozenBy;
     else if (local.phase === 'setup') seat = local.players.findIndex(p => !p.agreed);
-    else seat = local.currentPlayer;
+    else if (local.step === 'vote' && local.vote) {
+      const n = local.players.length;
+      seat = local.currentPlayer;
+      for (let i = 0; i < n; i++) {
+        const j = (local.currentPlayer + i) % n;
+        if (local.vote.ballots[j] == null) { seat = j; break; }
+      }
+    } else seat = local.currentPlayer;
     view = Adventure.playerView(local, seat);
     revealed = false;
     render();
@@ -489,6 +590,16 @@
       if (local) consentDraft.clear();
       return move(action, consent);
     }
+    if (action === 'boost') return move('roll', { boost: true });
+    if (action === 'choose') {
+      const raw = target.dataset.option;
+      return move('choose', { option: /^\d+$/.test(raw) ? Number(raw) : raw });
+    }
+    if (action === 'vote') {
+      const raw = target.dataset.target;
+      return move('vote', { voteId: view.vote.id, target: /^\d+$/.test(raw) ? Number(raw) : raw });
+    }
+    if (action === 'close-vote') return move('close-vote', { voteId: view.vote.id });
     if (action === 'reveal') {
       revealed = true;
       return render();
@@ -497,10 +608,11 @@
   };
   root.onkeydown = event => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
-    const target = event.target?.closest ? event.target.closest('[data-action="roll"]') : null;
+    const target = event.target?.closest ? event.target.closest('[data-action="roll"], [data-action="choose"]') : null;
     if (target && target.tagName !== 'BUTTON') {
       event.preventDefault();
-      move('roll');
+      if (target.dataset.action === 'choose') move('choose', { option: target.dataset.option });
+      else move('roll');
     }
   };
 
