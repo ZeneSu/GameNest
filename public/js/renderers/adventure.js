@@ -148,10 +148,14 @@
 
   let seat = 0;
   let roster = [];
+  let spectators = 0;
   let view = local;
   let socket;
   let revealed = false;
   let positions = [];
+  const animations = new Set();
+  let pendingMove = null;
+  const isHost = () => roster.some(p => p.index === seat && p.isHost);
   let targetCount = 2;
   let levelDraft = 1;
   let mapDraft = Adventure.DEFAULT_MAP;
@@ -277,7 +281,7 @@
   function setup() {
     const mode = MODES[view.play] || MODES.couple;
     const modeLine = `<p class="adv-mode-line"><b>${mode.name}</b> · ${view.players.map(p => escape(p.role)).join('、')}</p>`;
-    if (seat !== 0) return `<section class="adv-card"><h2>等待开局</h2>${modeLine}<p>${view.players[seat] ? '你是' + escape(view.players[seat].role) + '。' : ''}等待 1 号玩家选择地图和强度…</p></section>`;
+    if (room && !isHost()) return `<section class="adv-card"><h2>等待开局</h2>${modeLine}<p>${view.players[seat] ? '你是' + escape(view.players[seat].role) + '。' : ''}等待房主选择地图和强度…</p></section>`;
     const chosen = Adventure.maps.find(m => m.id === mapDraft) || Adventure.maps[0];
     const picks = Adventure.maps.map(m => `<button type="button" class="adv-map-pick secondary${m.id === chosen.id ? ' is-picked' : ''}" data-action="pick-map" data-map="${m.id}" aria-pressed="${m.id === chosen.id}">
         ${miniMap(m)}<span class="adv-map-copy"><b>${m.name}</b><small>${m.tagline}</small></span>
@@ -287,7 +291,7 @@
       ${modeLine}
       <div class="adv-map-picks" role="group" aria-label="地图">${picks}</div>
       <p class="adv-map-blurb">${chosen.blurb}</p>
-      <label class="adv-field"><span>强度</span><select id="level">${levels.map((title, i) =>
+      <label class="adv-field"><span>强度</span><select id="level">${levels.slice(0, view.maxLevel ?? 3).map((title, i) =>
         `<option value="${i + 1}"${levelDraft === i + 1 ? ' selected' : ''}>L${i + 1} · ${title}</option>`
       ).join('')}</select></label>
       ${button('level', '进入' + chosen.name)}
@@ -616,7 +620,8 @@
       if (local) {
         return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" data-action="replay">${DIE_ICON}<span>${winner ? winnerName() + ' 获胜 · 再来一局' : '本局结束 · 再来一局'}</span></button></footer>`;
       }
-      return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" disabled><span>${winner ? winnerName() + ' 获胜' : '本局结束'}</span></button></footer>`;
+      const restart = isHost() ? button('restart', '再来一局', roster.length + spectators < 2) : '';
+      return `<footer class="adv-dock">${restart}${button('lobby', '返回房间', false, true)}</footer>`;
     }
     const actor = view.players[view.currentPlayer];
     const mine = seat === view.currentPlayer;
@@ -734,7 +739,7 @@
       const others = local && !isEvent ? [view.link, ...(view.card.also || [])].filter((i, k, all) => i != null && all.indexOf(i) === k) : [];
       const decline = others.length ? `<div class="adv-declines">${others.map(i => `<button type="button" class="secondary" data-action="decline" data-seat="${i}">${escape(view.players[i].role)}婉拒</button>`).join('')}</div>` : '';
       body = `<blockquote class="adv-task-card">${escape(view.card.text)}</blockquote><p class="adv-stake">${stakeText()}${show}</p>${decline}`;
-      actions = completeBtn + skipBtn;
+      actions = completeBtn + (mine ? button('redrawTask', '换一题', false, true) : '') + skipBtn;
     }
     return modal(view.tile || view.card.type, typeLabel, `<div class="adv-modal-actor">
           ${badge(view.currentPlayer, true, actor.role)}<span>${escape(actor.role)}</span>${pair}${relation}
@@ -835,11 +840,17 @@
     return renderCard();
   }
 
+  function cancelAnimations() {
+    for (const animation of animations) animation.cancel();
+    animations.clear();
+  }
+
   function animatePieces() {
     const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!reduced && positions.length && typeof root.querySelector === 'function') {
       view.players.forEach((p, index) => {
-        const before = positions[index] ?? 0;
+        const roll = view.lastRoll;
+        const before = roll?.revision === view.revision && roll.seat === index ? roll.from : positions[index] ?? 0;
         const after = p.position;
         if (!after || before === after) return;
         const token = root.querySelector(`.adv-cell[data-pos="${after}"] .adv-token[data-seat="${index}"]`);
@@ -874,7 +885,10 @@
           frames.push({ transform: `translate(${dx}px, ${dy}px) scale(${pos ? 1 : 0.7})` });
         }
         frames.push({ transform: 'translate(0, 0) scale(1)' });
-        if (frames.length > 1) token.animate(frames, { duration: Math.min(720, frames.length * 105), easing: 'ease-out' });
+        if (frames.length > 1) {
+          const animation = token.animate(frames, { duration: Math.min(720, frames.length * 105), easing: 'ease-out' });
+          if (animation) animations.add(animation);
+        }
       });
     }
     positions = view.players.map(p => p.position);
@@ -903,6 +917,7 @@
   }
 
   function render() {
+    cancelAnimations();
     M = Adventure.mapOf(view);
     syncRules();
     syncRollTracking();
@@ -951,20 +966,35 @@
   function move(action, extra = {}) {
     const intent = { action, revision: view.revision, ...extra };
     status.textContent = '';
-    if (room) return send('game_move', intent);
+    if (room) {
+      if (pendingMove || seat < 0) return;
+      intent.action = { complete: 'completeTask', skip: 'skipTask' }[action] || action;
+      // getRandomValues is available on LAN HTTP origins too.
+      intent.clientActionId = crypto.getRandomValues(new Uint32Array(4)).join('-');
+      pendingMove = intent;
+      return send('game_move', intent);
+    }
     if (Adventure.handleMove(intent, local, seat)) return;
     updateLocal();
   }
 
-  freeze.onclick = () => move(view.frozenBy === null ? 'freeze' : 'resume');
+  freeze.onclick = () => view.roomFrozen ? send('common:unfreeze') : move(view.frozenBy === null ? 'freeze' : 'resume');
   root.onchange = event => {
     if (event.target.id === 'count') {
       const v = event.target.value;
+      if (room && v !== 'party' && Number(v) < roster.length) {
+        status.textContent = '人数不能少于当前人数。';
+        return render();
+      }
       playDraft = v === 'party' ? 'party' : Adventure.modeFor(Number(v)) || 'couple';
       targetCount = playDraft === 'party' ? Math.max(MODES.party.min, Math.min(MODES.party.max, roster.length > 2 ? roster.length : 5)) : MODES[playDraft].count;
       if (room) { send('set_option', { key: 'play', value: playDraft }); send('set_option', { key: 'count', value: targetCount }); }
       render();
     } else if (event.target.id === 'party-count') {
+      if (room && Number(event.target.value) < roster.length) {
+        status.textContent = '人数不能少于当前人数。';
+        return render();
+      }
       targetCount = Number(event.target.value);
       if (room) send('set_option', { key: 'count', value: targetCount });
       render();
@@ -1018,6 +1048,8 @@
     if (action === 'ready') return send('player_ready');
     if (room && action === 'start' && !PartyUI.begin('正在开局')) return;
     if (action === 'start') return send('start_game');
+    if (action === 'restart') return send('game_restart');
+    if (action === 'lobby') return send('return_to_room');
     if (action === 'level') return move(action, { level: Number(document.getElementById('level').value), map: mapDraft });
     if (action === 'boost') return move('roll', { boost: true });
     if (action === 'choose') {
@@ -1082,6 +1114,8 @@
     socket.onopen = () => send('join_room', { roomId: room, resumeToken, game: 'adventure' });
     socket.onmessage = event => {
       const msg = JSON.parse(event.data);
+      if (['game_started', 'game_state'].includes(msg.type) &&
+          (!msg.state || (view && msg.state.revision <= view.revision))) return;
       if (msg.type === 'kicked' || (msg.type === 'error' && !joined) ||
           (msg.type === 'room_joined' && (msg.game !== 'adventure' || msg.resumeToken !== resumeToken))) {
         socket.onclose = null;
@@ -1093,8 +1127,9 @@
         status.textContent = '座位已失效，请回大厅重新加入。';
         return;
       }
-      if (msg.type === 'error') {
-        status.textContent = msg.message;
+      if (msg.type === 'error' || msg.type === 'common:error') {
+        pendingMove = null;
+        status.textContent = msg.message || msg.code;
         return;
       }
       if (msg.type === 'room_joined') {
@@ -1109,13 +1144,31 @@
         seat = msg.playerIndex;
       }
       if (msg.players) roster = msg.players;
+      if (msg.spectators) spectators = msg.spectators.length;
+      if (msg.type === 'host_changed') {
+        for (const p of roster) p.isHost = p.index === msg.hostIndex;
+        if (view) render();
+      }
+      if (msg.type === 'room_update' && msg.phase === 'lobby') {
+        view = Adventure.createState();
+        pendingMove = null;
+        positions = [];
+      }
       if (msg.options) {
         const c = msg.options.count;
         if (Number.isInteger(c) && c >= 2 && c <= MODES.party.max) targetCount = c;
+        else targetCount = Math.max(2, roster.length);
         playDraft = msg.options.play === 'party' ? 'party' : Adventure.modeFor(targetCount);
       }
       if (['room_joined', 'game_started', 'game_state'].includes(msg.type)) {
+        const joinedNow = msg.type === 'room_joined';
+        if (joinedNow || msg.state?.phase === 'setup' || msg.state?.revision !== view?.revision + 1) {
+          positions = [];
+          lastRevision = null;
+        }
         view = msg.state || Adventure.createState();
+        if (pendingMove && view.revision !== pendingMove.revision) pendingMove = null;
+        if (joinedNow && pendingMove) send('game_move', pendingMove);
         status.textContent = '';
         PartyUI.syncBoardSwitch?.({
           socket,
@@ -1125,6 +1178,8 @@
           isHost: !!roster.find(p => p.index === seat)?.isHost,
           visible: view.frozenBy == null,
         });
+        render();
+      } else if (view?.phase === 'finished' && (msg.players || msg.spectators)) {
         render();
       } else if (view?.phase === 'lobby' && msg.players) {
         PartyUI.syncBoardSwitch?.({
@@ -1139,6 +1194,7 @@
       }
     };
     socket.onclose = () => {
+      cancelAnimations();
       document.body?.classList?.remove('adv-in-game');
       root.replaceChildren();
       freeze.hidden = true;

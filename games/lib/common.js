@@ -12,7 +12,8 @@ const countPresets = { 2: '2p_pair', 3: '3p_hwb', 4: '4p_swap', many: 'many' };
 function create(game, rules, mode = 'swap') {
   const normalized = PartyMode.normalize(mode, 'swap');
   const settings = { mode: normalized, preset: normalized === 'couple' ? 'couple' : '3p_hwb', intensity: 'medium', started: false, frozenBy: null };
-  if (autoRoles[game] || ['truthdare', 'pairquiz', 'partyludo', 'peachslots', 'posedice', 'partywheel'].includes(game)) {
+  if (game === 'adventure') settings.intensity = 'heavy'; // The host selects L1–L3 in setup.
+  if (autoRoles[game] || ['truthdare', 'pairquiz', 'partyludo', 'peachslots', 'posedice', 'partywheel', 'adventure'].includes(game)) {
     settings.limits = { min: rules.minPlayers, max: rules.maxPlayers };
   }
   return settings;
