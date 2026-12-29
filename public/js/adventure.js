@@ -167,7 +167,7 @@ const Adventure = (() => {
     if (done.ally != null) {
       done.allyLeft -= 1;
       if (done.allyLeft <= 0) {
-        state.notice += ' · ' + done.role + '同盟结束';
+        state.notice += ' · ' + done.role + '的同盟到期';
         breakAlly(state, state.currentPlayer);
       }
     }
