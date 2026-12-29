@@ -15,7 +15,7 @@
     hold: '选一列保留，另外两列重新转动。',
     double: `本次完成可获得 ${rules.DOUBLE_POINTS} 点（上限 ${rules.WIN_SCORE}）。`,
     swap: currentMode() === 'couple'
-      ? `本轮已重新配对，改由另一位执行（完成仍计入当前摇奖者 +${rules.BASE_POINTS}）。`
+      ? `本轮已重新配对，双人时互换执行者（完成仍计入当前摇奖者 +${rules.BASE_POINTS}）。`
       : `本轮已重新配对，双人时交换执行者（完成仍计入当前摇奖者 +${rules.BASE_POINTS}）。`,
   };
   const credit = '<a class="ps-credit" href="/peachslots-LICENSE.txt">转轮 · Johannes Kronmüller · MIT</a>';
@@ -23,6 +23,10 @@
     .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   let root, state, me, deck, loading, roles, cap, frozen = false;
   let animations = [];
+
+  function setInGame(active) {
+    document.body?.classList?.toggle('ps-in-game', !!active);
+  }
 
   function load() {
     if (loading) return;
@@ -83,6 +87,7 @@
   }
 
   function restore() {
+    const freshEntry = typeof PartyUI !== 'undefined' && typeof PartyUI.consumeFreshLocal === 'function' && PartyUI.consumeFreshLocal();
     let saved;
     try {
       saved = JSON.parse(localStorage.getItem(saveKey));
@@ -92,7 +97,11 @@
     if (![2, 3, 4].includes(saved?.count) || !rules.levels.includes(saved.cap)) return setup();
     roles = localRoles(saved.count);
     cap = saved.cap;
-    if (!validGame(saved.state, saved.count)) return setup();
+    if (freshEntry || saved.state?.winner !== null || !validGame(saved.state, saved.count)) {
+      state = null;
+      if (freshEntry || saved.state?.winner !== null) save();
+      return setup();
+    }
     state = saved.state;
     document.getElementById('psFreeze').hidden = false;
     draw(null);
@@ -100,19 +109,25 @@
 
   function setup() {
     state = null;
+    setInGame(false);
     const isCouple = currentMode() === 'couple';
     const defaultCount = roles ? roles.length : (isCouple ? 2 : 3);
-    root.innerHTML = `<section class="ps-panel">
-      <img class="ps-cover" alt="" src="/assets/party/peachslots.webp">
-      <h1>桃色老虎机</h1>
-      <p>18+ · 先约定边界。每次互动都需双方同意，任何人可暂停。</p>
-      <label>同屏人数 <select id="psCount">${[2, 3, 4].map(n =>
-        `<option${n === defaultCount ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
-      <p id="psSeats"></p>
-      <label>共同上限 <select id="psCap"><option value="light">轻松 · 隔空互动</option>
-        <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲吻</option></select></label>
-      <p>按参与者能接受的最低档选择。当前摇奖者完成加 ${rules.BASE_POINTS}（双倍加 ${rules.DOUBLE_POINTS}），跳过不扣分，先到 ${rules.WIN_SCORE} 获胜。</p>
-      <button class="ps-primary">开始轮玩</button>${credit}</section>`;
+    root.innerHTML = `<section class="ps-panel ps-slots ps-slots-setup">
+      <div class="ps-setup-hero"><img class="ps-cover" alt="" src="/assets/party/peachslots.webp"></div>
+      <div class="ps-setup-title">
+        <h1>桃色老虎机</h1>
+        <p class="ps-setup-sub">18+ · 先约定边界。每次互动都需双方同意，任何人可暂停。</p>
+      </div>
+      <div class="ps-setup-fields">
+        <label class="ps-setup-row"><span>同屏人数</span><select id="psCount">${[2, 3, 4].map(n =>
+          `<option${n === defaultCount ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+        <p id="psSeats"></p>
+        <label class="ps-setup-row"><span>共同上限</span><select id="psCap"><option value="light">轻松 · 隔空互动</option>
+          <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲吻</option></select></label>
+      </div>
+      <p class="ps-setup-rule">按参与者能接受的最低档选择。当前摇奖者完成加 ${rules.BASE_POINTS}（双倍加 ${rules.DOUBLE_POINTS}），跳过不扣分，先到 ${rules.WIN_SCORE} 获胜。</p>
+      <footer class="ps-dock"><button class="ps-primary ps-gold-btn">开始轮玩</button></footer>
+      <div class="ps-foot">${credit}</div></section>`;
     const count = root.querySelector('#psCount');
     const intensity = root.querySelector('#psCap');
     if (roles) count.value = String(roles.length);
@@ -165,8 +180,9 @@
 
   function spin(previous) {
     const reels = root.querySelectorAll('.ps-strip');
-    if (!reels[0].animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (!reels[0]?.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     const controls = root.querySelector('.ps-result');
+    const machine = root.querySelector('.ps-machine');
     const running = [];
     reels.forEach((strip, i) => {
       const target = state.task.words[i];
@@ -181,26 +197,30 @@
         { top: -(tape.length - 1) * 100 + '%', filter: 'blur(0)' },
       ], { duration: factor * 750, easing: 'ease-in-out', fill: 'forwards' });
       if (frozen) animation.pause();
-      running.push(animation);
+      running.push({ animation, reel: strip.parentElement });
     });
-    animations = running;
+    animations = running.map(entry => entry.animation);
     if (!running.length) return;
-    controls.hidden = true;
+    machine?.classList?.add('is-spinning');
+    if (controls) controls.hidden = true;
     const progress = root.querySelector('.ps-progress');
     let stopped = reels.length - running.length;
     function update() {
-      progress.textContent = `转动中 · 已停 ${stopped} / ${reels.length} 列`;
+      if (progress) progress.textContent = `转动中 · 已停 ${stopped} / ${reels.length} 列`;
     }
     update();
-    Promise.allSettled(running.map(animation => animation.finished.then(() => {
-      if (animations !== running) return;
+    const batch = animations;
+    Promise.allSettled(running.map(({ animation, reel }) => animation.finished.then(() => {
+      if (animations !== batch) return;
       stopped++;
+      reel?.classList?.add('is-landed');
       update();
     }))).then(() => {
-      if (animations !== running) return;
+      if (animations !== batch) return;
       animations = [];
-      progress.textContent = '';
-      controls.hidden = false;
+      machine?.classList?.remove('is-spinning');
+      if (progress) progress.textContent = '';
+      if (controls) controls.hidden = false;
     });
   }
 
@@ -217,21 +237,27 @@
 
   function draw(previous) {
     if (local) save();
+    setInGame(true);
     const { task, scores, currentPlayer, winner } = state;
     const active = local || me === currentPlayer;
     const done = winner !== null;
     const waiting = rules.participates(task, me)
-      ? '<button data-action="skip">跳过</button>' : '等待当前玩家操作';
+      ? '<button class="ps-ghost-btn" data-action="skip">跳过</button><span class="ps-waiting-pill">等待当前玩家确认</span>'
+      : '<span class="ps-waiting-pill">等待当前玩家操作</span>';
     const mode = currentMode();
     const isCouple = mode === 'couple';
     const swapTitle = isCouple ? '确认换位' : '确认换搭档';
     const points = task ? rules.pointsFor(task) : rules.BASE_POINTS;
-    const action = task?.swap
-      ? `<button data-action="skip">跳过</button><button data-action="confirm_swap">${swapTitle}</button>`
-      : task ? `<div>${specialControls(task)}</div>
-      <button data-action="skip">跳过</button>
-      <button class="ps-primary" data-action="complete">已完成（${name(currentPlayer, false)} +${points}）</button>`
-      : '<button class="ps-primary" data-action="spin">转动三列</button>';
+    const specialBar = task ? specialControls(task) : '';
+    const dockActions = done
+      ? (local ? '<button class="ps-primary ps-gold-btn" data-again>重新开局</button>' : '')
+      : !active
+        ? waiting
+        : task?.swap
+          ? `<button class="ps-ghost-btn" data-action="skip">跳过</button><button class="ps-primary ps-gold-btn" data-action="confirm_swap">${swapTitle}</button>`
+          : task
+            ? `<button class="ps-ghost-btn" data-action="skip">跳过</button><button class="ps-primary ps-gold-btn" data-action="complete">已完成（${name(currentPlayer, false)} +${points}）</button>`
+            : '<button class="ps-primary ps-gold-btn" data-action="spin">✦ 转动三列</button>';
     const effect = task?.swap
       ? `待确认：本轮改由 ${name(task.swap.actor, false)} 执行，搭档为 ${name(task.swap.partner, false)}。完成仍计入当前摇奖者（${name(currentPlayer, false)}）+${points}。`
       : (task?.special === 'swap' && isCouple ? `本轮已重新配对，改由另一位执行（完成仍计入当前摇奖者 +${points}）。` : effects[task?.special]);
@@ -242,24 +268,37 @@
         ? `${name(last.seat, false)} 完成${last.double ? '双倍' : ''}任务，欲望值 +${last.delta}（当前 ${last.total} / ${rules.WIN_SCORE}）`
         : `已跳过本轮，${name(last.seat, false)} 欲望值不变（${last.total} / ${rules.WIN_SCORE}）`}</p>`
       : '';
-    root.innerHTML = `<section class="ps-panel">
-      <small>桃色老虎机 · 欲望值先到 ${rules.WIN_SCORE} 获胜</small>
-      <h2>${done ? (winner === -1 ? '本局结束' : name(winner) + ' 获胜') : '轮到 ' + name(currentPlayer)}</h2>
-      <div class="ps-scores">${scores.map((score, i) => state.left[i] ? '' :
-        `<div class="${i === currentPlayer ? 'ps-active' : ''}">${name(i)} <b>${score}</b> / ${rules.WIN_SCORE}
+    const activeCount = scores.reduce((count, _s, i) => count + (state.left[i] ? 0 : 1), 0) || 1;
+    const marquee = done
+      ? '✦ 本局已决出胜负 ✦'
+      : task
+        ? `${tiers[task.tier]}档 · ${name(task.actor, false)} → ${name(task.partner, false)}${specialName ? ' · ' + specialName : ''}`
+        : `待摇奖 · 完成 +${rules.BASE_POINTS} / 双倍 +${rules.DOUBLE_POINTS}`;
+    root.innerHTML = `<section class="ps-panel ps-slots ps-slots-play">
+      <header class="ps-head">
+        <small class="ps-eyebrow">桃色老虎机 · 欲望值先到 ${rules.WIN_SCORE} 获胜</small>
+        <h2>${done ? (winner === -1 ? '本局结束' : name(winner) + ' 获胜') : '轮到 ' + name(currentPlayer)}</h2>
+      </header>
+      <div class="ps-scores" style="--ps-players:${activeCount}">${scores.map((score, i) => state.left[i] ? '' :
+        `<div class="${i === currentPlayer ? 'ps-active' : ''}"><div class="ps-score-row"><span class="ps-score-name">${name(i)}</span><span class="ps-score-val"><b>${score}</b>/${rules.WIN_SCORE}</span></div>
           <progress value="${score}" max="${rules.WIN_SCORE}" aria-label="欲望值"></progress></div>`).join('')}</div>
-      ${feedback}
-      <div class="ps-machine">${columns.map((label, i) => `<div><small>${label}</small>
-        <div class="ps-reel"><div class="ps-strip"><span>${task ? escape(task.words[i]) : '✦'}</span></div></div></div>`).join('')}</div>
-      <div class="ps-progress" role="status"></div>
-      <div class="ps-result" aria-live="polite">
-        ${task ? `<small>${tiers[task.tier]} · ${name(task.actor, false)} → ${name(task.partner, false)}</small>
-          <p>${escape(task.words.join(' · '))}</p>
-          ${task.special ? `<p class="ps-effect">✦ ${specialName} · ${task.used ? '已使用' : effect}</p>` : ''}` : ''}
-        ${done ? (local ? '<button data-again>重新开局</button>' : '') : active ? action : waiting}
+      <div class="ps-cabinet"${task?.special ? ` data-special="${escape(task.special)}"` : ''}>
+        <div class="ps-marquee"><span class="ps-marquee-dot" aria-hidden="true"></span><span class="ps-marquee-text">${marquee}</span><span class="ps-marquee-dot" aria-hidden="true"></span></div>
+        <div class="ps-machine">${columns.map((label, i) => `<div class="ps-col"><small>${label}</small>
+          <div class="ps-reel"><div class="ps-strip"><span${task ? '' : ' class="ps-idle-mark"'}>${task ? escape(task.words[i]) : '✦'}</span></div></div></div>`).join('')}</div>
+        <div class="ps-progress" role="status"></div>
+        ${feedback}
       </div>
-      <small>18+ · 双方自愿，随时暂停。当前摇奖者完成加 ${rules.BASE_POINTS}（双倍加 ${rules.DOUBLE_POINTS}），跳过不扣分，先到 ${rules.WIN_SCORE} 获胜。</small>
-      ${credit}</section>`;
+      <div class="ps-result" aria-live="polite">
+        ${task ? `<div class="ps-readout">
+          <small class="ps-readout-meta">${tiers[task.tier]} · ${name(task.actor, false)} → ${name(task.partner, false)}</small>
+          <p class="ps-readout-phrase">${escape(task.words.join(' · '))}</p>
+          ${task.special ? `<p class="ps-effect">✦ ${specialName} · ${task.used ? '已使用' : effect}</p>` : ''}
+        </div>` : `<p class="ps-idle-hint">${done ? '本局已结束，可重新开局再来一轮。' : '按下底部金色按钮，随机组合地点、动作与部位。'}</p>`}
+        ${active && !done && !task?.swap && specialBar ? `<div class="ps-special-bar">${specialBar}</div>` : ''}
+        ${dockActions ? `<footer class="ps-dock">${dockActions}</footer>` : ''}
+      </div>
+      <div class="ps-foot"><small>18+ · 双方自愿，随时暂停 · 完成 +${rules.BASE_POINTS}（双倍加 ${rules.DOUBLE_POINTS}），跳过不扣分</small>${credit}</div></section>`;
     root.querySelectorAll('[data-action]').forEach(button => {
       button.onclick = () => {
         if (button.dataset.action !== 'confirm_swap') return move(button.dataset.action);
@@ -290,6 +329,7 @@
   function reset() {
     for (const animation of animations) animation.cancel();
     animations = [];
+    setInGame(false);
     root = state = null;
   }
 

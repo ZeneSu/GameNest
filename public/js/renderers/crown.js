@@ -90,6 +90,7 @@
   }
 
   function restore() {
+    const freshEntry = typeof PartyUI !== 'undefined' && typeof PartyUI.consumeFreshLocal === 'function' && PartyUI.consumeFreshLocal();
     let saved = null;
     try {
       if (typeof localStorage !== 'undefined') saved = JSON.parse(localStorage.getItem(saveKey));
@@ -101,7 +102,16 @@
     if (Array.isArray(saved?.draftNames)) {
       draftNames = saved.draftNames.slice(0, 4).map(v => typeof v === 'string' ? v.slice(0, 12) : '');
     }
-    if (!validSaved(saved)) return setup();
+    if (freshEntry || !validSaved(saved)) {
+      if (freshEntry) {
+        delete table.roles;
+        names = null;
+        cursor = 0;
+        king = null;
+        save();
+      }
+      return setup();
+    }
     names = saved.names.slice();
     if (!draftNames.length) draftNames = names.slice();
     Object.assign(table, saved.state, { _mode: currentMode() });
@@ -191,8 +201,12 @@
   }
 
   function name(i) {
-    const safe = escape(names[i]);
-    return PartyUI.avatarLabel(i, names[i], safe + ' · ' + view.roles[i]);
+    const raw = local
+      ? names[i]
+      : (window.roomCommon?.seats?.find(p => p.index === i)?.nickname || window.getPlayerName?.(i) || ('玩家 ' + (i + 1)));
+    const safe = escape(raw);
+    const role = view.roles?.[i];
+    return PartyUI.avatarLabel(i, raw, role ? safe + ' · ' + role : safe);
   }
 
   function handoff() {
@@ -230,8 +244,15 @@
     if (view.phase === 'execute') {
       const { targets, text } = view.command;
       const called = local || targets.includes(view.mine?.number);
-      const reveal = local ? targets.map(n => n + ' 号 · ' + name(seatFor(n))).join('<br>') :
-        `我是 ${view.mine?.number} 号 · ${called ? '被点中，自愿亮号' : '本轮旁观'}`;
+      const revealedTargets = !local && Array.isArray(view.revealed) && view.revealed.length
+        ? view.revealed.map(({ target, number, seat }) => (target ?? number) + ' 号 · ' + name(seat)).join('<br>')
+        : '';
+      const mineLine = view.mine
+        ? `我是 ${view.mine.number} 号 · ${called ? '被点中，自愿亮号' : '本轮旁观'}`
+        : '观战中';
+      const reveal = local
+        ? targets.map(n => n + ' 号 · ' + name(seatFor(n))).join('<br>')
+        : (revealedTargets ? revealedTargets + '<br>' + mineLine : mineLine);
       const confirmHint = local
         ? '<p class="royal-note">双方当面确认后点击完成，即可结束本轮。</p>'
         : called

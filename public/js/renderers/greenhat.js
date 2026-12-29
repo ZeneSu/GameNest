@@ -26,6 +26,7 @@
   let busy = false;
   let concealed = false;
   let leaving = false;
+  let lobbyDraft = null;
 
   function button(action, text, disabled = false) {
     return `<button data-action="${action}" ${disabled ? 'disabled' : ''}>${text}</button>`;
@@ -178,20 +179,32 @@
     if (!view || !me || leaving || pendingStop) return;
     freeze.hidden = ['frozen', 'ending'].includes(view.phase);
     stop.hidden = view.phase !== 'frozen';
-    // Keep an online player's unfinished form when the partner confirms first.
-    const form = board.querySelector('#consentBoth') && !view.shared && board.dataset.session === view.session &&
-      board.dataset.revision === String(view.revision);
-    const inputs = form ? [...board.querySelectorAll('input, select')] : [];
+    if (!['lobby', 'frozen'].includes(view.phase) || (lobbyDraft && lobbyDraft.session !== view.session)) {
+      lobbyDraft = null;
+    }
     board.innerHTML = '<section>' + content(me.isHost) + '</section>';
     board.dataset.session = view.session;
     board.dataset.revision = view.revision;
-    if (form && board.querySelector('#consentBoth')) {
-      board.querySelectorAll('input, select').forEach((field, index) => {
-        if (field.type === 'checkbox') field.checked = inputs[index].checked;
-        else field.value = inputs[index].value;
+    if (lobbyDraft && lobbyDraft.session === view.session && board.querySelector('#consentBoth')) {
+      const lvl = board.querySelector('#level');
+      if (lvl && lobbyDraft.level) lvl.value = String(lobbyDraft.level);
+      board.querySelectorAll('[name=blocked]').forEach(input => {
+        input.checked = lobbyDraft.blocked.includes(input.value);
       });
+      const consentBox = board.querySelector('#consentBoth');
+      if (consentBox) consentBox.checked = !!lobbyDraft.consentBoth;
     }
   }
+
+  board.onchange = () => {
+    if (!view || view.phase !== 'lobby' || !board.querySelector('#consentBoth')) return;
+    lobbyDraft = {
+      session: view.session,
+      level: Number(document.getElementById('level')?.value || 1),
+      blocked: [...board.querySelectorAll('[name=blocked]:checked')].map(input => input.value),
+      consentBoth: !!document.getElementById('consentBoth')?.checked,
+    };
+  };
 
   function send(type, data) {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, data }));
@@ -224,6 +237,7 @@
         adult: true,
         voluntary: true,
       };
+      lobbyDraft = null;
       return submit(action, data);
     }
     if (['wish', 'reply', 'react'].includes(action)) {
@@ -294,10 +308,14 @@
 
   function connect() {
     if (PartyUI.redirecting) return;
+    if (retry && typeof clearTimeout === 'function') clearTimeout(retry);
+    retry = null;
+    if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) return;
     let token;
     try { token = sessionStorage.getItem('greenhat-' + room); } catch {}
     if (room !== null && (!/^\d{6}$/.test(room) || !token)) return fail('无法恢复座位，请检查会话存储。');
     let joined = false;
+    busy = false;
     status.textContent = '正在连接房间…';
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
     socket.onopen = () => room === null
@@ -378,9 +396,12 @@
       }
     };
     socket.onclose = () => {
+      busy = false;
       fail('连接中断，正在重连…');
       retry = setTimeout(connect, 1200);
     };
   }
+  window.addEventListener('online', connect);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !leaving) connect(); });
   connect();
 })();

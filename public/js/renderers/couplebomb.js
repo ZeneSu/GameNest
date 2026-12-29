@@ -54,7 +54,7 @@
     const isCouple = mode === 'couple';
     const backHref = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', mode) : '/';
     root.innerHTML = `<section class="gc gc-setup">
-      <a href="${backHref}">返回大厅</a><h1>数字炸弹</h1>${isCouple ? '情侣模式 · 双人同屏不传机' : '情侣绿帽版 · 同屏不传机'}
+      <a href="${backHref}">返回大厅</a><h1>数字炸弹</h1>${isCouple ? '情侣模式 · 同屏不传机' : '情侣绿帽版 · 同屏不传机'}
       ${consent}<details data-rules><summary>玩法与边界</summary>${rules}</details>
       <label>人数 <select id="cbCount"><option>2</option><option>3</option><option>4</option></select></label>
       <label>全员上限 <select id="cbCap"><option value="light">轻松 · 隔空</option>

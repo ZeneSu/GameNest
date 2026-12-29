@@ -134,3 +134,4 @@
 }
 :root[data-theme="light"] .royal-order b { color: #6B1829; }
 :root[data-theme="light"] #royalFreeze { background: transparent; color: #6B1829; border-color: #6b182938; }
+:root[data-theme="light"] #royalFreeze:hover { background: #EFE4D8; color: #6B1829; border-color: #6B1829; }

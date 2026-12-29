@@ -67,6 +67,7 @@
   }
 
   function restore() {
+    const freshEntry = typeof PartyUI !== 'undefined' && typeof PartyUI.consumeFreshLocal === 'function' && PartyUI.consumeFreshLocal();
     let saved;
     try {
       saved = JSON.parse(localStorage.getItem(saveKey));
@@ -76,7 +77,12 @@
     if (![2, 3, 4].includes(saved?.count) || !PartyWheel.tiers.includes(saved.cap)) return setup();
     roles = localRoles(saved.count);
     cap = saved.cap;
-    if (!validGame(saved.state, saved.skips, saved.count)) return setup();
+    if (freshEntry || saved.state?.winner !== null || !validGame(saved.state, saved.skips, saved.count)) {
+      state = null;
+      localSkips = null;
+      if (freshEntry || saved.state?.winner !== null) save();
+      return setup();
+    }
     state = saved.state;
     localSkips = saved.skips;
     document.getElementById('pwFreeze').hidden = false;

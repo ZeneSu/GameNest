@@ -200,21 +200,65 @@ dialog.party-switch-dialog .party-switch-item strong { font-size: 14px; }
 dialog.party-switch-dialog .party-switch-item small { font-size: 12px; color: var(--text-muted, #c5ad91); }
 dialog.party-switch-dialog .party-switch-item.is-current { border-color: var(--accent, #dfc086); opacity: 0.72; }
 dialog.party-switch-dialog .party-switch-item:disabled { opacity: 0.48; cursor: default; }
+body > nav .party-switch-nav,
+button.party-switch-nav,
 .party-switch-nav {
+  width: auto;
+  min-height: 36px;
   padding: 6px 12px;
   border-radius: 10px;
-  border: 1px solid var(--border, #dfc08645);
+  border: 1px solid var(--border, #dfc08666);
   background: transparent;
   color: var(--accent, #dfc086);
   font: 600 13px/1.2 inherit;
+  white-space: nowrap;
   cursor: pointer;
+}
+:root[data-theme="light"] dialog.party-switch-dialog .party-switch-random {
+  background: #6B1829;
+  color: #FFFCF7;
+  border-color: #6B1829;
+}
+:root[data-theme="light"] .party-switch-sub,
+:root[data-theme="light"] dialog.party-switch-dialog .party-switch-item small {
+  color: #6C4E54;
 }
 :root[data-theme="light"] dialog.party-switch-dialog .party-switch-item {
   background: #F7F2EB;
   color: #261016;
   border-color: #6b182930;
 }
-:root[data-theme="light"] .party-switch-nav {
+:root[data-theme="light"] body > nav {
+  background: #F7F2EB;
+  color: #261016;
+}
+:root[data-theme="light"] body > nav a,
+:root[data-theme="light"] body > nav strong {
   color: #6B1829;
-  border-color: #6b182940;
+}
+:root[data-theme="light"] body > nav button.secondary {
+  background: #FFFCF7;
+  color: #6B1829;
+  border-color: #6b182955;
+}
+:root[data-theme="light"] body > nav .party-switch-nav,
+:root[data-theme="light"] button.party-switch-nav,
+:root[data-theme="light"] .party-switch-nav {
+  background: #FFFCF7;
+  color: #6B1829;
+  border-color: #6b182966;
+}
+:root[data-theme="light"] body > nav .party-switch-nav:hover,
+:root[data-theme="light"] button.party-switch-nav:hover,
+:root[data-theme="light"] body > nav button:not(#freeze):not(.primary):hover {
+  background: #EFE4D8;
+  color: #6B1829;
+  border-color: #6B1829;
+}
+:root[data-theme="light"] #switchGameBtn,
+:root[data-theme="light"] #stageSwitchGameBtn,
+:root[data-theme="light"] #resultSwitchGameBtn {
+  background: #FFFCF7;
+  color: #6B1829;
+  border-color: #6b182966;
 }

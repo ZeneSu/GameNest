@@ -15,6 +15,10 @@
   let offlineSeat = null;
   let consentDraft = new Set();
   let consentLevel = 1;
+  let customBidDraft = '';
+  let customBidKey = '';
+  let retryTimer = null;
+  let hasJoinedOnce = false;
 
   function select(id, label, values, selected) {
     return `<label>${label}<select id="${id}">${values.map(([value, text]) =>
@@ -67,10 +71,15 @@
     const leader = view.players[view.leader];
     const min = view.price + 10;
     const coins = view.players[seat]?.coins ?? 0;
+    const nextBidKey = `${view.round}:${view.price}:${view.currentPlayer}`;
+    if (customBidKey !== nextBidKey) {
+      customBidKey = nextBidKey;
+      customBidDraft = '';
+    }
     const controls = seat === view.currentPlayer ? `<div class="row">
       ${[10, 20, 50].map(delta => button('bid-' + delta, '加 ' + delta, view.price + delta > coins)).join('')}
       ${button('pass', '放弃本轮', false, true)}</div>
-      <div class="row"><label>自定义总价 <input id="amount" type="number" inputmode="numeric" min="${min}" max="${coins}" step="1"></label>
+      <div class="row"><label>自定义总价 <input id="amount" type="number" inputmode="numeric" min="${min}" max="${coins}" step="1" value="${customBidDraft}"></label>
       ${button('custom', '出价', min > coins)}</div>` : '';
     const role = view.players[view.currentPlayer].role;
     return `<h2>轮到 ${PartyUI.avatarLabel(view.currentPlayer, role, role + ' 出价', roster)}</h2>
@@ -159,6 +168,9 @@
   }
 
   freeze.onclick = () => move(view.frozenBy === null ? 'freeze' : 'resume');
+  root.oninput = ({ target }) => {
+    if (target.id === 'amount') customBidDraft = target.value;
+  };
   root.onchange = ({ target }) => {
     if (target.id === 'rounds') {
       rounds = Number(target.value);
@@ -221,8 +233,16 @@
   window.addEventListener('pagehide', conceal);
   document.addEventListener('visibilitychange', conceal);
 
+  function scheduleReconnect() {
+    if (retryTimer && typeof clearTimeout === 'function') clearTimeout(retryTimer);
+    retryTimer = setTimeout(connect, 1200);
+  }
+
   function connect() {
     if (PartyUI.redirecting) return;
+    if (retryTimer && typeof clearTimeout === 'function') clearTimeout(retryTimer);
+    retryTimer = null;
+    if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) return;
     const tokenKey = 'desireauction-' + room;
     let resumeToken;
     try { resumeToken = sessionStorage.getItem(tokenKey); } catch {}
@@ -231,9 +251,9 @@
       return;
     }
     let joined = false;
-    status.textContent = '正在连接房间…';
+    status.textContent = hasJoinedOnce ? '连接中断，正在重连…' : '正在连接房间…';
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-    PartyUI.bindBoard(socket, 'desireauction', room);
+    PartyUI.bindBoard(socket, 'desireauction', room, { reconnecting: hasJoinedOnce });
     socket.onopen = () => send('join_room', { roomId: room, resumeToken, game: 'desireauction' });
     socket.onmessage = event => {
       const msg = JSON.parse(event.data);
@@ -253,6 +273,7 @@
       }
       if (msg.type === 'room_joined') {
         joined = true;
+        hasJoinedOnce = true;
         concealed = true;
         offlineSeat = null;
         if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) {
@@ -265,6 +286,8 @@
         view = DesireAuction.createState();
         consentDraft.clear();
         consentLevel = 1;
+        customBidDraft = '';
+        customBidKey = '';
         offlineSeat = null;
       }
       if (msg.type === 'seat_waiting' && msg.reason === 'away' && Number.isInteger(msg.index) &&
@@ -301,10 +324,14 @@
       root.replaceChildren();
       freeze.hidden = true;
       status.textContent = '连接中断，正在重连…';
-      setTimeout(connect, 1200);
+      scheduleReconnect();
     };
   }
 
-  if (room) connect();
+  if (room) {
+    window.addEventListener('online', connect);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) connect(); });
+    connect();
+  }
   else render();
 })();

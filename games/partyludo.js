@@ -33,7 +33,12 @@ exports.limit = (state, cap) => {
     player.config.mixed = remaining.length === 2;
   });
   if (changed) {
-    if (state.card && !allowed.some(theme => theme.name === state.card.source)) rules.advanceTurn(state);
+    if (state.card && !allowed.some(theme => theme.name === state.card.source)) {
+      if (state.card.shielded && state.players[state.card.executor]?.items) {
+        state.players[state.card.executor].items.shield = Math.min(2, (state.players[state.card.executor].items.shield || 0) + 1);
+      }
+      rules.advanceTurn(state);
+    }
   }
   return changed;
 };

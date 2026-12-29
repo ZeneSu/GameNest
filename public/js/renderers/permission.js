@@ -291,13 +291,18 @@
     });
   };
 
+  let retryTimer = null;
+  let hasJoinedOnce = false;
   function connect() {
     if (PartyUI.redirecting) return;
+    if (retryTimer && typeof clearTimeout === 'function') clearTimeout(retryTimer);
+    retryTimer = null;
+    if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) return;
     let token;
     try { token = sessionStorage.getItem('permission-' + room); } catch {}
     if (room !== null && (!/^\d{6}$/.test(room) || !token)) return clearBoard('无法恢复座位，请检查会话存储。');
     let joined = false;
-    PartyUI.begin('正在连接房间');
+    if (!hasJoinedOnce) PartyUI.begin('正在连接房间');
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
     socket.onopen = () => room === null
       ? send('create_room', { game: 'permission', shared: true, mode: activeMode, lang: 'zh' })
@@ -340,6 +345,7 @@
       }
       if (['room_created', 'room_joined'].includes(msg.type)) {
         joined = true;
+        hasJoinedOnce = true;
         seat = msg.playerIndex;
         if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) {
           activeMode = msg.mode;
@@ -374,8 +380,10 @@
     };
     socket.onclose = () => {
       if (!PartyUI.entering) clearBoard('连接中断，正在重连…');
-      setTimeout(connect, 1200);
+      retryTimer = setTimeout(connect, 1200);
     };
   }
+  window.addEventListener('online', connect);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) connect(); });
   connect();
 })();

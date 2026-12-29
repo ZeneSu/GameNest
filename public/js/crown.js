@@ -83,7 +83,10 @@ const Crown = (() => {
       const crowned = deal.king === seat;
       mine = { crowned, number: crowned && phase === 'command' ? null : deal.numbers[seat] };
     }
-    return { roles, cap, phase, command, winner, round, revision, mine, skippedRounds: state.skippedRounds || [] };
+    const revealed = phase === 'execute' && deal && command
+      ? command.targets.map(target => ({ target, seat: deal.numbers.indexOf(target) }))
+      : null;
+    return { roles, cap, phase, command, winner, round, revision, mine, revealed, skippedRounds: state.skippedRounds || [] };
   }
 
   function finish(state, phase) {
