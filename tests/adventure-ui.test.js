@@ -13,7 +13,7 @@ const rendererSrc = fs.readFileSync(path.join(rootDir, 'public/js/renderers/adve
 const AdventureCards = require('../public/js/adventure-data');
 const Adventure = require('../public/js/adventure');
 
-function createHarness(fixedRolls = []) {
+function createHarness(fixedRolls = [], online = false) {
   const rollQueue = [...fixedRolls];
   const bodyClasses = new Set();
   const body = {
@@ -96,6 +96,20 @@ function createHarness(fixedRolls = []) {
     clearTimeout,
   };
 
+  const sent = [];
+  let socket;
+  if (online) {
+    ctx.crypto = require('node:crypto').webcrypto;
+    ctx.location.search = '?room=123456';
+    ctx.sessionStorage = { getItem: () => 'seat-token' };
+    ctx.matchMedia = () => ({ matches: false });
+    ctx.WebSocket = class {
+      static OPEN = 1;
+      constructor() { socket = this; this.readyState = 1; }
+      send(raw) { sent.push(JSON.parse(raw)); }
+    };
+    StubAdventure.handleMove = () => assert.fail('online renderer executed local rules');
+  }
   vm.runInNewContext(rendererSrc, ctx);
 
   function clickAction(action, opts = {}) {
@@ -110,8 +124,49 @@ function createHarness(fixedRolls = []) {
     board.onclick({ target: eventTarget });
   }
 
-  return { board, status, freeze, fields, bodyClasses, listeners, clickAction };
+  return { board, status, freeze, fields, bodyClasses, listeners, clickAction, socket, sent };
 }
+
+test('online moves are intents and a newer snapshot cancels the unfinished roll animation', () => {
+  const h = createHarness([], true);
+  let cancelled = 0;
+  h.board.querySelector = () => ({
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 10, height: 10 }),
+    animate: () => ({ cancel() { cancelled++; } }),
+  });
+  const state = Adventure.createState();
+  Adventure.initGame(state, 2);
+  function advance(action, extra = {}) {
+    const intent = { action, revision: state.revision, ...extra };
+    assert.equal(Adventure.handleMove(intent, state, 0, n => n === 6 ? 1 : 0), null);
+  }
+  advance('level', { level: 1 });
+  const snapshot = (type = 'game_state') => JSON.stringify({
+    type, playerIndex: 0, game: 'adventure', resumeToken: 'seat-token',
+    players: [{ index: 0, isHost: true }, { index: 1 }], state: Adventure.playerView(state, 0),
+  });
+  h.socket.onmessage({ data: snapshot('room_joined') });
+  h.clickAction('roll');
+  h.clickAction('roll');
+  assert.equal(h.sent.length, 1);
+  const move = h.sent[0].data;
+  assert.ok(move.clientActionId);
+  assert.deepEqual(move, { action: 'roll', revision: state.revision, clientActionId: move.clientActionId });
+  advance('roll');
+  const old = snapshot();
+  h.socket.onmessage({ data: old });
+  assert.match(h.board.innerHTML, /data-action="redrawTask"/);
+  h.clickAction('complete');
+  assert.equal(h.sent[1].data.action, 'completeTask');
+  advance('complete');
+  h.socket.onmessage({ data: snapshot() });
+  assert.ok(cancelled > 0);
+  const latest = h.board.innerHTML;
+  assert.doesNotMatch(latest, /data-action="redrawTask"/);
+  h.socket.onmessage({ data: old });
+  assert.equal(h.board.innerHTML, latest);
+  assert.equal(h.sent.length, 2);
+});
 
 test('HTML and CSS enforce deep black/wine gold theme, single-row topbar, zero-scroll board, and gold bottom roll button', () => {
   // Single-row topbar with back link, title, rules modal trigger, and pause button

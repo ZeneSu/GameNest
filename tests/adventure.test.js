@@ -148,7 +148,55 @@ test('结盟可选人，同盟互相带动并会到期', () => {
   assert.equal(state.choice.kind, 'route');
 });
 
-test('多人投票暗投、同时到达有效，得票者前进或后退', () => {
+test('联机由实际房主选图，牵连对象可跳过，重复跳过不推进', () => {
+  const state = game.createState();
+  game.initGame(state, 2);
+  const setup = { action: 'level', level: 1, revision: state.revision, clientActionId: 'level' };
+  assert.ok(game.handleMove(setup, state, 0, false));
+  assert.equal(game.handleMove(setup, state, 1, true), null);
+  act(state, 0, 'roll', {}, 2);
+  const skip = { action: 'skipTask', revision: state.revision, clientActionId: 'skip' };
+  assert.equal(game.handleMove(skip, state, 1), null);
+  assert.equal(state.currentPlayer, 1);
+  assert.deepEqual(game.handleMove(skip, state, 1), { replay: skip.revision + 1 });
+  assert.equal(state.revision, skip.revision + 1);
+});
+
+test('联机托管选择首项、结算未投完的票，暂停时不推进', () => {
+  const state = game.createState();
+  game.initGame(state, 3);
+  const send = (seat, action, extra = {}) => game.handleMove({
+    action, clientActionId: action + state.revision, revision: state.revision, ...extra,
+  }, state, seat);
+  assert.equal(send(0, 'level', { level: 3 }), null);
+  act(state, 0, 'roll', {}, 4);
+  assert.equal(state.step, 'choice');
+  game.onTimeout(state);
+  assert.equal(state.step, 'card');
+  assert.equal(state.card.level, 3);
+  assert.equal(send(1, 'freeze'), null);
+  const paused = state.revision;
+  game.onTimeout(state);
+  assert.equal(state.revision, paused);
+  assert.equal(game.getPhaseDeadline(state), 0);
+  game.syncBoundary(state, 1, null);
+  assert.equal(game.playerView(state, 0).card, null);
+  assert.equal(send(1, 'resume'), null);
+  assert.equal(state.card.level, 1);
+  assert.equal(send(0, 'completeTask'), null);
+  assert.equal(state.step, 'vote');
+  const revision = state.revision;
+  const voteId = state.vote.id;
+  assert.equal(send(1, 'vote', { voteId, target: 0 }), null);
+  assert.ok(send(2, 'vote', { voteId, target: 0, revision }));
+  assert.deepEqual(game.playerView(state, 2).vote.voted, [1]);
+  game.onTimeout(state);
+  assert.equal(state.currentPlayer, 1);
+  assert.equal(state.step, 'roll');
+  assert.equal(state.vote, null);
+});
+
+test('多人投票暗投、过期投票须刷新后重试，得票者前进或后退', () => {
   const state = start(3);
   state.players[0].position = 13;
   state.players[1].position = 8;
@@ -160,7 +208,8 @@ test('多人投票暗投、同时到达有效，得票者前进或后退', () =>
   const revision = state.revision;
   assert.ok(act(state, 1, 'vote', { voteId: id, target: 1 }));
   assert.equal(rules.handleMove({ revision, action: 'vote', voteId: id, target: 2 }, state, 0), null);
-  assert.equal(rules.handleMove({ revision, action: 'vote', voteId: id, target: 2 }, state, 1), null);
+  assert.ok(rules.handleMove({ revision, action: 'vote', voteId: id, target: 2 }, state, 1));
+  assert.equal(act(state, 1, 'vote', { voteId: id, target: 2 }), null);
   const seen = game.playerView(state, 2).vote;
   assert.deepEqual(seen.voted, [0, 1]);
   assert.equal(seen.mine, null);

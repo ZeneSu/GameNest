@@ -147,6 +147,7 @@ const Adventure = (() => {
 
   function playerView(state, seat) {
     const { card, vote, ...view } = state;
+    for (const key of Object.keys(view)) if (key.startsWith('_')) delete view[key];
     view.also = card && state.frozenBy === null ? card.also || [] : [];
     const open = state.frozenBy === null;
     const visible = card && open && (seat === state.currentPlayer || card.type === '事件');
@@ -852,11 +853,14 @@ const Adventure = (() => {
 
   function drawCard(state, type, random) {
     const player = state.players[state.currentPlayer];
-    const round = deckLib ? deckLib.nextLocalDraw(state, 'adventure:round') : 1;
+    const previous = state.card;
+    const round = !previous && deckLib ? deckLib.nextLocalDraw(state, 'adventure:round') : 1;
     const icebreaker = deckLib && deckLib.isIcebreakerRound(state, round);
-    const level = icebreaker ? 1 : state.level;
+    const level = previous ? Math.min(previous.level, state.level) : icebreaker ? 1 : state.level;
     const bond = bondOf(state, type);
-    const pool = deck.filter(c => c.bond === bond && c.type === type && c.level === level && (!c.role || c.role === player.kind));
+    const pool = deck.filter(c => c.bond === bond && c.type === type && c.level === level &&
+      (!c.role || c.role === player.kind) && c.id !== previous?.id);
+    if (!pool.length) return false;
     const card = deckLib
       ? deckLib.pick(pool, {
           state,
@@ -883,6 +887,7 @@ const Adventure = (() => {
     state.card = { ...card, text, relation: bond, ...(also.length ? { also } : {}) };
     state.choice = null;
     state.step = 'card';
+    return true;
   }
 
   function coins(state, seat, n) {
@@ -2142,13 +2147,11 @@ const Adventure = (() => {
     walk(state, steps, random, option.to);
   }
 
-  function handleMove(move, state, seat, random = n => Math.floor(Math.random() * n)) {
+  function handleMove(move, state, seat, random = n => Math.floor(Math.random() * n), isHost = seat === 0) {
     const invalid = 'g_invalid_action';
     if (!Number.isInteger(seat) || !state.players[seat] || !move || !['setup', 'playing'].includes(state.phase)) return invalid;
     bind(state);
-    // Ballots from several phones can arrive together, so a ballot is keyed to its vote.
-    const concurrentVote = move.action === 'vote' && state.phase === 'playing' && state.step === 'vote' && state.frozenBy === null;
-    if (!concurrentVote && move.revision !== state.revision) return invalid;
+    if (move.revision !== state.revision) return invalid;
     const player = state.players[seat];
     if (state.frozenBy !== null) {
       if (move.action !== 'resume' || state.frozenBy !== seat) return invalid;
@@ -2156,7 +2159,7 @@ const Adventure = (() => {
     } else if (move.action === 'freeze') {
       state.frozenBy = seat;
     } else if (state.phase === 'setup') {
-      if (move.action === 'level' && seat === 0 && state.level === null && [1, 2, 3].includes(move.level)) {
+      if (move.action === 'level' && isHost && state.level === null && [1, 2, 3].includes(move.level)) {
         const map = move.map === undefined ? DEFAULT_MAP : move.map;
         if (!mapLib.get(map)) return invalid;
         state.map = map;
@@ -2167,7 +2170,7 @@ const Adventure = (() => {
         state.phase = 'playing';
         state.step = 'roll';
       } else return invalid;
-    } else if (concurrentVote) {
+    } else if (move.action === 'vote' && state.step === 'vote') {
       if (!handleVote(move, state, seat)) return invalid;
     } else if (state.step === 'card' && move.action === 'skip' && (state.card.type === '事件' || seat === state.link || state.card.also?.includes(seat))) {
       resolve(state, false, seat);
@@ -2177,6 +2180,8 @@ const Adventure = (() => {
       roll(state, player, { boost: move.boost === true }, random);
     } else if (state.step === 'roll' && move.action === 'item' && player.item) {
       useItem(state, player, random);
+    } else if (state.step === 'card' && move.action === 'redrawTask') {
+      if (!drawCard(state, state.card.type, random)) return invalid;
     } else if (state.step === 'card' && ['complete', 'skip'].includes(move.action)) {
       resolve(state, move.action === 'complete');
     } else if (state.step === 'choice' && move.action === 'choose') {
@@ -2191,10 +2196,22 @@ const Adventure = (() => {
     return null;
   }
 
+  function lowerLevel(state, level, random) {
+    bind(state);
+    state.level = level;
+    if (state.card?.level > level) drawCard(state, state.card.type, random);
+  }
+
+  function expireVote(state) {
+    bind(state);
+    settleVote(state);
+    state.revision++;
+  }
+
   const doorOpen = (state, seat) => { bind(state); return !!M.coins && vaultWays(state, seat).length > 0; };
 
   return {
-    createState, initGame, handleMove, playerView, cards, BOOST_COST, WHEEL, HANDS, ITEMS,
+    createState, initGame, handleMove, expireVote, lowerLevel, playerView, cards, BOOST_COST, WHEEL, HANDS, ITEMS,
     maps: mapLib.list, mapOf, DEFAULT_MAP, doorOpen, MODES, modeFor,
     rewardOf: state => { bind(state); return rewardOf(state); },
     allied: (state, a, b) => { bind(state); return allied(state, a, b); },
