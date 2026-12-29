@@ -136,8 +136,8 @@ test('HTML and CSS enforce deep black/wine gold theme, single-row topbar, zero-s
   // Zero-scroll viewport shell during gameplay
   assert.match(css, /body\.adv-in-game\s*\{[\s\S]*?height:\s*100dvh;[\s\S]*?overflow:\s*hidden;/);
   assert.match(css, /\.adv-stage\s*\{[\s\S]*?overflow:\s*hidden;[\s\S]*?container-type:\s*size;/);
-  assert.match(css, /\.adv-board\s*\{[\s\S]*?repeat\(9, minmax\(0, 1fr\)\) \/ repeat\(7, minmax\(0, 1fr\)\)/);
-  assert.match(css, /\.adv-inner\s*\{[\s\S]*?repeat\(4, minmax\(0, 1fr\)\)/);
+  assert.match(css, /\.adv-board\s*\{[\s\S]*?repeat\(11, minmax\(0, 1fr\)\) \/ repeat\(8, minmax\(0, 1fr\)\)/);
+  assert.match(css, /\.adv-inner\s*\{[\s\S]*?repeat\(5, minmax\(0, 1fr\)\)/);
 
   // Light theme overrides remain intact
   assert.match(css, /:root\[data-theme="light"\]/);
@@ -158,14 +158,14 @@ test('renderer draws an outer ring, two inner shortcuts and the crown, with labe
 
   const cellRegex = /<div class="adv-cell[^"]*" data-pos="(\d+)" data-kind="([^"]+)" data-ring="(outer|inner)"[^>]*style="grid-area:(\d+)\/(\d+)[^"]*"[^>]*>([\s\S]*?)<\/div>/g;
   const cells = [...h.board.innerHTML.matchAll(cellRegex)];
-  assert.equal(cells.length, 40);
+  assert.equal(cells.length, 50);
   const seen = new Set();
   cells.forEach(([, posStr, , ring, rStr, cStr, inner], i) => {
     const pos = Number(posStr);
     const [r, c] = [Number(rStr), Number(cStr)];
     assert.equal(pos, i + 1);
-    if (ring === 'outer') assert.ok(r === 1 || r === 9 || c === 1 || c === 7, `pos ${pos} on outer ring`);
-    else assert.ok(r === 1 || r === 4 || c === 1 || c === 4, `pos ${pos} on inner ring`);
+    if (ring === 'outer') assert.ok(r === 1 || r === 11 || c === 1 || c === 8, `pos ${pos} on outer ring`);
+    else assert.ok(r === 1 || r === 5 || c === 1 || c === 5, `pos ${pos} on inner ring`);
     assert.ok(!seen.has(`${ring}/${r}/${c}`));
     seen.add(`${ring}/${r}/${c}`);
     const label = Adventure.board[pos - 1].label;
@@ -233,11 +233,11 @@ test('pass-and-play voting hands each voter their own turn', () => {
   h.clickAction('complete');
   assert.match(h.board.innerHTML, /投票 · 助推/);
   h.clickAction('vote', { data: { target: '1' } });
-  assert.match(h.board.innerHTML, /妻子 投票/);
+  assert.match(h.board.innerHTML, /月亮 投票/);
   h.clickAction('vote', { data: { target: '2' } });
-  assert.match(h.board.innerHTML, /第三者 投票/);
+  assert.match(h.board.innerHTML, /月老 投票/);
   h.clickAction('vote', { data: { target: '1' } });
-  assert.match(h.board.innerHTML, /投票结果：妻子 \+2 格/);
+  assert.match(h.board.innerHTML, /投票结果：月亮 \+2 格/);
   assert.match(h.board.innerHTML, /data-action="roll"/);
 });
 
@@ -249,11 +249,26 @@ test('map picker starts each map on its own board', () => {
     h.clickAction('pick-map', { data: { map: map.id } });
     assert.match(h.board.innerHTML, new RegExp('进入' + map.name));
     h.clickAction('level');
-    const hidden = map.homes ? 6 : map.paths ? map.cells.filter(c => c.home >= 2).length : 0;
+    const hidden = map.homes ? 8 : map.paths ? map.cells.filter(c => c.home >= 2).length : 0;
     assert.equal((h.board.innerHTML.match(/<div class="adv-cell/g) || []).length, map.cells.length - hidden);
     if (map.layout === 'free') assert.match(h.board.innerHTML, new RegExp(`data-map="${map.id}"`));
     assert.doesNotMatch(h.board.innerHTML, /undefined|NaN/);
     h.clickAction('roll');
     assert.doesNotMatch(h.board.innerHTML, /undefined|NaN/);
   }
+});
+
+test('lobby offers four play modes and party mode lets the host pick up to eight players', () => {
+  const h = createHarness([2]);
+  for (const name of ['情侣', '情侣+单', '2对情侣', '聚会玩法']) assert.ok(h.board.innerHTML.includes(name), name);
+  h.board.onchange({ target: { id: 'count', value: '4' } });
+  assert.match(h.board.innerHTML, /晚霞/);
+  h.board.onchange({ target: { id: 'count', value: 'party' } });
+  assert.match(h.board.innerHTML, /id="party-count"/);
+  h.board.onchange({ target: { id: 'party-count', value: '8' } });
+  begin(h);
+  assert.equal((h.board.innerHTML.match(/class="adv-player-chip/g) || []).length, 8);
+  assert.match(h.board.innerHTML, /adv-hud is-compact is-crowd/);
+  h.clickAction('roll');
+  assert.doesNotMatch(h.board.innerHTML, /undefined|NaN/);
 });

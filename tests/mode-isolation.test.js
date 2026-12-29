@@ -227,11 +227,16 @@ test('couple mode yields zero blacklisted terms across all 20 games decks, tasks
     const advState = advRules.createState();
     advState._mode = 'couple';
     advRules.initGame(advState, count, 'couple');
-    assert.deepEqual(advState.players.map(p => p.role), PartyMode.coupleRoles(count));
+    assertClean(advState.players.map(p => p.role), 'adventure roles');
+    assert.equal(advState.play, advRules.modeFor(count));
   }
+  const advParty = advRules.createState();
+  advRules.initGame(advParty, 8, 'couple', 'party');
+  assertClean(advParty.players.map(p => p.role), 'adventure party roles');
   const advFiltered = PartyMode.filterList(advRules.cards, 'couple', c => c.text);
   assert.ok(advFiltered.length >= 70);
   assertClean(advFiltered, 'adventure cards');
+  assertClean(advRules.cards.filter(c => c.bond), 'adventure relationship cards');
 
   // 16. desireauction
   const daRules = require('../public/js/desireauction');
@@ -512,7 +517,7 @@ test('online rooms enforce mode isolation, server-side validation, and /api/room
   const configured = await c1.waitFor(m => m.type === 'game_state');
   assert.equal(configured.state.players[0].config.ids[0], 'sweet');
 
-  // 5. Couple room in adventure uses couple roles, swap room uses swap roles
+  // 5. Adventure roles follow the player-count mode in both couple and swap rooms
   const advCoupleHost = await connect();
   const advCoupleGuest = await connect();
   advCoupleHost.send('create_room', { game: 'adventure', mode: 'couple' });
@@ -523,7 +528,7 @@ test('online rooms enforce mode isolation, server-side validation, and /api/room
   await advCoupleGuest.waitFor(m => m.type === 'room_update');
   advCoupleHost.send('start_game', {});
   const advCStart = await advCoupleHost.waitFor(m => m.type === 'game_started');
-  assert.deepEqual(advCStart.state.players.map(p => p.role), ['玩家A', '玩家B']);
+  assert.deepEqual(advCStart.state.players.map(p => p.role), ['星辰', '月亮']);
 
   const advSwapHost = await connect();
   const advSwapGuest = await connect();
@@ -535,7 +540,7 @@ test('online rooms enforce mode isolation, server-side validation, and /api/room
   await advSwapGuest.waitFor(m => m.type === 'room_update');
   advSwapHost.send('start_game', {});
   const advSStart = await advSwapHost.waitFor(m => m.type === 'game_started');
-  assert.deepEqual(advSStart.state.players.map(p => p.role), ['妻子', '第三者']);
+  assert.deepEqual(advSStart.state.players.map(p => p.role), ['星辰', '月亮']);
 
   // 6. Managed board (greenhat shared couple mode) filters out blacklisted task
   const ghClient = await connect();

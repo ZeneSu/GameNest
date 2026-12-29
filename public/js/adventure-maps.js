@@ -1,15 +1,18 @@
 const AdventureMaps = (() => {
-  // Clockwise coordinates around the 7 × 9 outer ring.
+  // Clockwise coordinates around the 8 × 11 outer ring.
+  const COLS = 8, ROWS = 11, W = 700 / COLS, H = 900 / ROWS;
   const RING = [];
-  for (let c = 1; c <= 7; c++) RING.push([1, c]);
-  for (let r = 2; r < 9; r++) RING.push([r, 7]);
-  for (let c = 7; c >= 1; c--) RING.push([9, c]);
-  for (let r = 8; r >= 2; r--) RING.push([r, 1]);
+  for (let c = 1; c <= COLS; c++) RING.push([1, c]);
+  for (let r = 2; r < ROWS; r++) RING.push([r, COLS]);
+  for (let c = COLS; c >= 1; c--) RING.push([ROWS, c]);
+  for (let r = ROWS - 1; r >= 2; r--) RING.push([r, 1]);
+  const LOOP = RING.length;
+  const CORNERS = [1, COLS, COLS + ROWS, 2 * COLS + ROWS - 1];
 
-  // Inner shortcuts around a 4 × 4 frame beside the stretch of outer ring they bypass.
+  // Inner shortcuts around a 5 × 5 frame beside the stretch of outer ring they bypass.
   const RACE_INNER = [
-    [1, 2], [1, 3], [1, 4], [2, 4], [3, 4], [4, 4],
-    [4, 3], [4, 2], [4, 1], [3, 1], [2, 1], [1, 1],
+    [1, 2], [1, 3], [1, 4], [1, 5], [2, 5], [3, 5], [4, 5], [5, 5],
+    [5, 4], [5, 3], [5, 2], [5, 1], [4, 1], [3, 1], [2, 1], [1, 1],
   ];
 
   const SHORT = {
@@ -56,7 +59,17 @@ const AdventureMaps = (() => {
     return { cells, add, chain, branch };
   }
 
-  const gridBox = ([row, col]) => [(col - 1) * 100, (row - 1) * 100, 100, 100];
+  const gridBox = ([row, col]) => [(col - 1) * W, (row - 1) * H, W, H];
+  // A row of n equal cells across [x0, x1].
+  const strip = (y, h, dir = 1, n = COLS, x0 = 0, x1 = 700) => {
+    const w = (x1 - x0) / n;
+    return Array.from({ length: n }, (_, i) => [x0 + (dir > 0 ? i : n - 1 - i) * w, y, w, h]);
+  };
+  const column = (x, w, y0, y1, n, dir = 1) => {
+    const h = (y1 - y0) / n;
+    return Array.from({ length: n }, (_, i) => [x, y0 + (dir > 0 ? i : n - 1 - i) * h, w, h]);
+  };
+  const close = ring => { ring[ring.length - 1].next = ring[0].id; ring[0].prev = ring[ring.length - 1].id; };
   // Chains cells placed freely in the 700 × 900 board space.
   function place(b, boxes, types, extra) {
     const made = b.chain(boxes.map(() => [0, 0]), types, extra);
@@ -79,10 +92,10 @@ const AdventureMaps = (() => {
       for (const cell of map.cells) if (!cell.box) cell.box = gridBox([cell.row, cell.col]);
       map.cells.forEach((a, i) => {
         const [x, y, w, h] = a.box;
-        if (x < 0 || y < 0 || x + w > 700 || y + h > 900) throw new Error(map.id + ' off board ' + a.id);
+        if (x < -0.01 || y < -0.01 || x + w > 700.01 || y + h > 900.01) throw new Error(map.id + ' off board ' + a.id);
         for (const c of map.cells.slice(i + 1)) {
           const [X, Y, W, H] = c.box;
-          if (x < X + W && X < x + w && y < Y + H && Y < y + h) throw new Error(`${map.id} overlap ${a.id} ${c.id}`);
+          if (x < X + W - 0.01 && X < x + w - 0.01 && y < Y + H - 0.01 && Y < y + h - 0.01) throw new Error(`${map.id} overlap ${a.id} ${c.id}`);
         }
       });
     }
@@ -91,20 +104,21 @@ const AdventureMaps = (() => {
 
   function race() {
     const b = builder('race');
-    const ring = b.chain(RING, '捷心岔事挑心追 挑陷盟心事挑票 心岔捷挑追心陷 盟事挑票心追挑');
+    const ring = b.chain(RING, '捷心岔事挑心追 挑陷盟心事挑票 心挑点 捷心挑追心陷事挑 盟事挑票心追点心挑');
     const specs = [
-      [3, 13, '蜜糖快道', '心捷点盟事心', 1],
-      [16, 26, '荆棘险道', '挑追陷挑追挑', 2],
+      [3, 16, '蜜糖快道', '心捷点盟事心挑心', 1],
+      [19, 32, '荆棘险道', '挑追陷挑追挑心挑', 2],
     ];
+    ring[18].type = '岔路';
     const branches = specs.map(([g, e, name, types, bonus], i) => {
-      const br = b.branch(ring[g - 1], ring[e - 1], RACE_INNER.slice(i * 6, i * 6 + 6), types, i + 1, name, '走外圈', bonus, e - g);
+      const br = b.branch(ring[g - 1], ring[e - 1], RACE_INNER.slice(i * 8, i * 8 + 8), types, i + 1, name, '走外圈', bonus, e - g);
       for (let id = br.entry; id <= br.last; id++) b.cells[id - 1].label = id - br.entry + 1;
       return br;
     });
-    const goal = b.add('终点', [2, 2], { ring: 'goal', prev: 28, progress: 29 });
-    ring[27].next = goal.id;
+    const goal = b.add('终点', [2, 2], { ring: 'goal', prev: LOOP, progress: LOOP + 1 });
+    ring[LOOP - 1].next = goal.id;
     return finish({
-      id: 'race', name: '双圈竞速', layout: 'ring', goal: goal.id, length: 28, cells: b.cells, branches, exact: true,
+      id: 'race', name: '双圈竞速', layout: 'ring', goal: goal.id, length: LOOP, cells: b.cells, branches, exact: true,
       goalName: '终点',
       tagline: '换轨抄近道，刚好踩中终点',
       blurb: '蜜糖快道结伴同行，荆棘险道奖励翻倍。终点要刚好踩中，超出的步数往回退。',
@@ -120,15 +134,14 @@ const AdventureMaps = (() => {
   function portal() {
     const b = builder('portal');
     // Three realms stacked from the bottom, each folded once and climbing to the next.
+    const h = 120;
     const realmY = [[780, 660], [500, 380], [220, 100]];
     const boxes = [];
-    realmY.forEach(rows => rows.forEach((y, k) => {
-      for (let i = 0; i < 7; i++) boxes.push([(k === 0 ? i : 6 - i) * 100, y, 100, 120]);
-    }));
-    const types = '捷心挑门事追点 挑陷盟心挑门票 ' + '心换追捷挑心门 事门陷追票心挑 ' + '门点心换挑陷追 挑心盟门挑追挑';
+    realmY.forEach(rows => rows.forEach((y, k) => boxes.push(...strip(y, h, k === 0 ? 1 : -1))));
+    const types = '捷心挑门事追点心 挑陷盟心挑门票事 ' + '心换追捷挑心门点 事门陷追票心挑心 ' + '门点心换挑陷追事 挑心盟门挑追心挑';
     const all = place(b, boxes, types, {});
     all.forEach((cell, i) => {
-      const realm = Math.floor(i / 14);
+      const realm = Math.floor(i / 16);
       cell.lane = realm + 1;
       if (realm > 0) { cell.ring = 'inner'; cell.bonus = 1; }
     });
@@ -137,7 +150,7 @@ const AdventureMaps = (() => {
     last.next = goal.id;
     const entries = all.filter(c => c.type === '传送').map(c => c.id);
     // [entry, exit]: forward gates first, backward gates in the upper realms.
-    const exits = [12, 22, 31, 17, 24, 30];
+    const exits = [12, 25, 36, 20, 28, 35];
     if (entries.length !== exits.length) throw new Error('portal count ' + entries.length);
     const links = entries.map((from, i) => {
       const key = 'ABCDEF'[i];
@@ -154,10 +167,10 @@ const AdventureMaps = (() => {
       goalName: '终点',
       decor: [
         { box: [300, 0, 400, 100], text: '同字母出入', zone: 1, title: '时空穿越' },
-        { box: [100, 620, 600, 40], text: '▲ 第二境 · 奖励 +1', zone: 2 },
-        { box: [100, 340, 600, 40], text: '▲ 第三境 · 奖励 +1', zone: 3 },
-        { box: [0, 620, 100, 40], text: '▲', zone: 6 },
-        { box: [0, 340, 100, 40], text: '▲', zone: 6 },
+        { box: [W, 620, 700 - W, 40], text: '▲ 第二境 · 奖励 +1', zone: 2 },
+        { box: [W, 340, 700 - W, 40], text: '▲ 第三境 · 奖励 +1', zone: 3 },
+        { box: [0, 620, W, 40], text: '▲', zone: 6 },
+        { box: [0, 340, W, 40], text: '▲', zone: 6 },
       ],
       tagline: '穿门跳境，顺手换位和带人',
       blurb: '从底部一层层爬上三境。往前的门可以带人同行，往后的门会把你挑的人一起拽回去。',
@@ -172,32 +185,30 @@ const AdventureMaps = (() => {
 
   function hunt() {
     const b = builder('hunt');
-    const ring = b.chain(RING, '追心挑事追捷挑 追陷心追点追挑 票追心事追陷挑 追点挑心挑追捷');
-    ring[27].next = 1;
-    ring[0].prev = 28;
-    const diagonal = [[100, 100], [160, 196], [220, 292]];
-    const size = 96;
-    const gates = [1, 7, 15, 21];
-    const homes = gates.map((gateId, i) => {
+    const ring = b.chain(RING, '追心挑事追捷挑心 追陷心追点追挑心事 票追心事追陷挑心 追点挑心挑追捷追点');
+    close(ring);
+    const diagonal = [[90, 84], [150, 164], [210, 244], [262, 324]];
+    const size = 80;
+    const homes = CORNERS.map((gateId, i) => {
       const gate = ring[gateId - 1];
       gate.type = '入口';
       gate.home = i;
       const boxes = diagonal.map(([x, y]) => [i === 1 || i === 2 ? 700 - x - size : x, i >= 2 ? 900 - y - size : y, size, size]);
-      const made = place(b, boxes, '挑点挑', { ring: 'inner', lane: i + 1, home: i, bonus: 0 });
+      const made = place(b, boxes, '挑点心挑', { ring: 'inner', lane: i + 1, home: i, bonus: 0 });
       made[0].prev = gate.id;
       made.forEach((cell, k) => { cell.label = k + 1; cell.depth = k + 1; });
       return { gate: gate.id, entry: made[0].id, last: made[made.length - 1].id };
     });
-    const goal = b.add('终点', [0, 0], { ring: 'goal', progress: 32, box: [200, 390, 300, 120] });
+    const goal = b.add('终点', [0, 0], { ring: 'goal', progress: LOOP + 5, box: [200, 406, 300, 88] });
     homes.forEach(h => { b.cells[h.last - 1].next = goal.id; });
     return finish({
-      id: 'hunt', name: '追捕围猎', layout: 'free', goal: goal.id, length: 28, cells: b.cells, homes, loop: 28,
+      id: 'hunt', name: '追捕围猎', layout: 'free', goal: goal.id, length: LOOP, cells: b.cells, homes, loop: LOOP,
       goalName: '终点', seats: { 2: [0, 2], 3: [0, 1, 2], 4: [0, 1, 2, 3] },
       decor: [
-        { box: [260, 105, 180, 85], text: '追捕围猎', zone: 3, title: '追捕围猎' },
-        { box: [260, 710, 180, 85], text: '顺时针 →', zone: 3 },
-        { box: [100, 390, 100, 120], text: '越过\n即抓', zone: 5 },
-        { box: [500, 390, 100, 120], text: '猎印\n冲刺', zone: 5 },
+        { box: [250, 90, 200, 72], text: '追捕围猎', zone: 3, title: '追捕围猎' },
+        { box: [250, 738, 200, 72], text: '顺时针 →', zone: 3 },
+        { box: [90, 406, 108, 88], text: '越过\n即抓', zone: 5 },
+        { box: [502, 406, 108, 88], text: '猎印\n冲刺', zone: 5 },
       ],
       tagline: '绕圈抓人，猎印换冲刺',
       blurb: '每人从自己的角落出发，沿同一圈追击。越过对手就能抓捕攒猎印，绕满一圈后冲进自家通道。',
@@ -212,36 +223,35 @@ const AdventureMaps = (() => {
 
   function treasure() {
     const b = builder('treasure');
-    const row = (y, dir) => [0, 1, 2, 3, 4].map(i => [(dir > 0 ? i + 1 : 5 - i) * 100, y, 100, 100]);
-    const col = (x, dir) => [0, 1, 2, 3].map(i => [x, 200 + (dir > 0 ? i : 3 - i) * 125, 100, 125]);
+    const rh = 92;
+    const row = (y, dir) => strip(y, rh, dir, 6, W, 700 - W);
     // Clockwise: north fork, north route, corner, east road, south fork, south route, corner, west road.
     const loopBoxes = [
-      [0, 0, 100, 200], ...row(0, 1), [600, 0, 100, 200], ...col(600, 1),
-      [600, 700, 100, 200], ...row(800, -1), [0, 700, 100, 200], ...col(0, -1),
+      [0, 0, W, 2 * rh], ...row(0, 1), [700 - W, 0, W, 2 * rh], ...column(700 - W, W, 2 * rh, 900 - 2 * rh, 6),
+      [700 - W, 900 - 2 * rh, W, 2 * rh], ...row(900 - rh, -1), [0, 900 - 2 * rh, W, 2 * rh], ...column(0, W, 2 * rh, 900 - 2 * rh, 6, -1),
     ];
-    const loop = place(b, loopBoxes, '岔心宝挑盟陷 事宝点车票 ' + '岔追宝心盟挑 事陷点均盟', {});
-    loop[loop.length - 1].next = 1;
-    loop[0].prev = loop.length;
+    const loop = place(b, loopBoxes, '岔心宝挑盟陷点 事宝点车心票挑 ' + '岔追宝心盟挑事 事陷点均心盟宝', {});
+    close(loop);
     const branches = [
-      sideRoute(b, loop[0], loop[6], row(100, 1), '宝斗宝陷宝', 1, '险道', '稳道', 6),
-      sideRoute(b, loop[11], loop[17], row(700, -1), '宝陷宝追宝', 2, '险道', '稳道', 6),
+      sideRoute(b, loop[0], loop[7], row(rh, 1), '宝斗宝陷宝挑', 1, '险道', '稳道', 7),
+      sideRoute(b, loop[14], loop[21], row(900 - 2 * rh, -1), '宝陷宝追宝心', 2, '险道', '稳道', 7),
     ];
-    const goal = b.add('终点', [0, 0], { ring: 'goal', progress: 0, box: [190, 330, 320, 240] });
-    loop[8].vaultDoor = true;
-    loop[19].vaultDoor = true;
+    const goal = b.add('终点', [0, 0], { ring: 'goal', progress: 0, box: [190, 320, 320, 260] });
+    loop[10].vaultDoor = true;
+    loop[24].vaultDoor = true;
     return finish({
       id: 'treasure', name: '秘境寻宝', layout: 'free', goal: goal.id, length: loop.length, cells: b.cells, branches, loop: loop.length,
       goalName: '宝库', coins: true, solo: 12, pair: 18, pairMin: 6,
-      decor: [{ box: [110, 205, 480, 120], text: '左右库门入库', zone: 4, title: '秘境寻宝' }, { box: [110, 575, 480, 120], text: '外稳内险 · 顺时针', zone: 4, art: 'coins' }],
+      decor: [{ box: [100, 192, 500, 120], text: '左右库门入库', zone: 4, title: '秘境寻宝' }, { box: [100, 588, 500, 120], text: '外稳内险 · 顺时针', zone: 4, art: 'coins' }],
       tagline: '搜刮金币，单干或结伴开库',
-      blurb: '上下两段路都能选稳道或险道。搜金币、抢对手，凑够了就走进中央宝库；和盟友凑在一起也能联手夺冠。',
+      blurb: '上下两段路都能选稳道或险道。搜金币、抢对手，凑够了就走进中央宝库；和伴侣或盟友凑在一起也能联手夺冠。',
       rules: [
         ['路线', '顺时针绕圈。每次经过岔口，可以选稳道结伴，或选金币多、陷阱也多的险道。'],
         ['金币', '完成任务得 1 枚金币，每经过一次起点再得 1 枚；宝箱给 2 枚，并分给同伴 1 枚。'],
         ['押注', '开宝箱后可以在这格押 1 枚金币，下一位停在这里的对手要付你 2 枚过路费。'],
         ['均富 / 快车', '均富让你和最富的人平分金币；快车让你下一次掷骰多走 3 步。'],
         ['抢夺', '挑战抢走 1 枚，追击和决斗抢走 2 枚。停在对手所在的格子也会决斗。'],
-        ['开库', '攒满 12 枚，经过左右两侧的库门就能独自获胜；和盟友合计 18 枚且各有 6 枚，两人一起获胜。'],
+        ['开库', '攒满 12 枚，经过左右两侧的库门就能独自获胜；和伴侣或盟友合计 18 枚且各有 6 枚，两人一起获胜。'],
       ],
     });
   }
@@ -261,82 +271,84 @@ const AdventureMaps = (() => {
 
   function flight() {
     const b = builder('flight');
-    const ring = b.chain(RING, '心飞挑再心追飞 事飞停挑点飞盾 心飞追转挑飞陷 票飞心盟飞挑再');
-    ring[27].next = 1;
-    ring[0].prev = 28;
+    const ring = b.chain(RING, '心飞挑再心追飞点 事飞停挑点飞盾心飞 心飞追转挑飞陷事 票飞心盟飞挑再心飞');
+    close(ring);
     // One shared runway climbs the middle of the board.
-    const boxes = [3, 2, 1, 0].map(i => [280, 300 + i * 120, 140, 120]);
-    const runway = place(b, boxes, '挑心追点', { ring: 'inner', lane: 1, bonus: 0 });
-    runway.forEach((c, i) => { c.label = i + 1; c.depth = i + 1; c.progress = 28 + i + 1; });
+    const boxes = column(285, 130, 270, 810, 6, -1);
+    const runway = place(b, boxes, '挑心追点心挑', { ring: 'inner', lane: 1, bonus: 0 });
+    runway.forEach((c, i) => { c.label = i + 1; c.depth = i + 1; c.progress = LOOP + i + 1; });
     runway[0].prev = 0;
-    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: runway[3].id, progress: 33, box: [260, 110, 180, 180] });
-    runway[3].next = goal.id;
-    const pads = [1, 7, 15, 21];
+    const end = runway[runway.length - 1];
+    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: end.id, progress: LOOP + 7, box: [260, 90, 180, 172] });
+    end.next = goal.id;
     return finish({
-      id: 'flight', name: '空港飞航', layout: 'free', goal: goal.id, length: 28, cells: b.cells, loop: 28, mode: 'flight',
-      goalName: '塔台', pads, runway: runway[0].id, bouncy: true,
+      id: 'flight', name: '空港飞航', layout: 'free', goal: goal.id, length: LOOP, cells: b.cells, loop: LOOP, mode: 'flight',
+      goalName: '塔台', pads: CORNERS, runway: runway[0].id, bouncy: true,
       seats: { 2: [0, 2], 3: [0, 1, 2], 4: [0, 1, 2, 3] },
       decor: [
-        { box: [105, 110, 150, 180], text: '3点以上\n起飞', zone: 5 },
-        { box: [445, 110, 150, 180], text: '撞机\n回机库', zone: 5 },
-        { box: [105, 320, 170, 260], text: '飞跃格\n进跑道', zone: 3, title: '空港飞航' },
-        { box: [425, 320, 170, 260], text: '点数刚好\n才进塔台', zone: 3, art: 'plane' },
-        { box: [105, 610, 170, 180], text: '4人两两\n组队', zone: 5 },
-        { box: [425, 610, 170, 180], text: '绕满一圈\n也能进', zone: 5 },
+        { box: [95, 92, 158, 170], text: '3点以上\n起飞', zone: 5 },
+        { box: [447, 92, 158, 170], text: '撞机\n回机库', zone: 5 },
+        { box: [95, 290, 182, 290], text: '飞跃格\n进跑道', zone: 3, title: '空港飞航' },
+        { box: [423, 290, 182, 290], text: '点数刚好\n才进塔台', zone: 3, art: 'plane' },
+        { box: [95, 600, 182, 208], text: '情侣同队\n一起抵达', zone: 5 },
+        { box: [423, 600, 182, 208], text: '绕满一圈\n也能进', zone: 5 },
       ],
       tagline: '起飞撞机，飞跃进跑道冲线',
-      blurb: '掷出 3 点以上起飞，绕场飞行。停在飞跃格完成挑战就冲上跑道，撞上对手可以把对方打回机库。四人局两两组队。',
+      blurb: '掷出 3 点以上起飞，绕场飞行。停在飞跃格完成挑战就冲上跑道，撞上对手可以把对方打回机库。三、四人局情侣同队飞行。',
       rules: [
         ['起飞', '棋子先在机库待命。掷出 3 点以上起飞；没起飞也会给对手添堵，下一次必定起飞。'],
         ['飞跃', '停在飞跃格时可以挑战：完成后冲上跑道，再按点数前进。也可以继续绕场。绕满一圈后会自动进入跑道。'],
         ['撞机', '停在对手身上可以选择把对方打回机库，或者只把他撞退 2 格并拿 2 分。'],
         ['跑道', '跑道里不再被撞。进塔台要点数刚好，超出就往回退；退过两次后直接冲线。'],
-        ['组队', '四人局 1、3 号一队，2、4 号一队。先到的人会继续掷骰推队友，两人都到才获胜。'],
+        ['组队', '两人局情侣比翼竞速。三、四人局每对情侣是一队，先到的人继续掷骰推伴侣，两人都到才获胜。三人局的月老独自抵达即胜。聚会玩法各自竞速。'],
       ],
     });
   }
 
   function realm() {
     const b = builder('realm');
-    // Four realms from top to bottom, one row each, joined at alternating ends.
-    const ys = [90, 260, 430, 600];
+    // Four realms from top to bottom. The first and third fold once; every gate sits above the next realm's start.
     const specs = [
-      '心缘挑盾梯心劫',
-      '缘挑魔再追心劫',
-      '心缘转魔挑停劫',
-      '挑拳追盾魔挑劫',
+      '心挑缘盾梯心挑再 心点挑盾心追挑劫',
+      '缘挑魔再追心点劫',
+      '心缘转魔挑停心追 挑心盾点挑心再劫',
+      '挑拳追盾魔心挑劫',
     ];
-    const all = [];
+    const all = [], decor = [{ box: [0, 0, 700, 70], text: '四境天梯', zone: 1, title: '仙途渡劫' }];
+    const names = ['炼气', '筑基', '金丹', '元婴'];
+    const notes = ['炼气 → 掷 3 点以上渡劫', '← 筑基 · 结缘可越境', '金丹 · 奖励 +1，心魔出没'];
+    const stages = [];
+    let y = 70, d = 1;
+    const rh = 96;
     specs.forEach((types, r) => {
-      const boxes = [0, 1, 2, 3, 4, 5, 6].map(i => [(r % 2 ? 6 - i : i) * 100, ys[r], 100, 110]);
+      const n = types.replace(/\s/g, '').length / 8;
+      const boxes = [];
+      for (let k = 0; k < n; k++) { boxes.push(...strip(y, rh, d)); y += rh; d = -d; }
       const row = place(b, boxes, types, { lane: r + 1, stage: r, ring: r >= 2 ? 'inner' : 'outer', bonus: r >= 2 ? 1 : 0 });
       if (all.length) { all[all.length - 1].next = row[0].id; row[0].prev = all[all.length - 1].id; }
       all.push(...row);
+      stages.push({ start: row[0].id, gate: row[row.length - 1].id, name: names[r] });
+      if (r < 3) {
+        const gx = d > 0 ? 0 : 700 - W;
+        decor.push({ box: [gx, y, W, 34], text: '▼', zone: 6 });
+        decor.push({ box: [d > 0 ? W : 0, y, 700 - W, 34], text: notes[r], zone: r >= 2 ? 3 : 2 });
+        y += 34;
+      }
     });
     const last = all[all.length - 1];
-    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: last.id, progress: all.length + 1, box: [0, 720, 260, 180] });
+    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: last.id, progress: all.length + 1, box: [0, y, 280, 900 - y] });
     last.next = goal.id;
-    const stages = ys.map((_, r) => ({ start: r * 7 + 1, gate: r * 7 + 7, name: ['炼气', '筑基', '金丹', '元婴'][r] }));
-    const links = ladders(b, [[5, 9]]);
+    decor.push({ box: [290, y, 410, 900 - y], text: '渡过最后一劫\n即可飞升', zone: 4, art: 'peak' });
+    const links = ladders(b, [[5, 18]]);
     return finish({
       id: 'realm', name: '仙途渡劫', layout: 'free', goal: goal.id, length: all.length, cells: b.cells, links, mode: 'realm', stages,
-      goalName: '飞升',
-      decor: [
-        { box: [0, 0, 700, 90], text: '四境天梯', zone: 1, title: '仙途渡劫' },
-        { box: [0, 200, 600, 60], text: stages[0].name + ' → 掷 3 点以上渡劫', zone: 2 },
-        { box: [600, 200, 100, 60], text: '▼', zone: 6 },
-        { box: [100, 370, 600, 60], text: '← ' + stages[1].name + ' · 结缘可越境', zone: 2 },
-        { box: [0, 370, 100, 60], text: '▼', zone: 6 },
-        { box: [0, 540, 600, 60], text: stages[2].name + ' · 奖励 +1，心魔出没', zone: 3 },
-        { box: [600, 540, 100, 60], text: '▼', zone: 6 },
-        { box: [270, 720, 430, 180], text: '渡过最后一劫\n即可飞升', zone: 4, art: 'peak' },
-      ],
+      goalName: '飞升', decor,
       tagline: '结道侣、抗心魔、掷骰渡劫',
       blurb: '从上往下一境境修行，每境尽头都要掷骰渡劫。找到道侣能双双越境，渡劫失败会走火入魔，去找别人斗法。',
       rules: [
         ['渡劫', '走到每境尽头会停下渡劫。掷出 3 点以上过关；有护符或道侣时更容易。最后一劫渡过即飞升。'],
         ['入魔', '渡劫失败退回本境起点并入魔。入魔时遇到或掷骰经过的人要和你比骰子斗法，赢了就抢走对方步数并恢复清醒。'],
-        ['道侣', '停在结缘格或与别人同格，可以结为道侣，两人一起升入下一境。入魔的人能强拆道侣。'],
+        ['道侣', '停在结缘格或与伴侣同格，可以结为道侣，两人一起升入下一境。入魔的人能强拆道侣。'],
         ['心魔', '被心魔缠上时，完成真心话可以化解并前进 2 格，或者把心魔转嫁给入魔或领先的人，让对方退 3 格。'],
       ],
     });
@@ -344,49 +356,64 @@ const AdventureMaps = (() => {
 
   function maze() {
     const b = builder('maze');
-    // A lattice of junctions. Index nodes by [x, y] slot.
-    const X = [0, 150, 300, 450, 600];
-    const Y = [100, 270, 440, 610, 780];
+    // A lattice of junctions with a corridor cell on the longer stretches.
     const slots = {
       a: [0, 0], b: [1, 0], c: [2, 0], d: [3, 0], e: [4, 0],
-      f: [0, 1], g: [2, 1], h: [4, 1],
-      i: [0, 2], j: [1, 2], k: [3, 2], l: [4, 2],
-      m: [0, 3], n: [2, 3], o: [4, 3],
-      p: [0, 4], q: [1, 4], r: [2, 4], s: [3, 4], t: [4, 4],
+      f: [0, 2], g: [2, 2], h: [4, 2],
+      i: [0, 4], j: [1, 4], k: [3, 4], l: [4, 4],
+      m: [0, 6], n: [2, 6], o: [4, 6],
+      p: [0, 8], q: [1, 8], r: [2, 8], s: [3, 8], t: [4, 8],
     };
     const types = tiles('印挑拳心印再转盾心事停追挑再拳心印挑换印');
     const keys = Object.keys(slots);
     if (keys.length !== types.length) throw new Error('maze size ' + keys.length + ' ' + types.length);
+    const at = (x, y) => [x * 152, 92 + y * 90.5, 92, 84];
     const N = {};
     keys.forEach((k, n) => {
-      const [x, y] = slots[k];
-      N[k] = b.add(types[n], [0, 0], { box: [X[x], Y[y], 100, 110], ways: [] });
+      N[k] = b.add(types[n], [0, 0], { box: at(...slots[k]), ways: [] });
     });
-    const join = path => {
+    const link2 = (u, v) => { u.ways.push(v.id); v.ways.push(u.id); };
+    const fill = tiles('心挑点事追心盾挑心点拳挑');
+    const mids = {};
+    let f = 0;
+    const join = (path, split = false) => {
       for (let n = 1; n < path.length; n++) {
-        const u = N[path[n - 1]], v = N[path[n]];
-        u.ways.push(v.id);
-        v.ways.push(u.id);
+        const A = path[n - 1], B = path[n];
+        const u = N[A], v = N[B];
+        if (!split) { link2(u, v); continue; }
+        const mid = b.add(fill[f++ % fill.length], [0, 0], {
+          box: at((slots[A][0] + slots[B][0]) / 2, (slots[A][1] + slots[B][1]) / 2), ways: [],
+        });
+        mids[A + B] = mids[B + A] = mid;
+        link2(u, mid); link2(mid, v);
       }
     };
-    ['abcde', 'afi', 'imp', 'cgn', 'nr', 'ehl', 'lot', 'pqrst', 'ij', 'kl', 'jg', 'kg', 'jn', 'kn'].forEach(join);
+    ['abcde', 'pqrst', 'ij', 'kl', 'gn', 'jg', 'kg', 'jn', 'kn'].forEach(p => join(p));
+    ['afimp', 'ehlot', 'cg', 'nr'].forEach(p => join(p, true));
     // Default heading follows a loop so plain shifts still have a direction.
-    const lap = 'abcdehlotsrqpmif';
-    for (let n = 0; n < lap.length; n++) {
-      const u = N[lap[n]], v = N[lap[(n + 1) % lap.length]], w = N[lap[(n + lap.length - 1) % lap.length]];
-      u.next = v.id; u.prev = w.id;
-      u.progress = n + 1;
+    const lapKeys = 'abcdehlotsrqpmif';
+    const lap = [];
+    for (let n = 0; n < lapKeys.length; n++) {
+      const A = lapKeys[n], B = lapKeys[(n + 1) % lapKeys.length];
+      lap.push(N[A]);
+      if (mids[A + B]) lap.push(mids[A + B]);
     }
-    [['g', 'k', 'c', 3], ['k', 'n', 'g', 7], ['n', 'j', 'k', 11], ['j', 'g', 'n', 15]].forEach(([k, to, from, pr]) => {
-      N[k].next = N[to].id; N[k].prev = N[from].id; N[k].progress = pr + 0.5;
-      N[k].ring = 'inner'; N[k].lane = 1;
+    lap.forEach((u, n) => {
+      u.next = lap[(n + 1) % lap.length].id; u.prev = lap[(n + lap.length - 1) % lap.length].id;
+      u.progress = n + 1;
+    });
+    const inner = [mids.cg, N.g, N.k, N.n, mids.nr, N.j];
+    inner.forEach((u, n) => {
+      u.next = inner[(n + 1) % inner.length].id; u.prev = inner[(n + inner.length - 1) % inner.length].id;
+      u.progress = 3 + n * 4 + 0.5;
+      u.ring = 'inner'; u.lane = 1;
     });
     const relics = ['a', 'e', 'p', 't'].map(k => N[k].id);
-    const goal = b.add('终点', [0, 0], { ring: 'goal', progress: 0, box: [270, 420, 160, 150] });
+    const goal = b.add('终点', [0, 0], { ring: 'goal', progress: 0, box: [262, 420, 176, 150] });
     return finish({
-      id: 'maze', name: '古堡夺宝', layout: 'free', goal: goal.id, length: keys.length, cells: b.cells, mode: 'maze', relics, need: 3,
+      id: 'maze', name: '古堡夺宝', layout: 'free', goal: goal.id, length: b.cells.length - 1, cells: b.cells, mode: 'maze', relics, need: 3,
       goalName: '王座', starts: ['c', 'r', 'i', 'l'].map(k => N[k].id), towers: ['g', 'j', 'k', 'n'].map(k => N[k].id),
-      decor: [{ box: [0, 0, 700, 95], text: '集齐 3 件秘宝登座', zone: 1, title: '古堡夺宝' }],
+      decor: [{ box: [0, 0, 700, 88], text: '集齐 3 件秘宝登座', zone: 1, title: '古堡夺宝' }],
       tagline: '自由择路，抢秘宝登王座',
       blurb: '在古堡的回廊里自由选路。经过四角的秘宝就能收进背包，和对手撞上就猜拳夺宝，先集齐 3 件的人登上王座。',
       rules: [
@@ -401,40 +428,39 @@ const AdventureMaps = (() => {
 
   function spiral() {
     const b = builder('spiral');
-    const at = (c, r) => [c * 100, r * 100, 100, 100];
+    const at = (c, r) => [c * W, r * H, W, H];
     const path = [];
     // Clockwise from the bottom-left around the outside, then inward along a second ring.
-    for (let r = 8; r >= 0; r--) path.push(at(0, r));
-    for (let c = 1; c <= 6; c++) path.push(at(c, 0));
-    for (let r = 1; r <= 8; r++) path.push(at(6, r));
-    for (let c = 5; c >= 2; c--) path.push(at(c, 8));
+    for (let r = 10; r >= 0; r--) path.push(at(0, r));
+    for (let c = 1; c <= 7; c++) path.push(at(c, 0));
+    for (let r = 1; r <= 10; r++) path.push(at(7, r));
+    for (let c = 6; c >= 2; c--) path.push(at(c, 10));
     const outer = path.length;
-    const inner = (c, r) => [c * 100, r * 100, 100, 100];
-    for (let r = 6; r >= 2; r--) path.push(inner(2, r));
-    for (let c = 3; c <= 4; c++) path.push(inner(c, 2));
-    for (let r = 3; r <= 5; r++) path.push(inner(4, r));
-    const types = '心转挑梯盲追境停点 事心盾挑转再 拳心换盲盟转挑追 心转梯挑 事心盲停转 心挑 追转心';
+    for (let r = 8; r >= 2; r--) path.push(at(2, r));
+    for (let c = 3; c <= 5; c++) path.push(at(c, 2));
+    for (let r = 3; r <= 6; r++) path.push(at(5, r));
+    const types = '心转挑梯盲追境停点心挑 事心盾挑转再心 拳心换盲盟转挑追心点 心转梯挑事 心盲停转挑心事 心挑盲 追转心挑';
     const all = place(b, path, types, {});
     all.forEach((c, i) => { if (i >= outer) { c.ring = 'inner'; c.lane = 1; c.bonus = 1; } });
     all[outer].milestone = true;
     const gate = all[6];
-    const dream = place(b, [3, 4, 5].map(r => [308, r * 100 + 6, 84, 88]), '盲盾挑', { ring: 'inner', lane: 2, bonus: 1, dream: true });
-    dream.forEach((c, i) => { c.label = '幻' + (i + 1); c.progress = gate.progress + (i + 1) / 4; });
+    const dream = place(b, [3, 4, 5, 6].map(r => [3.5 * W + 4, r * H + 4, W - 8, H - 8]), '盲盾挑心', { ring: 'inner', lane: 2, bonus: 1, dream: true });
+    dream.forEach((c, i) => { c.label = '幻' + (i + 1); c.progress = gate.progress + (i + 1) / 5; });
     dream[0].prev = gate.id;
-    dream[2].next = all[7].id;
+    dream[dream.length - 1].next = all[7].id;
     gate.dreamIn = dream[0].id;
     const last = all[all.length - 1];
-    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: last.id, progress: all.length + 1, box: [300, 600, 200, 100] });
+    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: last.id, progress: all.length + 1, box: [3 * W, 7 * H, 3 * W, 2 * H] });
     last.next = goal.id;
-    const links = ladders(b, [[4, 11], [26, 31]]);
+    const links = ladders(b, [[4, 13], [31, 38]]);
     return finish({
       id: 'spiral', name: '幸运转盘', layout: 'free', goal: goal.id, length: all.length, cells: b.cells, links, mode: 'spiral',
       goalName: '终点',
       decor: [
-        { box: [100, 100, 500, 100], text: '幸运转盘', zone: 1, title: '幸运转盘' },
-        { box: [100, 200, 100, 500], text: '顺\n时\n针', zone: 5 },
-        { box: [500, 200, 100, 500], text: '内\n圈\n+1', zone: 5 },
-        { box: [200, 700, 400, 100], text: '▲ 进入内圈 · 幻境在中央', zone: 2 },
+        { box: [W, H, 6 * W, H], text: '幸运转盘', zone: 1, title: '幸运转盘' },
+        { box: [W, 2 * H, W, 7 * H], text: '顺\n时\n针', zone: 5 },
+        { box: [6 * W, 2 * H, W, 7 * H], text: '内\n圈\n+1', zone: 5 },
+        { box: [2 * W, 9 * H, 5 * W, H], text: '▲ 进入内圈 · 幻境在中央', zone: 2 },
       ],
       tagline: '转转盘、开盲盒，绕进终点',
       blurb: '从左下角顺时针一路绕进内圈。转盘格决定下一阵风往哪吹，盲盒里藏着惊喜或麻烦，幻境会把你卷进一段短途再送回来。',
@@ -453,34 +479,36 @@ const AdventureMaps = (() => {
     const b = builder('lanes');
     // Each player climbs a lane of their own, crosses one shared meeting bar and merges onto the finale.
     // Every lane is a two-cell-wide zigzag climbing from the bottom.
-    const specs = ['心挑扰点盾追心挑再心挑关', '挑心点扰再心追盾挑心挑关', '心追盾挑扰点再心挑心挑关', '挑扰心点追再心挑盾心挑关'];
-    const rowY = i => 810 - i * 90;
-    const meet = b.add('相会', [0, 0], { ring: 'inner', lane: 1, box: [0, rowY(3), 700, 90], label: '会', progress: 7 });
-    const finale = place(b, [0, 1, 2, 3, 4, 5, 6].map(i => [i * 100, 130, 100, 130]).concat([[600, 0, 100, 130], [500, 0, 100, 130]]), '挑心转追挑心点盾挑', { ring: 'inner', lane: 2, bonus: 1 });
-    finale.forEach((c, i) => { c.label = i + 1; c.progress = 14 + i; c.depth = i + 1; });
-    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: finale[8].id, progress: 23, box: [0, 0, 500, 130] });
-    finale[8].next = goal.id;
+    const specs = ['心挑扰点盾追心挑再心挑点追心挑关', '挑心点扰再心追盾挑心挑点盾心挑关', '心追盾挑扰点再心挑心挑点追心挑关', '挑扰心点追再心挑盾心挑点追心挑关'];
+    const lh = 78;
+    const rowY = i => 900 - (i + 1) * lh;
+    const meet = b.add('相会', [0, 0], { ring: 'inner', lane: 1, box: [0, rowY(4), 700, lh], label: '会', progress: 9 });
+    const finale = place(b, [...strip(100, 98), ...strip(0, 100, -1, 4, 350, 700)], '挑心转追挑心点盾挑心追挑', { ring: 'inner', lane: 2, bonus: 1 });
+    finale.forEach((c, i) => { c.label = i + 1; c.progress = 18 + i; c.depth = i + 1; });
+    const end = finale[finale.length - 1];
+    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: end.id, progress: 30, box: [0, 0, 350, 100] });
+    end.next = goal.id;
     const paths = specs.map((types, home) => {
       const slots = [];
-      [0, 1, 2, 4, 5, 6].forEach((r, k) => { for (const side of k % 2 ? [1, 0] : [0, 1]) slots.push([r, side]); });
-      const made = place(b, slots.map(([r, side]) => [home * 175 + side * 87.5, rowY(r), 87.5, 90]), types, { home, lane: home + 1 });
-      made.forEach((c, i) => { c.label = i + 1; c.side = slots[i][1]; c.progress = i < 6 ? i + 1 : i + 2; });
-      made[5].next = meet.id;
-      made[6].prev = meet.id;
-      made[11].next = finale[0].id;
-      return [...made.slice(0, 6), meet, ...made.slice(6), ...finale].map(c => c.id);
+      [0, 1, 2, 3, 5, 6, 7, 8].forEach((r, k) => { for (const side of k % 2 ? [1, 0] : [0, 1]) slots.push([r, side]); });
+      const made = place(b, slots.map(([r, side]) => [home * 175 + side * 87.5, rowY(r), 87.5, lh]), types, { home, lane: home + 1 });
+      made.forEach((c, i) => { c.label = i + 1; c.side = slots[i][1]; c.progress = i < 8 ? i + 1 : i + 2; });
+      made[7].next = meet.id;
+      made[8].prev = meet.id;
+      made[15].next = finale[0].id;
+      return [...made.slice(0, 8), meet, ...made.slice(8), ...finale].map(c => c.id);
     });
-    meet.next = paths[0][7];
-    meet.prev = paths[0][5];
-    finale[0].prev = paths[0][12];
+    meet.next = paths[0][9];
+    meet.prev = paths[0][7];
+    finale[0].prev = paths[0][16];
     return finish({
-      id: 'lanes', name: '并驾齐驱', layout: 'free', goal: goal.id, length: 22, cells: b.cells, mode: 'lanes', paths,
+      id: 'lanes', name: '并驾齐驱', layout: 'free', goal: goal.id, length: paths[0].length, cells: b.cells, mode: 'lanes', paths,
       goalName: '终点',
       tagline: '各走各的道，半路相会再汇合',
       blurb: '每人从底部沿自己的赛道往上冲，中途在相会格碰头。闯过关卡后汇入共用终点段，先到终点的人获胜。',
       rules: [
         ['赛道', '每人只走自己颜色的赛道，左右折返往上前进。后出手的人开局领先几格。'],
-        ['相会', '经过中间的相会格必须停下。和一位伙伴完成真心话，两人各前进 1 格。'],
+        ['相会', '经过中间的相会格必须停下。和伴侣或一位伙伴完成真心话，两人各前进 1 格。'],
         ['干扰', '挑一位对手，让对方在自己的赛道上后退 2 格，你前进 1 格。'],
         ['关卡', '赛道尽头要掷出 3 点以上才能进入终点段。失败就原地等待，下一次必定通过。'],
         ['汇合', '终点段里完成任务多走 1 格，先到终点的人获胜。'],
@@ -490,32 +518,33 @@ const AdventureMaps = (() => {
 
   function escape() {
     const b = builder('escape');
-    const ring = b.chain(RING, '索心挑躲心事索 挑点陷心索再挑 索心挑追躲事索 心挑点索心陷挑');
-    ring[27].next = 1;
-    ring[0].prev = 28;
+    const ring = b.chain(RING, '索心挑躲心事索点 挑点陷心索再挑心索 索心挑追躲事索心 心挑点索心陷挑躲索');
+    close(ring);
     const door = ring[1];
-    const boxes = [[100, 100], [225, 100], [350, 100], [475, 100], [475, 220], [350, 220]].map(([x, y]) => [x, y, 125, 120]);
-    const inner = place(b, boxes, '挑心陷挑点挑', { ring: 'inner', lane: 1, bonus: 1 });
-    inner.forEach((c, i) => { c.label = '密' + (i + 1); c.depth = i + 1; c.progress = 29 + i; });
+    const iw = 105, ih = 100;
+    const boxes = [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [4, 1], [3, 1], [2, 1]].map(([c, r]) => [W + c * iw, H + r * ih, iw, ih]);
+    const inner = place(b, boxes, '挑心陷挑点挑心挑', { ring: 'inner', lane: 1, bonus: 1 });
+    inner.forEach((c, i) => { c.label = '密' + (i + 1); c.depth = i + 1; c.progress = LOOP + 1 + i; });
     inner[0].prev = door.id;
-    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: inner[5].id, progress: 35, box: [100, 220, 250, 120] });
-    inner[5].next = goal.id;
+    const end = inner[inner.length - 1];
+    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: end.id, progress: LOOP + 9, box: [W, H + ih, 2 * iw, ih] });
+    end.next = goal.id;
     return finish({
-      id: 'escape', name: '月夜追逃', layout: 'free', goal: goal.id, length: 34, cells: b.cells, loop: 28, mode: 'escape',
+      id: 'escape', name: '月夜追逃', layout: 'free', goal: goal.id, length: LOOP + inner.length, cells: b.cells, loop: LOOP, mode: 'escape',
       goalName: '出口', door: door.id, hideout: inner[0].id,
       decor: [
-        { box: [100, 350, 500, 130], text: '逃者跑进出口，追者夺走红心', zone: 1, title: '月夜追逃' },
-        { box: [110, 500, 230, 280], text: '1号是逃者\n绕过一圈\n进密道', zone: 5 },
-        { box: [360, 500, 230, 280], text: '其余是追者\n越过逃者\n夺走红心', zone: 5 },
+        { box: [W + 10, 300, 505, 140], text: '逃者跑进出口，追者夺走红心', zone: 1, title: '月夜追逃' },
+        { box: [100, 470, 240, 320], text: '逃者\n绕过一圈\n进密道', zone: 5 },
+        { box: [360, 470, 240, 320], text: '追者\n越过逃者\n夺走红心', zone: 5 },
       ],
-      tagline: '一人逃，众人追，红心定胜负',
-      blurb: '1 号是逃者，其余人联手追捕。逃者绕过外圈、穿过密道抵达出口就赢；追者夺走逃者全部红心就一起获胜。',
+      tagline: '一方逃，一方追，红心定胜负',
+      blurb: '两人局一人逃一人追；三人局月老逃跑、情侣联手追捕；四人局一对情侣逃跑、另一对追捕。逃者穿过密道抵达出口就赢，追者夺光红心就赢。',
       rules: [
-        ['阵营', '1 号是逃者，其余玩家都是追者。逃者开局领先一段，并带着几颗红心。'],
+        ['阵营', '两人局 1 号逃、2 号追。三人局月老逃，情侣一起追。四人局 1、3 号这对情侣一起逃，2、4 号一起追。聚会玩法单号逃、双号追。逃方共用红心。'],
         ['追捕', '追者掷骰越过或踩中逃者就会发起追捕。完成挑战夺走 1 颗红心。'],
         ['搜捕', '追者停在搜捕格会向前扑 2 格；逃者停在搜捕格则被最近的追者逼近 2 格。'],
         ['藏身', '逃者停在藏身格会得到护符，可以挡下一次追捕；追者停在这里会迷路后退。'],
-        ['胜负', '逃者绕过一圈后进入密道，抵达出口获胜。红心被夺光时，追者一方获胜。'],
+        ['胜负', '逃者绕过一圈后进入密道，任意一位逃者抵达出口，逃方获胜。红心被夺光时，追者一方获胜。'],
       ],
     });
   }
@@ -523,18 +552,18 @@ const AdventureMaps = (() => {
   function clash() {
     const b = builder('clash');
     const boxes = [];
-    for (let r = 0; r < 4; r++) for (let i = 0; i < 7; i++) boxes.push([(r % 2 ? 6 - i : i) * 100, 140 + r * 155, 100, 155]);
-    const road = place(b, boxes, '心挑袭事心盾追 挑心拳点袭挑再 心追袭挑盾转点 袭挑心再追挑心', {});
-    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: road[road.length - 1].id, progress: road.length + 1, box: [0, 0, 700, 140] });
+    for (let r = 0; r < 5; r++) boxes.push(...strip(120 + r * 132, 132, r % 2 ? -1 : 1));
+    const road = place(b, boxes, '心挑袭事心盾追点 挑心拳点袭挑再心 心追袭挑盾转点挑 袭挑心再追挑心拳 挑心袭追心盾挑心', {});
+    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: road[road.length - 1].id, progress: road.length + 1, box: [0, 0, 700, 120] });
     road[road.length - 1].next = goal.id;
     return finish({
       id: 'clash', name: '对阵攻城', layout: 'free', goal: goal.id, length: road.length, cells: b.cells, mode: 'clash',
       goalName: '攻城',
-      decor: [{ box: [0, 760, 700, 140], text: 'A队从左上出发 · B队从左下出发', zone: 1, title: '对阵攻城' }],
+      decor: [{ box: [0, 780, 700, 120], text: 'A队从左上出发 · B队从右下出发', zone: 1, title: '对阵攻城' }],
       tagline: '两军相向而行，狭路相逢勇者胜',
       blurb: '两队从道路两端相向出发。迎面撞上就开战，赢的人继续推进。谁先攻进对方的大本营，谁的队伍获胜。',
       rules: [
-        ['分队', '1、3 号是 A 队，从左上出发；2、4 号是 B 队，从左下出发。三人局 B 队只有一人，每次掷骰多走 2 步。'],
+        ['分队', '两人局情侣对垒。三人局情侣是 A 队，月老是 B 队，月老每次掷骰多走 2 步。四人局两对情侣各成一队。聚会玩法单号和双号各成一队。A 队从左上出发，B 队从右下出发。'],
         ['交锋', '掷骰时和对手擦肩而过或停在同一格，就会猜拳交锋。赢的人前进 2 格，输的人后退 2 格。'],
         ['突袭', '完成挑战后，把一名对手打退 3 格。'],
         ['攻城', '任何一人走到对方的大本营，整队获胜。'],
@@ -544,40 +573,50 @@ const AdventureMaps = (() => {
 
   function swamp() {
     const b = builder('swamp');
-    const H = 130;
-    const row = (r, dir, n = 7, from = dir > 0 ? 0 : 6) => Array.from({ length: n }, (_, i) => [(dir > 0 ? from + i : from - i) * 100, r * H, 100, H]);
+    const sh = 110;
+    const row = (r, dir) => strip(r * sh, sh, dir);
     // Top rows snake down, split at the fork, rejoin and wade through the swamp.
-    const head = place(b, [...row(0, 1), ...row(1, -1), [0, 2 * H, 100, 2 * H]], '心挑雷事心追点 挑心盾雷挑再心 运', {});
+    const head = place(b, [...row(0, 1), ...row(1, -1), [0, 2 * sh, W, 2 * sh]], '心挑雷事心追点挑 挑心盾雷挑再心点 运', {});
     const fork = head[head.length - 1];
-    const main = place(b, row(2, 1, 5, 1), '心挑雷追盾', {});
+    const main = place(b, strip(2 * sh, sh, 1, 6, W, 700 - W), '心挑雷追盾心', {});
     fork.next = main[0].id;
     main[0].prev = fork.id;
-    const tail = place(b, [[600, 2 * H, 100, 2 * H], ...row(4, -1), ...row(5, 1, 4)], '转 心挑再雷心追挑 挑心点挑', {});
-    main[4].next = tail[0].id;
-    tail[0].prev = main[4].id;
+    const tail = place(b, [[700 - W, 2 * sh, W, 2 * sh], ...row(4, -1), ...row(5, 1), ...strip(6 * sh, sh, -1, 5, 3 * W, 700)], '转 心挑再雷心追挑点 挑心点挑雷心盾挑 心挑追心挑', {});
+    main[main.length - 1].next = tail[0].id;
+    tail[0].prev = main[main.length - 1].id;
     const all = [...head, ...main, ...tail];
     all.forEach((c, i) => { c.label = i + 1; c.progress = i + 1; });
-    tail.slice(5).forEach(c => { c.ring = 'inner'; c.lane = 2; c.swamp = true; c.bonus = 1; });
-    const br = sideRoute(b, fork, tail[0], [[100, 3 * H, 160, H], [270, 3 * H, 160, H], [440, 3 * H, 160, H]], '捷挑雷', 1, '近路', '大路', 6);
+    tail.slice(9).forEach(c => { c.ring = 'inner'; c.lane = 2; c.swamp = true; c.bonus = 1; });
+    const br = sideRoute(b, fork, tail[0], strip(3 * sh, sh, 1, 4, W, 700 - W), '捷挑雷心', 1, '近路', '大路', 7);
     for (let id = br.entry; id <= br.last; id++) b.cells[id - 1].label = '近' + (id - br.entry + 1);
-    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: tail[tail.length - 1].id, progress: all.length + 1, box: [400, 5 * H, 300, H] });
-    tail[tail.length - 1].next = goal.id;
+    const end = tail[tail.length - 1];
+    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: end.id, progress: all.length + 1, box: [0, 6 * sh, 3 * W, sh] });
+    end.next = goal.id;
     return finish({
       id: 'swamp', name: '沼泽远征', layout: 'free', goal: goal.id, length: all.length, cells: b.cells, branches: [br], mode: 'swamp',
       goalName: '营地',
-      decor: [{ box: [0, 780, 700, 120], text: '沼泽里单数走 1 格，双数走 2 格', zone: 1, title: '沼泽远征' }],
+      decor: [{ box: [0, 770, 700, 130], text: '沼泽里单数走 2 格，双数走 3 格', zone: 1, title: '沼泽远征' }],
       tagline: '顶人、踩雷、听天由命过沼泽',
-      blurb: '一路向下远征。停在别人身上会把对方顶退，转运格由骰子决定走哪条路，最后还要慢慢蹚过沼泽。',
+      blurb: '一路向下远征。停在对手身上会把对方顶退，转运格由骰子决定走哪条路，最后还要慢慢蹚过沼泽。',
       rules: [
-        ['顶人', '停在有人的格子，会把先到的人顶退 1 格；退后的格子还有人就继续往后退。'],
+        ['顶人', '停在对手的格子，会把先到的人顶退 1 格；退后的格子还有人就继续往后退。'],
         ['转运', '经过转运格必须停下，再掷一次骰子：4 点以上走近路，3 点以下走大路。'],
         ['雷区', '踩中雷区时，可以自己扛下后退 2 格，或者完成挑战把雷甩给对手。'],
-        ['沼泽', '进入沼泽后，单数只走 1 格，双数走 2 格。沼泽里可以同格停留，完成任务多走 1 格。先到营地的人获胜。'],
+        ['沼泽', '进入沼泽后，单数只走 2 格，双数走 3 格。沼泽里可以同格停留，完成任务多走 1 格。先到营地的人获胜。'],
       ],
     });
   }
 
+  // [stride for 2, 3, 4 players, extra reward steps]
+  const PACE = {
+    race: [[0, 0, 1], 0], portal: [[1, 1, 2], 0], hunt: [[0, 1, 1], 1], treasure: [[0, 0, 1], 0],
+    flight: [[0, 1, 2], 1], realm: [[2, 3, 4], 1], maze: [[0, 0, 0], 0], spiral: [[1, 1, 2], 0],
+    lanes: [[0, 0, 1], 0], escape: [[0, 1, 1], 0], clash: [[1, 1, 2], 1], swamp: [[1, 2, 3], 1],
+  };
   const list = [race(), portal(), hunt(), treasure(), flight(), realm(), maze(), spiral(), lanes(), escape(), clash(), swamp()];
+  for (const map of list) [map.stride, map.reward] = PACE[map.id];
+  list.find(m => m.id === 'spiral').single = 2;
+  list.find(m => m.id === 'realm').single = 2;
   const byId = Object.fromEntries(list.map(map => [map.id, map]));
   return { list, get: id => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(byId, id) ? byId[id] : null) };
 })();

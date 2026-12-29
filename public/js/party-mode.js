@@ -165,7 +165,7 @@ const PartyMode = (() => {
   }
 
   function applyDocumentTitle(gameId, mode) {
-    if (typeof document === 'undefined' || !isCouple(mode)) return;
+    if (typeof document === 'undefined' || !isCouple(mode) || gameId === 'adventure') return;
     if (document.title) document.title = cleanText(document.title, mode);
     const navTitle = document.querySelector?.('body > nav strong');
     if (navTitle) navTitle.textContent = gameName(gameId, navTitle.textContent, mode) + ' · 情侣模式';

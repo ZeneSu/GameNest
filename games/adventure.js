@@ -4,7 +4,7 @@ const rules = require('../public/js/adventure');
 module.exports = {
   name: 'adventure',
   minPlayers: 2,
-  maxPlayers: 4,
+  maxPlayers: 8,
   createState: rules.createState,
   initGame: rules.initGame,
   playerView: rules.playerView,

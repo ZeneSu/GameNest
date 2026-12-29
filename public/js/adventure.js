@@ -11,10 +11,33 @@ const Adventure = (() => {
   const bind = state => { M = mapOf(state); return M; };
   const cellAt = id => M.cellAt(id);
 
-  const roles = {
-    2: ['妻子', '第三者'],
-    3: ['丈夫', '妻子', '第三者'],
-    4: ['丈夫', '妻子', '第三者', '闺蜜']
+  // Each seat: [role, kind, partner seat].
+  const MODES = {
+    couple: {
+      name: '情侣', count: 2, seats: [['星辰', 'lead', 1], ['月亮', 'echo', 0]],
+      blurb: '一对情侣同场竞速。星辰主动出击，月亮温柔回应，两人各抽自己的专属任务。',
+      rules: '星辰和月亮是一对情侣。任务只牵连彼此，星辰抽主动型任务，月亮抽回应型任务。',
+    },
+    trio: {
+      name: '情侣+单', count: 3, seats: [['星辰', 'lead', 1], ['月亮', 'echo', 0], ['月老', 'single', null]],
+      blurb: '1、2 号是情侣，3 号是单身的月老。情侣互相照应、共同获胜，月老负责考验他们，独自取胜。',
+      rules: '星辰和月亮是情侣，一人获胜两人同胜。真心话找伴侣，追击等对抗找月老。月老掷骰和完成任务都有加成，并能临时拉一位情侣成员结盟。',
+    },
+    quad: {
+      name: '2对情侣', count: 4, seats: [['星辰', 'lead', 2], ['晨曦', 'lead', 3], ['月亮', 'echo', 0], ['晚霞', 'echo', 1]],
+      blurb: '1、3 号是一对，2、4 号是一对。情侣互相扶持，两对情侣正面较量，一人获胜两人同胜。',
+      rules: '星辰和月亮一对，晨曦和晚霞一对。真心话和结盟找自己的伴侣，对抗找另一对情侣。一人获胜，伴侣同胜。',
+    },
+    party: {
+      name: '聚会玩法', min: 3, max: 8,
+      roles: ['麦霸', '舞王', '酒仙', '段子手', '气氛组', '捧场王', '调酒师', 'DJ'],
+      blurb: '3 到 8 人自由组局。点名、配对、全场事件和投票轮番登场，谁先到终点谁就是今晚的主角。',
+      rules: '聚会玩法各自为战。挑战会点名一位玩家，结盟会把两人配成搭档，部分真心话变成全场事件。人数越多，每次掷骰走得越远。',
+    },
+  };
+  const modeFor = (count, play) => {
+    if ((play === 'party' && count >= MODES.party.min) || count > 4) return 'party';
+    return { 2: 'couple', 3: 'trio', 4: 'quad' }[count];
   };
 
   const CARD_FOR = { 真心: '真心', 挑战: '挑战', 事件: '事件', 追击: '挑战', 岔路: '真心', 点名: '真心', 决斗: '挑战', 入口: '真心', 抓捕: '挑战', 飞跃: '挑战', 云梯: '挑战', 撞机: '挑战', 心魔: '真心', 相会: '真心', 追捕: '挑战', 突袭: '挑战', 雷区: '挑战' };
@@ -33,72 +56,98 @@ const Adventure = (() => {
     return { phase: 'lobby', players: [], revision: 0, winner: null };
   }
 
-  function rolesFor(count, mode = 'swap') {
-    if (!roles[count] || !Number.isInteger(count)) throw new RangeError('人数应为 2 至 4');
-    if (modeLib && modeLib.isCouple(mode)) return modeLib.coupleRoles(count);
-    return roles[count];
+  function seatsFor(count, play) {
+    const id = modeFor(count, play);
+    if (!Number.isInteger(count) || !id) throw new RangeError('人数应为 2 至 8');
+    const def = MODES[id];
+    if (id === 'party') {
+      if (count < def.min || count > def.max) throw new RangeError('聚会玩法人数应为 3 至 8');
+      return def.roles.slice(0, count).map(role => [role, 'guest', null]);
+    }
+    return def.seats;
   }
 
-  function initGame(state, count, mode = state._mode || state._options?.mode || 'swap') {
-    const labels = rolesFor(count, mode);
+  function initGame(state, count, mode = state._mode || state._options?.mode || 'swap', play = state._options?.play) {
+    const seats = seatsFor(count, play);
     Object.assign(state, {
-      _mode: mode, map: DEFAULT_MAP,
+      _mode: mode, play: modeFor(count, play), map: DEFAULT_MAP,
       phase: 'setup', level: null, currentPlayer: 0, step: null, frozenBy: null,
       card: null, winner: null, partner: null, die: null, lastDie: null, rolls: 0, boosted: false, helper: null, notice: '', revision: state.revision + 1,
       link: null, tile: null, choice: null, vote: null, voteCount: 0, trail: [], turn: 0, caught: null,
       again: false, wheel: null, teams: false, stakes: {}, first: null, prize: null, winners: null,
-      players: labels.map(role => ({
-        role, position: 0, score: 0, ally: null, allyLeft: 0, agreed: false, coins: 0, marks: 0, distance: 0, home: 0, bounced: false,
+      players: seats.map(([role, kind, lover]) => ({
+        role, kind, lover, position: 0, score: 0, ally: null, allyLeft: 0, agreed: false, coins: 0, marks: 0, distance: 0, home: 0, bounced: false,
         shield: 0, stun: 0, demon: false, tries: 0, relics: [], from: 0, team: null, landed: false, bond: 0, hearts: 0, rush: 0,
       }))
     });
   }
 
+  // Which side each seat plays on when a map splits into two camps.
+  function sideOf(state, i) {
+    if (state.play === 'trio') return i === 2 ? 1 : 0;
+    if (state.play === 'quad') return i % 2;
+    return i % 2;
+  }
+  const slotsFor = n => M.seats[n] || Array.from({ length: n }, (_, i) => i % 4);
+
   function placePlayers(state) {
+    const n = state.players.length;
     if (M.mode === 'flight') {
-      const slots = M.seats[state.players.length];
-      state.teams = state.players.length === 4;
-      state.players.forEach((p, i) => { p.home = slots[i]; if (state.teams) p.team = i % 2; });
+      const slots = slotsFor(n);
+      state.teams = state.play === 'trio' || state.play === 'quad';
+      state.players.forEach((p, i) => { p.home = slots[i]; if (state.teams) p.team = sideOf(state, i); });
       return;
     }
     if (M.mode === 'maze') {
-      state.players.forEach((p, i) => { p.position = M.starts[i]; p.from = 0; });
+      state.players.forEach((p, i) => { p.position = M.starts[i % 4]; p.from = 0; });
       return;
     }
-    const n = state.players.length;
     if (M.mode === 'lanes') {
       state.players.forEach((p, i) => {
-        p.home = i;
-        if (i) p.position = M.paths[i][Math.min(i, 2)];
+        p.home = i % 4;
+        if (i) p.position = M.paths[p.home][n > 4 ? i : Math.min(i, 4)];
       });
       return;
     }
     if (M.mode === 'escape') {
       state.teams = true;
+      let runners = 0, hunters = 0;
+      const hearts = ESCAPE_HEARTS[n] || 4;
       state.players.forEach((p, i) => {
-        p.team = i ? 1 : 0;
-        p.position = i ? [0, 27, 25, 23][i] : 3;
+        p.team = state.play === 'trio' ? 1 - sideOf(state, i) : sideOf(state, i);
+        p.position = p.team ? M.loop - 1 - 2 * hunters++ : 3 + 2 * runners++;
         p.distance = 0;
+        if (!p.team) p.hearts = hearts;
       });
-      state.players[0].hearts = ESCAPE_HEARTS[n];
       return;
     }
     if (M.mode === 'clash') {
       state.teams = true;
-      state.players.forEach((p, i) => { p.team = i % 2; });
+      state.players.forEach((p, i) => {
+        p.team = sideOf(state, i);
+        if (n > 4 && i) p.position = p.team ? M.length + 1 - i : i;
+      });
       return;
     }
-    if (!M.homes) return;
-    const slots = M.seats[state.players.length];
+    if (!M.homes) {
+      if (state.play === 'party' && !M.coins) state.players.forEach((p, i) => { if (i) p.position = n > 4 ? Math.round(i * 1.3) : Math.min(i, 5); });
+      return;
+    }
+    const slots = slotsFor(n);
     state.players.forEach((p, i) => {
       p.home = slots[i];
       p.position = M.homes[p.home].gate;
       p.distance = 0;
+      if (n > 4 && i) {
+        p.position = (p.position - 1 + i) % M.loop + 1;
+        p.distance = i;
+      }
     });
   }
 
   function playerView(state, seat) {
     const { card, vote, ...view } = state;
+    view.also = card && state.frozenBy === null ? card.also || [] : [];
     const open = state.frozenBy === null;
     const visible = card && open && (seat === state.currentPlayer || card.type === '事件');
     let shownVote = null;
@@ -119,16 +168,35 @@ const Adventure = (() => {
   }
 
   function allied(state, a, b) {
-    if (b == null) return false;
+    if (b == null || a === b) return false;
     const p = state.players[a];
-    return p.ally === b || (state.teams && a !== b && p.team === state.players[b].team);
+    if (p.ally === b) return true;
+    if (state.teams) return p.team === state.players[b].team;
+    return state.players.length > 2 && p.lover === b;
   }
+  // The partner or teammate this seat looks after.
+  function friendOf(state, seat) {
+    const p = state.players[seat];
+    if (p.ally != null) return p.ally;
+    if (state.players.length === 2) return null;
+    if (p.lover != null && allied(state, seat, p.lover)) return p.lover;
+    if (state.teams) {
+      const mates = others(state, seat).filter(i => allied(state, seat, i) && !state.players[i].landed);
+      if (mates.length) return mates.sort((x, y) => standing(state, x) - standing(state, y))[0];
+    }
+    return null;
+  }
+  const runnersOf = state => state.players.map((_, i) => i).filter(i => state.players[i].team === 0);
+  const runnerFor = (state, seat) => {
+    const list = runnersOf(state);
+    return list.length === 1 ? list[0] : list.slice().sort((x, y) => standing(state, y) - standing(state, x))[0];
+  };
 
   const onLoop = pos => !!M.loop && pos >= 1 && pos <= M.loop;
   const inLane = pos => (!!M.homes || M.mode === 'flight' || M.mode === 'escape') && cellAt(pos)?.ring === 'inner';
-  const ESCAPE_HEARTS = { 2: 2, 3: 3, 4: 2 };
+  const ESCAPE_HEARTS = { 2: 2, 3: 3, 4: 3 };
   const ESCAPE_PACE = { 2: 0, 3: 0, 4: 0 };
-  const HUNT_PACE = { 2: 1, 3: 1, 4: 0 };
+  const HUNT_PACE = { 2: 1, 3: 0, 4: 0 };
 
   // The next cell in this player's own direction of travel.
   function ahead(p, pos) {
@@ -154,7 +222,8 @@ const Adventure = (() => {
     return cellAt(pos).prev;
   }
   const progressFor = p => (M.mode === 'clash' && p.team === 1 ? (p.position ? M.length + 1 - p.position : 0) : M.progressOf(p.position));
-  const mateOf = seat => (seat + 2) % 4;
+  const matesOf = (state, seat) => others(state, seat).filter(i => state.players[i].team === state.players[seat].team);
+  const mateOf = (state, seat) => matesOf(state, seat).filter(i => !state.players[i].landed).sort((x, y) => standing(state, x) - standing(state, y))[0];
   const foesOf = (state, seat) => {
     const pool = others(state, seat).filter(i => !state.players[i].landed);
     const free = pool.filter(i => !allied(state, seat, i));
@@ -180,6 +249,7 @@ const Adventure = (() => {
       const live = pool.filter(i => !state.players[i].landed);
       if (live.length) pool = live;
     }
+    if (!avoidAlly && state.players.length > 2 && state.play !== 'party') avoidAlly = true;
     if (avoidAlly) {
       const free = pool.filter(i => !allied(state, seat, i));
       if (free.length) pool = free;
@@ -207,6 +277,8 @@ const Adventure = (() => {
     state.phase = 'finished';
     state.prize = PRIZES[(state.turn + seat + (state.rolls || 0)) % PRIZES.length];
     state.winner = seat;
+    const lover = state.players[seat].lover;
+    if (partner == null && !state.winners && lover != null && state.players.length > 2) partner = lover;
     state.partner = partner;
     state.players[seat].position = M.goal;
     if (partner != null) state.players[partner].position = M.goal;
@@ -222,12 +294,18 @@ const Adventure = (() => {
     return p.distance >= M.loop;
   }
 
+  const vaultMate = (state, seat) => {
+    const p = state.players[seat];
+    return p.ally != null ? p.ally : state.players.length > 2 ? p.lover ?? null : null;
+  };
+  const soloOf = state => M.solo - Math.max(0, state.players.length - 4);
   function vaultWays(state, seat) {
     const p = state.players[seat];
     const ways = [];
-    if (p.coins >= M.solo) ways.push('solo');
-    if (p.ally != null) {
-      const a = state.players[p.ally];
+    if (p.coins >= soloOf(state)) ways.push('solo');
+    const mate = vaultMate(state, seat);
+    if (mate != null) {
+      const a = state.players[mate];
       if (p.coins >= M.pairMin && a.coins >= M.pairMin && p.coins + a.coins >= M.pair) ways.push('pair');
     }
     return ways;
@@ -334,6 +412,7 @@ const Adventure = (() => {
     state.tile = null;
     state.caught = null;
     state.ambush = null;
+    state.pairWith = null;
     state.step = 'roll';
     state.turn += 1;
     if (again) {
@@ -361,13 +440,11 @@ const Adventure = (() => {
   function arrive(state, seat) {
     const p = state.players[seat];
     if (M.mode === 'clash') return teamWin(state, seat, p.role + ' 攻进了对方大本营');
-    if (M.mode === 'escape') {
-      state.notice = p.role + ' 逃出了出口';
-      return finish(state, seat);
-    }
+    if (M.mode === 'escape') return teamWin(state, seat, p.role + ' 逃出了出口');
     if (state.teams) {
-      const mate = mateOf(seat);
-      if (!state.players[mate].landed) {
+      const mate = mateOf(state, seat);
+      const down = matesOf(state, seat).filter(i => state.players[i].landed).length;
+      if (mate != null && down < 1) {
         p.landed = true;
         p.position = M.goal;
         p.score += 2;
@@ -377,8 +454,7 @@ const Adventure = (() => {
         state.notice = p.role + ' 先到塔台 · 之后掷骰推' + name(state, mate) + '，' + name(state, foe) + ' −1 格';
         return next(state);
       }
-      state.notice = p.role + ' 与 ' + name(state, mate) + ' 一起抵达塔台';
-      return finish(state, seat, mate);
+      return teamWin(state, seat, p.role + (matesOf(state, seat).length ? ' 和队友一起抵达塔台' : ' 独自抵达塔台'));
     }
     state.notice = p.role + ' 抵达王冠终点';
     return finish(state, seat);
@@ -434,7 +510,7 @@ const Adventure = (() => {
     if (M.coins && door) {
       const options = vaultWays(state, seat).map(way => way === 'solo'
         ? { id: 'solo', to: M.goal, landing: M.goal, title: '独自开库', hint: '拿走胜利' }
-        : { id: 'pair', to: M.goal, landing: M.goal, title: '结伴开库', hint: '与' + name(state, p.ally) + '同胜' });
+        : { id: 'pair', to: M.goal, landing: M.goal, title: '结伴开库', hint: '与' + name(state, vaultMate(state, seat)) + '同胜' });
       if (options.length < 2) options.push({ ...stay, title: '再逛一圈' });
       return options;
     }
@@ -520,7 +596,10 @@ const Adventure = (() => {
       if (M.mode === 'realm' && cellAt(to).type === '渡劫') break;
       if (M.mode === 'lanes' && (cellAt(to).type === '关卡' || cellAt(to).type === '相会')) break;
       if (M.mode === 'swamp' && cellAt(to).type === '转运' && !player.passed) break;
-      if (M.mode === 'escape' && player.team === 1 && to === state.players[0].position) state.caught = 0;
+      if (M.mode === 'escape' && player.team === 1 && state.caught == null) {
+        const r = runnersOf(state).find(i => state.players[i].position === to);
+        if (r != null) state.caught = r;
+      }
       if (M.mode === 'clash' && state.caught == null) {
         const foe = others(state, seat).find(i => state.players[i].position === to && !allied(state, seat, i));
         if (foe != null) state.caught = foe;
@@ -595,6 +674,17 @@ const Adventure = (() => {
     roll(state, player, { dash: true }, random);
   }
 
+  // Extra steps per roll that keep the longer boards inside a short evening.
+  function strideOf(state) {
+    const n = state.players.length;
+    const table = M.stride || [0, 0, 0];
+    const base = table[Math.min(n, 4) - 2];
+    if (n <= 4 || M.mode === 'maze') return base;
+    if (M.mode === 'realm') return base;
+    return base + (M.mode === 'swamp' ? n - 2 : n - 4);
+  }
+  const rewardOf = state => (M.reward || 0) + (state.players[state.currentPlayer].kind === 'single' && !state.teams ? (M.single || 1) : 0);
+
   function roll(state, player, move, random) {
     state.die = move.face || random(6) + 1;
     state.lastDie = state.die;
@@ -613,7 +703,7 @@ const Adventure = (() => {
       player.score -= BOOST_COST;
       steps += 1;
       state.boosted = true;
-      const helper = player.ally != null ? player.ally : nearestRival(state, state.currentPlayer);
+      const helper = friendOf(state, state.currentPlayer) ?? nearestRival(state, state.currentPlayer);
       state.players[helper].score += 1;
       state.helper = helper;
     } else state.boosted = false;
@@ -626,19 +716,35 @@ const Adventure = (() => {
       state.pace = ' · 快车 +' + player.rush + ' 步';
       player.rush = 0;
     }
+    const n = state.players.length;
+    const stride = strideOf(state);
+    if (stride) {
+      steps += stride;
+      state.pace += ' · 疾行 +' + stride + ' 步';
+    }
     if (M.mode === 'escape') {
-      const extra = (player.team === 0 ? ESCAPE_PACE : HUNT_PACE)[state.players.length];
+      const extra = (player.team === 0 ? ESCAPE_PACE : HUNT_PACE)[n] || 0;
       if (extra) {
         steps += extra;
-        state.pace = ' · ' + (player.team === 0 ? '逃者' : '追者') + ' +' + extra + ' 步';
+        state.pace += ' · ' + (player.team === 0 ? '逃者' : '追者') + ' +' + extra + ' 步';
       }
     }
-    if (M.mode === 'clash' && state.players.length === 3 && player.team === 1) {
-      steps += 2;
-      state.pace = ' · 孤军 +2 步';
+    if (player.kind === 'single' && !state.teams && !M.coins && M.mode !== 'maze') {
+      steps += 1;
+      state.pace += ' · 月老 +1 步';
+    }
+    if (state.teams && n % 2 === 1 && M.mode !== 'escape') {
+      const mine = matesOf(state, seat).length + 1;
+      if (mine * 2 < n) {
+        const extra = n === 3 && M.mode === 'clash' ? 2 : n === 3 ? 0 : 1;
+        if (extra) {
+        steps += extra;
+        state.pace += ' · 孤军 +' + extra + ' 步';
+        }
+      }
     }
     if (M.mode === 'swamp' && cellAt(player.position)?.swamp) {
-      steps = (state.die % 2 ? 1 : 2) + (state.boosted ? 1 : 0);
+      steps = (state.die % 2 ? 2 : 3) + (state.boosted ? 1 : 0) + (n > 4 ? 1 : 0);
       state.pace = ' · 沼泽走 ' + steps + ' 格';
     }
     if (M.mode === 'swamp' && cellAt(player.position)?.type === '转运' && !player.way) {
@@ -650,9 +756,9 @@ const Adventure = (() => {
       state.pace = ' · 冲过关卡';
     }
     if (player.landed) {
-      const mate = mateOf(seat);
+      const mate = mateOf(state, seat);
       const m = state.players[mate];
-      const push = Math.ceil(steps / 2);
+      const push = Math.ceil(steps * 0.75);
       if (!m.position) {
         m.position = M.pads[m.home];
         m.distance = 0;
@@ -690,19 +796,34 @@ const Adventure = (() => {
     walk(state, steps, random);
   }
 
+  const deck = modeLib ? cards.filter(c => !modeLib.hasBlacklistedWord(c.text)) : cards;
+  const EVENTS = { couple: 'duo', trio: 'trio', quad: 'quad', party: 'crowd' };
+
+  function bondOf(state, type) {
+    const me = state.players[state.currentPlayer];
+    if (type === '事件') return EVENTS[state.play];
+    if (state.play === 'party') return state.pairWith != null ? 'pairup' : 'party';
+    if (me.lover === state.link) return 'couple';
+    if (me.kind === 'single') return 'guest';
+    return state.players[state.link].kind === 'single' ? 'host' : 'rival';
+  }
+
   function drawCard(state, type, random) {
     const player = state.players[state.currentPlayer];
-    const activeCards = modeLib && modeLib.isCouple(state._mode)
-      ? modeLib.filterList(cards, state._mode, c => c.text)
-      : cards;
     const round = deckLib ? deckLib.nextLocalDraw(state, 'adventure:round') : 1;
     const icebreaker = deckLib && deckLib.isIcebreakerRound(state, round);
-    const exactPool = activeCards.filter(card => card.type === type && card.level === (icebreaker ? 1 : state.level));
-    const pool = exactPool.length ? exactPool : activeCards.filter(card => card.type === type && card.level <= state.level);
+    const level = icebreaker ? 1 : state.level;
+    const bond = bondOf(state, type);
+    const own = deck.filter(c => c.bond === bond && c.type === type && c.level === level && (!c.role || c.role === player.kind));
+    const shared = deck.filter(c => !c.bond && c.type === type && c.level === level);
+    // Couple and group moments mix in the classic cards; cross-relationship moments stay on their own deck.
+    const mixed = bond === 'couple' || bond === 'party' || type === '事件';
+    const useOwn = own.length && (!mixed || random(3) !== 2);
+    const pool = useOwn ? own : shared;
     const card = deckLib
       ? deckLib.pick(pool, {
           state,
-          namespace: 'adventure:' + type,
+          namespace: 'adventure:' + (useOwn ? bond + (player.kind || '') : '') + type,
           keyOf: c => c.id || c.text,
           tierOf: c => c.level,
           round,
@@ -710,9 +831,16 @@ const Adventure = (() => {
         })
       : pool[random(pool.length)];
     const target = state.players[state.link];
-    state.card = {
-      ...card, text: card.text.replaceAll('{角色}', player.role).replaceAll('{对象}', target.role)
+    const also = [];
+    const fill = (token, seat) => {
+      if (!card.text.includes(token) || seat == null) return '';
+      if (seat !== state.currentPlayer && seat !== state.link) also.push(seat);
+      return name(state, seat);
     };
+    const text = card.text.replaceAll('{角色}', player.role).replaceAll('{对象}', target.role)
+      .replaceAll('{对方伴侣}', fill('{对方伴侣}', target.lover)).replaceAll('{伴侣}', fill('{伴侣}', player.lover))
+      .replaceAll('{搭档}', fill('{搭档}', state.pairWith));
+    state.card = { ...card, text, relation: bond, ...(also.length ? { also } : {}) };
     state.choice = null;
     state.step = 'card';
   }
@@ -766,6 +894,12 @@ const Adventure = (() => {
       player.score += 1;
       state.notice = player.role + ' 干扰' + link.role + ' · 对方 −2 格，自己 +1 格';
       return endTurn(state);
+    }
+    if (purpose === 'pairup') {
+      const rest = others(state, seat).filter(i => i !== target);
+      state.pairWith = rest[random(rest.length)];
+      state.notice = player.role + ' 把' + link.role + '和' + name(state, state.pairWith) + '配成一对';
+      return drawCard(state, '挑战', random);
     }
     if (purpose === 'meet' || purpose === 'raid') {
       state.notice = player.role + ' · ' + state.tile + (purpose === 'meet' ? ' · 约上 ' : ' · 盯上 ') + link.role;
@@ -826,16 +960,27 @@ const Adventure = (() => {
     }
   }
 
+  const bondable = (state, a, b) => {
+    const p = state.players[a];
+    return state.players.length === 2 || p.lover == null || p.lover === b;
+  };
+  const friendsIn = (state, seat, pool) => {
+    const f = pool.filter(i => allied(state, seat, i));
+    return f.length ? f : pool;
+  };
+
   function land(state, random) {
     const seat = state.currentPlayer;
     const player = state.players[seat];
     const cell = cellAt(player.position);
     let type = cell.type;
-    let bumped = others(state, seat).find(i => state.players[i].position === player.position);
+    const here = others(state, seat).filter(i => state.players[i].position === player.position);
+    let bumped = here.find(i => !allied(state, seat, i)) ?? here[0];
     if (M.mode === 'escape' || M.mode === 'clash' || M.mode === 'lanes') {
       if (landMode(state, cell, random)) return;
     }
-    if (M.mode === 'swamp' && bumped != null && !cell.swamp && cell.type !== '转运') {
+    if (state.play === 'party' && type === '真心' && state.die % 3 === 0 && !cell.fork && !cell.vaultDoor) type = '事件';
+    if (M.mode === 'swamp' && bumped != null && !allied(state, seat, bumped) && !cell.swamp && cell.type !== '转运') {
       kick(state, bumped);
       bumped = undefined;
     }
@@ -850,7 +995,7 @@ const Adventure = (() => {
     }
     if (M.mode === 'realm' && type !== '渡劫' && bumped != null) {
       if (player.demon || state.players[bumped].demon) type = '斗法';
-      else if (player.ally == null && state.players[bumped].ally == null && cell.stage < M.stages.length - 1) type = '结缘';
+      else if (player.ally == null && state.players[bumped].ally == null && cell.stage < M.stages.length - 1 && bondable(state, seat, bumped)) type = '结缘';
     }
     state.tile = type;
     const hostile = HOSTILE.has(type);
@@ -862,14 +1007,14 @@ const Adventure = (() => {
     if (state.dashed) lead += ' · 疾风 +3 步';
     if (state.pace) lead += state.pace;
     const owner = M.coins ? state.stakes[cell.id] : null;
-    if (owner != null && owner !== seat) {
+    if (owner != null && owner !== seat && !allied(state, seat, owner)) {
       delete state.stakes[cell.id];
       const taken = steal(state, seat, owner, 2);
       state.players[owner].score += 2;
       lead += ' · 付给' + name(state, owner) + ' ' + taken + ' 金币过路费';
     }
 
-    if (type === '撞机' || type === '斗法' || (type === '猜拳' && bumped != null) || (type === '结缘' && bumped != null)) {
+    if (type === '撞机' || type === '斗法' || (type === '猜拳' && bumped != null && !allied(state, seat, bumped)) || (type === '结缘' && bumped != null && bondable(state, seat, bumped))) {
       state.link = bumped;
       state.notice = lead;
       return special(state, type, cell, random);
@@ -883,6 +1028,12 @@ const Adventure = (() => {
     } else if (bumped != null && (type === '换位' || type === '传送' || (type === '陷阱' && allied(state, seat, bumped)))) {
       state.link = bumped;
       fixed = true;
+    } else if (bumped != null && hostile && type !== '挑战' && state.players.length > 2 && allied(state, seat, bumped)) {
+      state.link = nearestRival(state, seat, true);
+    } else if (bumped != null && state.play !== 'party' && state.players.length > 2 && !hostile && !allied(state, seat, bumped) && friendOf(state, seat) != null) {
+      state.players[bumped].score += 1;
+      lead += ' · 偶遇' + name(state, bumped) + '，对方 +1 分';
+      state.link = friendOf(state, seat);
     } else if (bumped != null) {
       state.link = bumped;
       fixed = true;
@@ -902,14 +1053,17 @@ const Adventure = (() => {
         lead += ' · 偶遇' + name(state, bumped) + '，对方 +1 分';
       }
     } else if (hostile) {
-      state.link = nearestRival(state, seat, true);
+      const friend = friendOf(state, seat);
+      // Half of the plain dares are played with one's own partner.
+      const together = type === '挑战' && friend != null && state.play !== 'party' && M.mode !== 'escape' && (state.turn + seat) % 2 === 0;
+      state.link = together ? friend : nearestRival(state, seat, true);
     } else {
-      state.link = player.ally != null ? player.ally : nearestRival(state, seat);
+      state.link = friendOf(state, seat) ?? nearestRival(state, seat);
     }
-    if (M.mode === 'escape') state.link = player.team === 0 ? nearestRival(state, seat, true) : 0;
-    if (M.mode === 'clash' && !fixed) {
-      const mate = others(state, seat).find(i => allied(state, seat, i));
-      state.link = !hostile && mate != null ? mate : nearestRival(state, seat, true);
+    if (M.mode === 'escape') {
+      const friend = friendOf(state, seat);
+      if (!hostile && friend != null && type !== '搜捕' && type !== '藏身') state.link = friend;
+      else state.link = player.team === 0 ? nearestRival(state, seat, true) : runnerFor(state, seat);
     }
     state.notice = lead;
 
@@ -931,12 +1085,15 @@ const Adventure = (() => {
     if (SPECIAL.has(type)) return special(state, type, cell, random);
     if (type === '传送') {
       const ahead = cell.portal > cell.id;
-      return askTarget(state, 'portal', pool, ahead ? '带谁同行' : '拽谁回头',
+      return askTarget(state, 'portal', ahead ? friendsIn(state, seat, pool) : (foes.length ? foes : pool), ahead ? '带谁同行' : '拽谁回头',
         ahead ? '你穿到 ' + cell.portalKey + ' 门出口，选中的人也前进 2 格。' : '你被送回 ' + cell.portalKey + ' 门出口，选中的人也后退 2 格。', random);
     }
     if (type === '换位') {
       const onBoard = pool.filter(i => state.players[i].position && !(M.mode === 'realm' && cellAt(state.players[i].position).type === '渡劫'));
       return askTarget(state, 'swap', onBoard.length ? onBoard : pool, '和谁换位', '你现在在第 ' + player.position + ' 格。和选中的人互换位置。', random);
+    }
+    if (state.play === 'party' && type === '挑战' && !fixed && state.die % 2 === 0) {
+      return askTarget(state, 'call', foes.length ? foes : pool, '点谁挑战', '点一位玩家和你一起完成挑战。', random);
     }
     if (!fixed) {
       if (type === '追击') return askTarget(state, 'chase', foes.length ? foes : pool, '追击谁', chaseText(), random);
@@ -949,6 +1106,10 @@ const Adventure = (() => {
       return drawCard(state, CARD_FOR[type], random);
     }
     if (type === '结盟') {
+      if (state.play === 'party' && state.die % 2 === 1) {
+        return askTarget(state, 'pairup', pool, '给谁配对', '选一位玩家，再随机配上一位搭档，请两人一起完成挑战。', random);
+      }
+      if (player.lover != null && state.players.length > 2 && pool.includes(player.lover)) return formAlly(state, player.lover);
       if (pool.length === 1) return formAlly(state, pool[0]);
       state.choice = { kind: 'ally', options: pool.map(i => ({ id: i, to: i })) };
       state.step = 'choice';
@@ -1009,8 +1170,8 @@ const Adventure = (() => {
     const p = state.players[seat];
     if (M.mode === 'escape' && state.caught != null) {
       state.tile = '追捕';
-      state.link = 0;
-      state.notice = leadOf(state, '追上了' + name(state, 0));
+      state.link = state.caught;
+      state.notice = leadOf(state, '追上了' + name(state, state.caught));
       drawCard(state, '挑战', random);
       return true;
     }
@@ -1021,7 +1182,7 @@ const Adventure = (() => {
     }
     if (M.mode === 'lanes' && (cell.type === '相会' || cell.type === '关卡')) {
       state.tile = cell.type;
-      state.link = nearestRival(state, seat, cell.type === '关卡');
+      state.link = cell.type === '相会' ? friendOf(state, seat) ?? nearestRival(state, seat) : nearestRival(state, seat, true);
       state.notice = leadOf(state, cell.type);
       special(state, cell.type, cell, random);
       return true;
@@ -1070,7 +1231,7 @@ const Adventure = (() => {
     const link = state.players[state.link];
     if (type === '渡劫') return tribulation(state, random);
     if (type === '干扰') return askTarget(state, 'jam', foes, '干扰谁', '选中的人在自己的赛道上后退 2 格，你前进 1 格。', random);
-    if (type === '相会') return askTarget(state, 'meet', others(state, seat), '和谁相会', '一起完成真心话，两人各前进 1 格。', random);
+    if (type === '相会') return askTarget(state, 'meet', friendsIn(state, seat, others(state, seat)), '和谁相会', '一起完成真心话，两人各前进 1 格。', random);
     if (type === '突袭') return askTarget(state, 'raid', foes, '突袭谁', '完成挑战后，把对方打退 3 格。', random);
     if (type === '关卡') {
       const face = random(6) + 1;
@@ -1090,7 +1251,7 @@ const Adventure = (() => {
       return endTurn(state);
     }
     if (type === '搜捕' || type === '藏身') {
-      const runner = state.players[0];
+      const runner = player.team === 0 ? player : state.players[state.link];
       if (type === '搜捕') {
         const h = player.team === 1 ? seat : state.link;
         shift(state, h, 2);
@@ -1164,7 +1325,7 @@ const Adventure = (() => {
     }
     if (type === '斗法') return diceDuel(state, state.link, random);
     if (type === '结缘') {
-      const open = others(state, seat).filter(i => !state.players[i].demon && state.players[i].position);
+      const open = others(state, seat).filter(i => !state.players[i].demon && state.players[i].position && bondable(state, seat, i));
       const here = open.includes(state.link) && state.players[state.link].position === player.position ? [state.link] : open;
       if (!here.length || cell.stage >= M.stages.length - 1) {
         shift(state, seat, 2);
@@ -1176,7 +1337,7 @@ const Adventure = (() => {
       return askTarget(state, 'bond', here, '与谁结缘', '结为道侣后，两人一起升入下一境，渡劫时也更容易过关。', random);
     }
     if (type === '心魔') {
-      const target = others(state, seat).find(i => state.players[i].demon) ?? leaderOf(state, seat);
+      const target = foes.find(i => state.players[i].demon) ?? leaderOf(state, seat);
       state.link = target;
       return offer(state, 'hex', '心魔缠身', '完成一张真心话就能化解心魔。', [
         { id: 'face', title: '直面心魔', hint: '完成后 +2 格' },
@@ -1187,7 +1348,7 @@ const Adventure = (() => {
       return offer(state, 'wheel', '幸运转盘', '转一次轮盘，结果会牵连到其他人。', [{ id: 'spin', title: '转动轮盘', hint: '看看运气' }]);
     }
     if (type === '猜拳') {
-      if (link.position === player.position) return startRps(state, state.link);
+      if (link.position === player.position && !allied(state, seat, state.link)) return startRps(state, state.link);
       return askTarget(state, 'rps', foes, '和谁猜拳', M.mode === 'maze' ? '两人暗中出拳，赢的人抢走 1 件秘宝。' : '两人暗中出拳，赢的人 +2 格，输的人 −1 格。', random);
     }
     if (type === '护符') {
@@ -1312,7 +1473,7 @@ const Adventure = (() => {
     const p = state.players[seat];
     const stage = cellAt(p.position).stage;
     const last = stage === M.stages.length - 1;
-    const need = p.ally != null ? 2 : 3;
+    const need = p.ally != null || state.players.length > 5 ? 2 : 3;
     const options = [{ id: 'face', title: '硬闯天劫', hint: '掷 ' + need + ' 点以上' }];
     if (p.shield > 0) options.push({ id: 'ward', title: '祭出护符', hint: '必定过关' });
     else if (p.score >= 3) options.push({ id: 'aid', title: '借人护法', hint: '花 3 分，' + (need - 1) + ' 点以上' });
@@ -1327,8 +1488,8 @@ const Adventure = (() => {
     const p = state.players[seat];
     const stage = cellAt(p.position).stage;
     const S = M.stages[stage];
-    let need = p.ally != null ? 2 : 3;
-    const helper = p.ally != null ? p.ally : nearestRival(state, seat);
+    let need = p.ally != null || state.players.length > 5 ? 2 : 3;
+    const helper = friendOf(state, seat) ?? nearestRival(state, seat);
     if (how === 'ward') { p.shield -= 1; need = 1; }
     if (how === 'aid') { p.score -= 3; need -= 1; state.players[helper].score += 2; }
     const face = random(6) + 1;
@@ -1343,9 +1504,10 @@ const Adventure = (() => {
         state.notice = p.role + ' 掷出 ' + face + ' · 渡过飞升天劫';
         return finish(state, seat);
       }
-      p.position = M.stages[stage + 1].start;
+      const up = M.stages[Math.min(M.stages.length - 1, stage + (state.players.length > 5 ? 2 : 1))];
+      p.position = up.start;
       state.trail.push(p.position);
-      state.notice = p.role + ' 掷出 ' + face + ' · 渡劫成功，进入' + M.stages[stage + 1].name + (how === 'aid' && foe === helper ? ' · ' + name(state, helper) + '护法 +2 分' : ' · ' + name(state, foe) + ' −1 分');
+      state.notice = p.role + ' 掷出 ' + face + ' · 渡劫成功，进入' + up.name + (how === 'aid' && foe === helper ? ' · ' + name(state, helper) + '护法 +2 分' : ' · ' + name(state, foe) + ' −1 分');
       return endTurn(state);
     }
     breakAlly(state, seat);
@@ -1365,7 +1527,7 @@ const Adventure = (() => {
     const [id, label] = WHEEL[idx];
     state.wheel = idx;
     const foe = leaderOf(state, seat);
-    const friend = p.ally != null ? p.ally : nearestRival(state, seat);
+    const friend = friendOf(state, seat) ?? nearestRival(state, seat);
     const head = p.role + ' 转到「' + label + '」';
     if (M.mode === 'maze' && ['wind', 'share', 'flip', 'raid'].includes(id)) {
       const o = state.players[foe];
@@ -1459,6 +1621,7 @@ const Adventure = (() => {
         return drawCard(state, '挑战', random);
       case 'hex':
         state.hex = option.id;
+        if (option.id === 'face') state.link = friendOf(state, seat) ?? state.link;
         state.tile = '心魔';
         return drawCard(state, '真心', random);
       case 'face':
@@ -1601,6 +1764,9 @@ const Adventure = (() => {
     if (player.ally != null && player.ally !== linkSeat) {
       coins(state, player.ally, 1);
       state.notice += ' · 盟友' + name(state, player.ally) + ' +1';
+    } else if (player.kind === 'single') {
+      coins(state, seat, 3);
+      state.notice += ' · 月老加成 +3';
     }
     endTurn(state);
   }
@@ -1609,7 +1775,8 @@ const Adventure = (() => {
     const seat = state.currentPlayer;
     const player = state.players[seat];
     const tile = state.tile;
-    let inner = cellAt(player.position)?.bonus || 0;
+    let inner = (cellAt(player.position)?.bonus || 0) + rewardOf(state);
+    const pairWith = state.pairWith;
     if (tile === '事件') {
       for (const participant of state.players) participant.score += completed ? 2 : -1;
       state.notice = completed ? '全员完成 +2 分' : '全员跳过 −1 分';
@@ -1621,13 +1788,21 @@ const Adventure = (() => {
     const friend = allied(state, seat, linkSeat);
     if (!completed && by !== seat) {
       player.score += 1;
-      state.notice = link.role + ' 婉拒了这张卡 · ' + player.role + ' +1 分';
+      state.notice = name(state, by) + ' 婉拒了这张卡 · ' + player.role + ' +1 分';
       return endTurn(state);
     }
     if (!completed) {
       player.score -= 1;
       link.score += 1;
       state.notice = player.role + ' 跳过 −1 分 · ' + link.role + ' +1 分';
+      return endTurn(state);
+    }
+    if (pairWith != null && tile === '结盟') {
+      const mate = state.players[pairWith];
+      player.score += 2; link.score += 1; mate.score += 1;
+      if (M.coins) { coins(state, seat, 2); coins(state, linkSeat, 1); coins(state, pairWith, 1); }
+      else { shift(state, seat, 1 + inner); shift(state, linkSeat, 1); shift(state, pairWith, 1); }
+      state.notice = player.role + ' 配对成功 · 自己 +' + (M.coins ? '2 金币' : (1 + inner) + ' 格') + '，' + link.role + '和' + mate.role + ' 各 +1';
       return endTurn(state);
     }
     if (M.coins) return resolveCoins(state);
@@ -1655,7 +1830,8 @@ const Adventure = (() => {
           state.notice = link.role + ' 借护符脱身 +2 格';
           return endTurn(state);
         }
-        link.hearts -= 1;
+        const left = link.hearts - 1;
+        for (const r of runnersOf(state)) state.players[r].hearts = left;
         player.marks += 1;
         link.score -= 1;
         if (link.hearts <= 0) return teamWin(state, seat, player.role + ' 夺走了' + link.role + '最后一颗红心');
@@ -1665,7 +1841,11 @@ const Adventure = (() => {
       }
       const gain = 1 + inner;
       shift(state, seat, gain);
-      if (HOSTILE.has(tile)) {
+      if (friend) {
+        shift(state, linkSeat, 1);
+        link.score += 1;
+        state.notice = player.role + ' 完成 +' + gain + ' 格 · 带' + link.role + ' +1 格';
+      } else if (HOSTILE.has(tile)) {
         hurt(state, linkSeat, 1);
         state.notice = player.role + ' 完成 +' + gain + ' 格 · ' + link.role + ' −1 格';
       } else {
@@ -1749,7 +1929,7 @@ const Adventure = (() => {
     if (player.double) { inner += 2; player.double = false; }
     if (M.mode === 'spiral' && !player.item) {
       const keys = Object.keys(ITEMS);
-      player.item = keys[(state.turn + seat + (state.rolls || 0)) % keys.length];
+      player.item = keys[((state.die || 1) + (player.drawn = (player.drawn || 0) + 1)) % keys.length];
       state.gained = player.item;
     }
     if (tile === '抓捕') {
@@ -1787,6 +1967,12 @@ const Adventure = (() => {
         shift(state, linkSeat, -2);
         state.notice = player.role + ' 追上 ' + link.role + ' · 自己 +' + gain + ' 格，对方 −2 格 −1 分';
       }
+    } else if (!friend && state.players.length > 2 && state.play !== 'party') {
+      const gain = 1 + inner;
+      player.score += 2;
+      link.score += 1;
+      shift(state, seat, gain);
+      state.notice = player.role + ' 完成 +' + gain + ' 格 · ' + link.role + ' +1 分';
     } else {
       const gain = 1 + inner;
       player.score += 2;
@@ -1795,9 +1981,10 @@ const Adventure = (() => {
       shift(state, linkSeat, 1);
       state.notice = player.role + ' 完成 +' + gain + ' 格 · ' + link.role + ' 同进 +1 格';
     }
-    if (player.ally != null && player.ally !== linkSeat) {
-      shift(state, player.ally, 1);
-      state.notice += ' · 盟友' + name(state, player.ally) + ' +1 格';
+    const helper = player.ally ?? (state.players.length > 2 && player.lover != null && allied(state, seat, player.lover) ? player.lover : null);
+    if (helper != null && helper !== linkSeat) {
+      shift(state, helper, 1);
+      state.notice += ' · ' + (player.ally != null ? '盟友' : '伴侣') + name(state, helper) + ' +1 格';
     } else if (friend && (CARD_FOR[tile] === '真心')) {
       link.score += 1;
       state.notice += '（同盟 +1 分）';
@@ -1833,7 +2020,7 @@ const Adventure = (() => {
     if (choice.kind === 'pick') return handlePick(state, choice, option, random);
     state.choice = null;
     if (option.id === 'solo' || option.id === 'pair') {
-      const partner = option.id === 'pair' ? player.ally : null;
+      const partner = option.id === 'pair' ? vaultMate(state, seat) : null;
       state.trail.push(M.goal);
       state.notice = partner == null ? player.role + ' 打开宝库' : player.role + ' 与 ' + name(state, partner) + ' 联手打开宝库';
       return finish(state, seat, partner);
@@ -1844,7 +2031,7 @@ const Adventure = (() => {
       player.marks = 0;
     } else if (M.homes && option.id === 'ambush') {
       player.marks = 0;
-      const prey = others(state, seat).sort((x, y) => standing(state, y) - standing(state, x))[0];
+      const prey = leaderOf(state, seat);
       shift(state, prey, -3);
       state.players[prey].score -= 1;
       state.ambush = prey;
@@ -1879,7 +2066,7 @@ const Adventure = (() => {
       } else return invalid;
     } else if (concurrentVote) {
       if (!handleVote(move, state, seat)) return invalid;
-    } else if (state.step === 'card' && move.action === 'skip' && (state.card.type === '事件' || seat === state.link)) {
+    } else if (state.step === 'card' && move.action === 'skip' && (state.card.type === '事件' || seat === state.link || state.card.also?.includes(seat))) {
       resolve(state, false, seat);
     } else if (seat !== state.currentPlayer) return invalid;
     else if (state.step === 'roll' && move.action === 'roll') {
@@ -1905,7 +2092,9 @@ const Adventure = (() => {
 
   return {
     createState, initGame, handleMove, playerView, cards, BOOST_COST, WHEEL, HANDS, ITEMS,
-    maps: mapLib.list, mapOf, DEFAULT_MAP, doorOpen,
+    maps: mapLib.list, mapOf, DEFAULT_MAP, doorOpen, MODES, modeFor,
+    rewardOf: state => { bind(state); return rewardOf(state); },
+    allied: (state, a, b) => { bind(state); return allied(state, a, b); },
     track: base.cells.map(cell => cell.type), board: base.cells, GOAL: base.goal,
     outer: base.cells.slice(0, base.length).map(cell => cell.type), branches: base.branches, progressOf: base.progressOf,
   };

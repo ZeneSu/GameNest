@@ -6,7 +6,6 @@
   const room = standalone ? null : new URLSearchParams(location.search).get('room');
   let activeMode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   const local = room ? null : Adventure.createState();
-  if (standalone) PartyMode.applyDocumentTitle('adventure', activeMode);
   const levels = ['破冰', '心动', '角色幻想'];
 
   const TILE_KIND = {
@@ -77,7 +76,19 @@
     6: [1, 3, 4, 6, 7, 9],
   };
 
-  const counts = '<label class="adv-field"><span>人数</span><select id="count"><option value="2">2 人</option><option value="3">3 人</option><option value="4">4 人</option></select></label>';
+  const MODES = Adventure.MODES;
+  const RELATIONS = { couple: '情侣互动', host: '情侣对月老', guest: '月老出题', rival: '两对较量', party: '聚会互动', pairup: '聚会配对', duo: '情侣事件', trio: '三人事件', quad: '两对事件', crowd: '全场事件' };
+  let playDraft = 'couple';
+  const rolesOf = (id, n) => id === 'party' ? MODES.party.roles.slice(0, n) : MODES[id].seats.map(s => s[0]);
+  function counts() {
+    const party = playDraft === 'party';
+    const opts = [['2', 'couple'], ['3', 'trio'], ['4', 'quad'], ['party', 'party']].map(([v, id]) =>
+      `<option value="${v}"${id === playDraft ? ' selected' : ''}>${MODES[id].name} · ${id === 'party' ? MODES.party.min + '–' + MODES.party.max : v} 人</option>`).join('');
+    const size = party ? `<label class="adv-field"><span>人数</span><select id="party-count">${Array.from({ length: MODES.party.max - MODES.party.min + 1 }, (_, i) => MODES.party.min + i).map(n =>
+      `<option value="${n}"${n === targetCount ? ' selected' : ''}>${n} 人</option>`).join('')}</select></label>` : '';
+    return `<label class="adv-field"><span>玩法</span><select id="count">${opts}</select></label>${size}
+      <div class="adv-mode-info"><div class="adv-mode-roles">${rolesOf(playDraft, targetCount).map((r, i) => `<span>${badge(i, false, r)}${r}</span>`).join('')}</div><p>${MODES[playDraft].blurb}</p></div>`;
+  }
 
   let seat = 0;
   let roster = [];
@@ -151,13 +162,10 @@
 
   function lobby() {
     if (local) {
-      const modes = standalone ? `<label class="adv-field"><span>模式</span><select id="mode">${PartyMode.MODES.map(m =>
-        `<option value="${m}"${m === activeMode ? ' selected' : ''}>${PartyMode.LABELS[m]}</option>`).join('')}</select></label>` : '';
       return `<section class="adv-card">
         <h1>${standalone ? '冒险棋' : '同屏冒险棋'}</h1>
         <p>18+ · ${Adventure.maps.length} 张地图，${Adventure.maps.length} 种玩法。竞速、飞航、渡劫、夺宝、追逃、攻城……每回合都会牵连他人。</p>
-        ${modes}
-        ${counts}
+        ${counts()}
         ${button('setup', '分配角色')}
       </section>`;
     }
@@ -169,8 +177,8 @@
       return `<div class="adv-roster-row"><span>${PartyUI.avatar(p.index, p.name, roster)} ${p.index + 1} 号 · ${label}${p === me ? ' · 我' : ''}${p.connected ? '' : ' · 离线'}</span>${remove}</div>`;
     }).join('');
     const controls = me?.isHost
-      ? counts + button('start', '分配角色', roster.length !== targetCount || roster.some(p => !p.connected || (!p.ready && !p.isHost)))
-      : `<p>本局 ${targetCount} 人</p>` + button('ready', me?.ready ? '取消准备' : '准备', !me);
+      ? counts() + button('start', '分配角色', roster.length !== targetCount || roster.some(p => !p.connected || (!p.ready && !p.isHost)))
+      : `<p>本局 ${MODES[playDraft].name} · ${targetCount} 人</p>` + button('ready', me?.ready ? '取消准备' : '准备', !me);
     return `<section class="adv-card">
       <h1>房间 ${escape(room)} · ${PartyUI.range('adventure')}</h1>
       <p>邀请朋友在大厅输入房号加入 · 仅限 18+</p>
@@ -182,7 +190,7 @@
   // Spreads the lanes in play across the whole board.
   function boxOf(cell, map = M) {
     if (map !== M || map.mode !== 'lanes' || cell.home == null || !['playing', 'finished'].includes(view.phase)) return cell.box;
-    const w = 700 / view.players.length;
+    const w = 700 / Math.min(4, view.players.length);
     const half = (w - 12) / 2;
     return [cell.home * w + 6 + cell.side * half, cell.box[1], half, cell.box[3]];
   }
@@ -190,9 +198,9 @@
   function centerOf(id, map = M) {
     const cell = map.cellAt(id);
     if (map.layout === 'ring') {
-      if (cell.ring === 'outer') return [(cell.col - 0.5) * 100, (cell.row - 0.5) * 100];
+      if (cell.ring === 'outer') return [(cell.col - 0.5) * 87.5, (cell.row - 0.5) * 900 / 11];
       if (cell.ring === 'goal') return [350, 450];
-      return [112 + (cell.col - 0.5) * 119, 112 + (cell.row - 0.5) * 169];
+      return [97 + (cell.col - 0.5) * 506 / 5, 92 + (cell.row - 0.5) * 716 / 5];
     }
     const [x, y, w, h] = boxOf(cell, map);
     return [x + w / 2, y + h / 2];
@@ -201,8 +209,8 @@
   function miniMap(map) {
     const dots = map.cells.map(cell => {
       const [x, y] = centerOf(cell.id, map);
-      const w = cell.box ? cell.box[2] - 22 : cell.ring === 'goal' ? 180 : cell.ring === 'inner' ? 100 : 80;
-      const h = cell.box ? cell.box[3] - 22 : cell.ring === 'goal' ? 260 : cell.ring === 'inner' ? 150 : w;
+      const w = cell.box ? cell.box[2] - 20 : cell.ring === 'goal' ? 280 : cell.ring === 'inner' ? 82 : 68;
+      const h = cell.box ? cell.box[3] - 20 : cell.ring === 'goal' ? 400 : cell.ring === 'inner' ? 122 : 62;
       const tone = cell.ring === 'goal' ? 'goal' : cell.type === '传送' || cell.vaultDoor || cell.type === '渡劫' || cell.type === '秘宝' || cell.type === '飞跃' ? 'mark' : cell.home != null && (map.homes || map.paths) ? 'h' + cell.home : cell.ring === 'inner' ? 'l' + (cell.lane % 2 ? 1 : 2) : 'o';
       return `<rect class="mini-${tone}" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="18"/>`;
     }).join('');
@@ -210,13 +218,16 @@
   }
 
   function setup() {
-    if (seat !== 0) return '<section class="adv-card"><h2>等待开局</h2><p>等待 1 号玩家选择地图和强度…</p></section>';
+    const mode = MODES[view.play] || MODES.couple;
+    const modeLine = `<p class="adv-mode-line"><b>${mode.name}</b> · ${view.players.map(p => escape(p.role)).join('、')}</p>`;
+    if (seat !== 0) return `<section class="adv-card"><h2>等待开局</h2>${modeLine}<p>${view.players[seat] ? '你是' + escape(view.players[seat].role) + '。' : ''}等待 1 号玩家选择地图和强度…</p></section>`;
     const chosen = Adventure.maps.find(m => m.id === mapDraft) || Adventure.maps[0];
     const picks = Adventure.maps.map(m => `<button type="button" class="adv-map-pick secondary${m.id === chosen.id ? ' is-picked' : ''}" data-action="pick-map" data-map="${m.id}" aria-pressed="${m.id === chosen.id}">
         ${miniMap(m)}<span class="adv-map-copy"><b>${m.name}</b><small>${m.tagline}</small></span>
       </button>`).join('');
     return `<section class="adv-card adv-setup">
       <h1>选择地图和强度</h1>
+      ${modeLine}
       <div class="adv-map-picks" role="group" aria-label="地图">${picks}</div>
       <p class="adv-map-blurb">${chosen.blurb}</p>
       <label class="adv-field"><span>强度</span><select id="level">${levels.map((title, i) =>
@@ -236,6 +247,7 @@
     return escape(winner.role) + (partner ? ' &amp; ' + escape(partner.role) : '');
   };
 
+  const solo = () => M.solo - Math.max(0, view.players.length - 4);
   function statOf(p, compact) {
     if (p.position === M.goal) return '终点';
     if (M.mode === 'maze') return (p.relics || []).length + (compact ? '宝' : '/' + M.need + '宝');
@@ -245,7 +257,7 @@
       return c.ring === 'inner' ? '跑道' + c.depth : Math.min(p.distance, M.loop) + (compact ? '格' : '/' + M.loop);
     }
     if (M.mode === 'escape') {
-      if (p.team === 0) return '♥' + p.hearts + (compact ? '' : '·' + (cellOf(p.position)?.ring === 'inner' ? '密道' + cellOf(p.position).depth : Math.min(p.distance, 27) + '/27'));
+      if (p.team === 0) return '♥' + p.hearts + (compact ? '' : '·' + (cellOf(p.position)?.ring === 'inner' ? '密道' + cellOf(p.position).depth : Math.min(p.distance, M.loop - 1) + '/' + (M.loop - 1)));
       return compact ? '追' + p.marks : '追者·' + p.marks + '捕';
     }
     if (M.mode === 'clash') {
@@ -256,7 +268,7 @@
       const c = cellOf(p.position);
       return c ? M.stages[c.stage].name : '起点';
     }
-    if (M.coins) return compact ? `${p.coins}币` : `${p.coins}/${M.solo}币`;
+    if (M.coins) return compact ? `${p.coins}币` : `${p.coins}/${solo()}币`;
     if (M.homes) {
       const cell = cellOf(p.position);
       const where = cell?.ring === 'inner' ? '通道' + cell.depth : Math.min(p.distance, M.loop) + (compact ? '格' : '/' + M.loop);
@@ -289,7 +301,8 @@
         </div>
       </div>`;
     }).join('');
-    return `<section class="adv-hud${count >= 3 ? ' is-compact' : ''}" style="--adv-players:${count}" aria-label="玩家状态">${chips}</section>`;
+    const cols = count > 4 ? Math.ceil(count / 2) : count;
+    return `<section class="adv-hud${count >= 3 ? ' is-compact' : ''}${count > 4 ? ' is-crowd' : ''}" style="--adv-players:${cols}" aria-label="玩家状态">${chips}</section>`;
   }
 
   function headingOf(id) {
@@ -312,7 +325,7 @@
   const spot = ([x, y, w, h]) => `left:${pct(x, 700)};top:${pct(y, 900)};width:${pct(w, 700)};height:${pct(h, 900)}`;
 
   function hintOf(cell) {
-    const t = cell.type, gain = 1 + (cell.bonus || 0);
+    const t = cell.type, gain = 1 + (cell.bonus || 0) + (M.reward || 0);
     if (cell.portal) return (cell.portal > cell.id ? '前跳' : '倒回') + cell.portalKey;
     if (cell.ladder) return '跳' + cell.portalKey;
     const stake = view.stakes?.[cell.id];
@@ -330,7 +343,7 @@
     if (t === '入口') return ownerOf(cell) === -1 ? '空位' : '出发';
     if (t === '事件') return '全员2分';
     if (t === '投票') return '拦截';
-    if (t === '结盟') return '找搭档';
+    if (t === '结盟') return view.play === 'party' ? '配对' : view.play === 'couple' ? '同心' : '找搭档';
     if (t === '换位') return '互换';
     if (M.coins) {
       if (t === '宝箱') return '+2币';
@@ -373,7 +386,7 @@
     if (cell.vaultDoor) title += ' · 库门';
     const dir = M.layout === 'free' || cell.ring === 'inner' ? ';--dir:' + headingOf(pos) + 'deg' : '';
     const arrow = M.layout === 'free' && M.mode !== 'maze' && M.mode !== 'clash' && cell.type !== '相会' && (pos === 1 || pos % 3 === 0) && !key && cell.next !== M.goal ? ' is-arrow' : '';
-    const pad = M.pads ? view.players.findIndex(p => M.pads[p.home] === pos) : -1;
+    const pad = M.pads ? view.players.findIndex(p => M.pads[p.home] === pos) : M.mode === 'clash' && pos === M.length ? 1 : -1;
     const padAttr = pad >= 0 ? ` data-pad="${pad}"` : '';
     const stakeOwner = view.stakes?.[pos];
     const stakeAttr = stakeOwner != null ? ` data-stake="${stakeOwner}"` : '';
@@ -445,8 +458,8 @@
     }
     if (M.mode === 'escape') line(M.door, M.hideout, 'is-door');
     if (M.paths) {
-      const w = 700 / view.players.length;
-      view.players.forEach((_, i) => seg.unshift(`<rect x="${i * w}" y="264" width="${w}" height="636" style="fill:var(--adv-seat-${i})"/>`));
+      const n = Math.min(4, view.players.length), w = 700 / n;
+      for (let i = 0; i < n; i++) seg.unshift(`<rect x="${i * w}" y="198" width="${w}" height="702" style="fill:var(--adv-seat-${i})"/>`);
     }
     return `<svg class="adv-links" viewBox="0 0 700 900" preserveAspectRatio="none" aria-hidden="true">${seg.join('')}</svg>`;
   }
@@ -485,8 +498,8 @@
         ).join('')}</div>`
       : '';
     const route = seat === view.currentPlayer ? routeOptions().find(o => o.landing === goal.id) : null;
-    const area = goal.box ? spot(goal.box) : 'grid-area:2/2/4/4';
-    const sub = `${M.solo} 金币开库`;
+    const area = goal.box ? spot(goal.box) : 'grid-area:2/2/5/5';
+    const sub = `${solo()} 金币开库`;
     const label = M.layout === 'ring' ? M.name : M.coins || M.mode ? M.goalName : '终点';
     const modeSub = M.mode === 'escape' ? '' : M.mode === 'clash' ? '攻入对方大本营' : M.mode === 'maze' ? `${M.need} 件秘宝` : M.mode === 'flight' ? '刚好踩中' : M.mode === 'realm' ? '渡过天劫' : '';
     const core = `<div class="adv-cell adv-crown${route ? ' is-landing' : ''}${goal.box && goal.box[3] < 160 ? ' is-wide' : ''}" data-pos="${goal.id}" data-kind="goal" data-ring="goal" style="${area}" title="${label}" aria-label="${label}"${route ? ` data-action="choose" data-option="${route.id}" data-route="${route.id}" role="button" tabindex="0"` : ''}>
@@ -574,7 +587,7 @@
       const label = view.step === 'vote' ? (view.vote.kind === 'rps' ? '查看猜拳' : '查看投票') : view.step === 'choice' ? (view.choice.title || '选择盟友') : '查看当前任务';
       return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" data-action="open-task"><span>${label}</span></button></footer>`;
     }
-    if (view.step === 'card' && seat === view.link) {
+    if (view.step === 'card' && (seat === view.link || view.also?.includes(seat))) {
       return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" disabled><span>${who} 牵连了你</span></button><button type="button" class="adv-boost-btn" data-action="skip"><b>婉拒</b><small>结束此卡</small></button></footer>`;
     }
     const waiting = view.step === 'card' ? `${who} 正在查看私密卡…` : `${who} 正在做选择…`;
@@ -598,11 +611,15 @@
   function stakeText() {
     const actor = view.players[view.currentPlayer];
     const link = view.players[view.link];
-    const inner = (cellOf(actor.position)?.bonus || 0) + (actor.double ? 2 : 0);
-    const friend = (actor.ally != null && actor.ally === view.link) || (M.mode === 'clash' && link && actor.team === link.team);
+    const inner = (cellOf(actor.position)?.bonus || 0) + Adventure.rewardOf(view) + (actor.double ? 2 : 0);
+    const friend = !!link && Adventure.allied(view, view.currentPlayer, view.link);
     const l = escape(link?.role || '');
     const tile = view.tile;
     if (tile === '事件') return `完成后全员 +2 分，并投票助推一人；跳过则全员 −1 分。`;
+    if (tile === '结盟' && view.pairWith != null) {
+      const two = `${l}和${escape(view.players[view.pairWith].role)}`;
+      return M.coins ? `完成：你 +2 金币，${two}各 +1 金币。` : `完成：你 +${1 + inner} 格，${two}各 +1 格。`;
+    }
     if (M.coins) {
       if (hostileTile(tile) && !friend) {
         const n = tile === '挑战' ? 1 : 2;
@@ -617,7 +634,7 @@
     if (tile === '相会') return `完成：你和${l}各 +1 格。`;
     if (tile === '突袭' || tile === '雷区') return `完成：${l} 退 3 格，你 +1 格。`;
     if (tile === '追捕') return `完成：夺走${l} 1 颗红心（还剩 ${link.hearts} 颗）。`;
-    if (M.mode === 'escape') return hostileTile(tile) ? `完成：你 +${1 + inner} 格，${l} −1 格。` : `完成：你 +${1 + inner} 格，${l} +1 分。`;
+    if (M.mode === 'escape') return friend ? `完成：你 +${1 + inner} 格，带${l} +1 格。` : hostileTile(tile) ? `完成：你 +${1 + inner} 格，${l} −1 格。` : `完成：你 +${1 + inner} 格，${l} +1 分。`;
     if (M.mode === 'clash' && !friend && !hostileTile(tile)) return `完成：你 +${1 + inner} 格，${l} +1 分。`;
     if (M.mode === 'maze') return `完成：攒 1 枚宝印，满 2 枚换 1 件秘宝。${l} ${hostileTile(tile) && !friend ? '−' : '+'}1 分。`;
     if (tile === '抓捕') return `完成：你得 1 枚猎印并 +1 格，${l} 退 2 格 −1 分。`;
@@ -627,6 +644,7 @@
     if (tile === '追击') return friend
       ? `完成：你 +${2 + inner} 格，盟友${l} +1 格。`
       : `追击${l}：完成你 +${2 + inner} 格${M.homes ? '和 1 枚猎印' : ''}，对方 −2 格 −1 分。`;
+    if (!friend && view.players.length > 2 && view.play !== 'party') return `完成：你 +${1 + inner} 格，${l} +1 分。`;
     const fork = tile === '岔路' ? '。再出发时可选路线' : '';
     return `完成：你 +${1 + inner} 格，带${l} 同进 +1 格${fork}。`;
   }
@@ -638,8 +656,10 @@
     const typeLabel = `L${view.card.level} · ${view.tile === view.card.type ? (isEvent ? '全员事件' : '私密' + view.card.type) : view.tile + ' · ' + view.card.type}`;
     const skipBtn = seat >= 0 ? button('skip', isEvent ? '跳过 −1 分' : '跳过 −1 分', false, true) : '';
     const link = view.players[view.link];
+    const versus = hostileTile(view.tile) && !Adventure.allied(view, view.currentPlayer, view.link);
     const pair = isEvent ? '<span class="adv-link-arrow">→ 全员</span>'
-      : `<span class="adv-link-arrow">${hostileTile(view.tile) ? 'VS' : '→'}</span>${badge(view.link, false, link.role)}<span>${escape(link.role)}</span>`;
+      : `<span class="adv-link-arrow">${versus ? 'VS' : '→'}</span>${badge(view.link, false, link.role)}<span>${escape(link.role)}</span>`;
+    const relation = RELATIONS[view.card.relation] ? `<span class="adv-relation">${RELATIONS[view.card.relation]}</span>` : '';
     let body;
     let actions;
     if (local && !isEvent && !revealed) {
@@ -651,7 +671,7 @@
       actions = completeBtn + skipBtn;
     }
     return modal(view.tile || view.card.type, typeLabel, `<div class="adv-modal-actor">
-          ${badge(view.currentPlayer, true, actor.role)}<span>${escape(actor.role)}</span>${pair}
+          ${badge(view.currentPlayer, true, actor.role)}<span>${escape(actor.role)}</span>${pair}${relation}
         </div>${body}<div class="adv-modal-actions">${actions}</div>`);
   }
 
@@ -792,14 +812,15 @@
     const box = document.getElementById('map-rules');
     if (!box) return;
     const active = view.phase === 'setup' && !view.level ? mapDraft : view.phase === 'lobby' ? mapDraft : M.id;
-    if (rulesFor === active) return;
-    rulesFor = active;
+    const play = view.phase === 'lobby' ? playDraft : view.play || playDraft;
+    if (rulesFor === active + play) return;
+    rulesFor = active + play;
     const map = Adventure.maps.find(m => m.id === active) || M;
-    const own = map.rules.map(([k, v]) => `<li><strong>${k}</strong>：${v}</li>`).join('');
+    const own = [[MODES[play].name, MODES[play].rules], ...map.rules].map(([k, v]) => `<li><strong>${k}</strong>：${v}</li>`).join('');
     const shared = map.mode === 'escape' ? [['任务', '完成任务自己前进；挑战和追击还会让对手后退 1 格。']] : map.mode === 'clash' ? [['任务', '真心话让自己前进，队友在场时带上队友；挑战和追击会击退对手。']] : map.mode === 'maze' ? [['任务', '每完成一次任务攒 1 枚宝印，2 枚换 1 件秘宝。']] : map.coins ? [
       ['事件 / 投票', '完成后全员 +2 分并投票送金币；投票格扣金币。'],
     ] : [
-      ['任务', '真心或点名两人各 +1 格；挑战你 +1、对手 −1；自己挑对象追击，你 +2、对方 −2。'],
+      ['任务', `真心或点名你 +${1 + (map.reward || 0)} 格、同伴 +1 格；挑战你 +${1 + (map.reward || 0)}、对手 −1；自己挑对象追击，你 +${2 + (map.reward || 0)}、对方 −2。`],
       ['互动', (map.homes ? '' : '结盟互相带动；') + '事件和投票让全员选一人进退 2 格；捷径 +2，陷阱 −2。'],
     ];
     if (['flight', 'realm', 'maze', 'spiral'].includes(map.mode)) shared.push(['道具格', '护符自动挡下一次后退或定身；定身让对手停一轮；再掷可以马上再走一次。']);
@@ -824,8 +845,6 @@
       root.innerHTML = `<section class="adv-card"><h2>游戏已暂停</h2><p>等待 ${view.frozenBy + 1} 号玩家恢复游戏。</p></section>`;
     } else if (view.phase === 'lobby') {
       root.innerHTML = lobby();
-      const count = document.getElementById('count');
-      if (count) count.value = targetCount;
     } else if (view.phase === 'setup') {
       root.innerHTML = setup();
     } else {
@@ -867,13 +886,13 @@
 
   freeze.onclick = () => move(view.frozenBy === null ? 'freeze' : 'resume');
   root.onchange = event => {
-    if (standalone && event.target.id === 'mode') {
-      PartyMode.setMode(event.target.value);
-      PartyMode.syncUrl(event.target.value);
-      location.reload();
-      return;
-    }
     if (event.target.id === 'count') {
+      const v = event.target.value;
+      playDraft = v === 'party' ? 'party' : Adventure.modeFor(Number(v)) || 'couple';
+      targetCount = playDraft === 'party' ? Math.max(MODES.party.min, Math.min(MODES.party.max, roster.length > 2 ? roster.length : 5)) : MODES[playDraft].count;
+      if (room) { send('set_option', { key: 'play', value: playDraft }); send('set_option', { key: 'count', value: targetCount }); }
+      render();
+    } else if (event.target.id === 'party-count') {
       targetCount = Number(event.target.value);
       if (room) send('set_option', { key: 'count', value: targetCount });
       render();
@@ -887,7 +906,7 @@
     if (!action || target.disabled) return;
     if (action === 'setup') {
       local._mode = activeMode;
-      Adventure.initGame(local, targetCount, activeMode);
+      Adventure.initGame(local, targetCount, activeMode, playDraft);
       return updateLocal();
     }
     if (action === 'pick-map') {
@@ -1008,14 +1027,17 @@
         if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) {
           activeMode = msg.mode;
           PartyMode.syncUrl(activeMode);
-          PartyMode.applyDocumentTitle('adventure', activeMode);
         }
       }
       if (Number.isInteger(msg.playerIndex) && ['room_joined', 'player_index_updated'].includes(msg.type)) {
         seat = msg.playerIndex;
       }
       if (msg.players) roster = msg.players;
-      if ([2, 3, 4].includes(msg.options?.count)) targetCount = msg.options.count;
+      if (msg.options) {
+        const c = msg.options.count;
+        if (Number.isInteger(c) && c >= 2 && c <= MODES.party.max) targetCount = c;
+        playDraft = msg.options.play === 'party' ? 'party' : Adventure.modeFor(targetCount);
+      }
       if (['room_joined', 'game_started', 'game_state'].includes(msg.type)) {
         view = msg.state || Adventure.createState();
         status.textContent = '';
