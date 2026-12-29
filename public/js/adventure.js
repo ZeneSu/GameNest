@@ -17,8 +17,13 @@ const Adventure = (() => {
     4: ['丈夫', '妻子', '第三者', '闺蜜']
   };
 
-  const CARD_FOR = { 真心: '真心', 挑战: '挑战', 事件: '事件', 追击: '挑战', 岔路: '真心', 点名: '真心', 决斗: '挑战', 入口: '真心', 抓捕: '挑战' };
-  const HOSTILE = new Set(['挑战', '追击', '陷阱', '决斗', '抓捕']);
+  const CARD_FOR = { 真心: '真心', 挑战: '挑战', 事件: '事件', 追击: '挑战', 岔路: '真心', 点名: '真心', 决斗: '挑战', 入口: '真心', 抓捕: '挑战', 飞跃: '挑战', 云梯: '挑战', 撞机: '挑战', 心魔: '真心' };
+  const HOSTILE = new Set(['挑战', '追击', '陷阱', '决斗', '抓捕', '撞机', '猜拳', '定身']);
+  const WHEEL = [
+    ['wind', '顺风'], ['share', '同乐'], ['flip', '逆转'], ['raid', '掠夺'], ['ward', '护盾'], ['again', '再来'],
+  ];
+  const HANDS = { rock: '石头', paper: '布', scissors: '剪刀' };
+  const BEATS = { rock: 'scissors', scissors: 'paper', paper: 'rock' };
   const ALLY_TURNS = 2;
   const BOOST_COST = 4;
 
@@ -41,11 +46,25 @@ const Adventure = (() => {
       phase: 'setup', level: null, currentPlayer: 0, step: null, frozenBy: null,
       card: null, winner: null, partner: null, die: null, lastDie: null, rolls: 0, boosted: false, helper: null, notice: '', revision: state.revision + 1,
       link: null, tile: null, choice: null, vote: null, voteCount: 0, trail: [], turn: 0, caught: null,
-      players: labels.map(role => ({ role, position: 0, score: 0, ally: null, allyLeft: 0, agreed: false, coins: 0, marks: 0, distance: 0, home: 0,  bounced: false }))
+      again: false, wheel: null, teams: false, stakes: {}, first: null, prize: null,
+      players: labels.map(role => ({
+        role, position: 0, score: 0, ally: null, allyLeft: 0, agreed: false, coins: 0, marks: 0, distance: 0, home: 0, bounced: false,
+        shield: 0, stun: 0, demon: false, tries: 0, relics: [], from: 0, team: null, landed: false, bond: 0,
+      }))
     });
   }
 
   function placePlayers(state) {
+    if (M.mode === 'flight') {
+      const slots = M.seats[state.players.length];
+      state.teams = state.players.length === 4;
+      state.players.forEach((p, i) => { p.home = slots[i]; if (state.teams) p.team = i % 2; });
+      return;
+    }
+    if (M.mode === 'maze') {
+      state.players.forEach((p, i) => { p.position = M.starts[i]; p.from = 0; });
+      return;
+    }
     if (!M.homes) return;
     const slots = M.seats[state.players.length];
     state.players.forEach((p, i) => {
@@ -63,6 +82,7 @@ const Adventure = (() => {
     if (vote && open) {
       const voted = Object.keys(vote.ballots).map(Number);
       shownVote = { id: vote.id, kind: vote.kind, voted, mine: vote.ballots[seat] ?? null };
+      if (vote.pair) shownVote.pair = vote.pair;
     }
     return { ...view, card: visible ? card : null, vote: shownVote };
   }
@@ -76,17 +96,27 @@ const Adventure = (() => {
   }
 
   function allied(state, a, b) {
-    return b != null && state.players[a].ally === b;
+    if (b == null) return false;
+    const p = state.players[a];
+    return p.ally === b || (state.teams && a !== b && p.team === state.players[b].team);
   }
 
   const onLoop = pos => !!M.loop && pos >= 1 && pos <= M.loop;
-  const inLane = pos => !!M.homes && cellAt(pos)?.ring === 'inner';
+  const inLane = pos => (!!M.homes || M.mode === 'flight') && cellAt(pos)?.ring === 'inner';
+  const mateOf = seat => (seat + 2) % 4;
+  const foesOf = (state, seat) => {
+    const pool = others(state, seat).filter(i => !state.players[i].landed);
+    const free = pool.filter(i => !allied(state, seat, i));
+    return free.length ? free : pool.length ? pool : others(state, seat);
+  };
+  const leaderOf = (state, seat) => foesOf(state, seat).slice().sort((x, y) => standing(state, y) - standing(state, x))[0];
 
   // Progress used to rank players on any map.
   function standing(state, seat) {
     const p = state.players[seat];
     if (M.coins) return p.coins;
-    if (M.homes) return inLane(p.position) ? 100 + cellAt(p.position).depth : p.distance;
+    if (M.mode === 'maze') return p.relics.length;
+    if (M.homes || M.mode === 'flight') return p.landed ? 200 : inLane(p.position) ? 100 + cellAt(p.position).depth : p.distance;
     return M.progressOf(p.position);
   }
 
@@ -94,6 +124,10 @@ const Adventure = (() => {
   function nearestRival(state, seat, avoidAlly = false) {
     const me = state.players[seat];
     let pool = others(state, seat);
+    if (state.teams) {
+      const live = pool.filter(i => !state.players[i].landed);
+      if (live.length) pool = live;
+    }
     if (avoidAlly) {
       const free = pool.filter(i => !allied(state, seat, i));
       if (free.length) pool = free;
@@ -101,6 +135,7 @@ const Adventure = (() => {
     const gap = i => {
       const other = state.players[i];
       if (M.coins) return -other.coins;
+      if (M.mode === 'maze') return -other.relics.length;
       if (M.loop && me.position && other.position) {
         const a = Math.floor(M.progressOf(me.position));
         const b = Math.floor(M.progressOf(other.position));
@@ -114,8 +149,11 @@ const Adventure = (() => {
     return pool.sort((a, b) => gap(a) - gap(b) || order(a) - order(b))[0];
   }
 
+  const PRIZES = ['今晚的宵夜由你点', '指定一人给你捶背一分钟', '指定一人夸你三句', '下一局由你先手', '指定一人唱两句歌', '免做一次家务'];
+
   function finish(state, seat, partner = null) {
     state.phase = 'finished';
+    state.prize = PRIZES[(state.turn + seat + (state.rolls || 0)) % PRIZES.length];
     state.winner = seat;
     state.partner = partner;
     state.players[seat].position = M.goal;
@@ -146,27 +184,51 @@ const Adventure = (() => {
   // A linked player who cannot move any further takes the change in points.
   function shift(state, seat, steps) {
     const player = state.players[seat];
+    if (steps < 0 && player.shield > 0) {
+      player.shield -= 1;
+      player.score += 1;
+      state.warded = seat;
+      return false;
+    }
+    if (player.landed || (M.mode === 'flight' && !player.position)) {
+      if (steps) player.score += Math.sign(steps);
+      return false;
+    }
+    if (M.mode === 'maze') {
+      // Rewards on the castle map are worth points; a big push also moves along the corridor.
+      player.score += Math.sign(steps);
+      for (let i = 1; i < Math.abs(steps); i++) {
+        const here = cellAt(player.position);
+        player.from = player.position;
+        player.position = steps > 0 ? here.next : here.prev;
+      }
+      return false;
+    }
     let pos = player.position;
     let held = false;
     for (let i = 0; i < Math.abs(steps); i++) {
       if (steps > 0) {
         if (M.loop && isOpenDoor(state, seat, pos)) { if (i === 0) held = true; break; }
+        if (M.mode === 'realm' && cellAt(pos)?.type === '渡劫') { if (i === 0) held = true; break; }
         const nextPos = pos ? cellAt(pos).next : 1;
         if (nextPos === M.goal) {
-          if (!M.exact && seat === state.currentPlayer) pos = M.goal;
+          if (!M.exact && !M.bouncy && seat === state.currentPlayer) pos = M.goal;
           else held = true;
           break;
         }
         pos = nextPos;
-        if (M.homes && onLoop(pos)) player.distance += 1;
+        if ((M.homes || M.mode === 'flight') && onLoop(pos)) player.distance += 1;
         // Stop at an open doorway so the reward never carries past it.
         if (isOpenDoor(state, seat, pos)) break;
       } else {
         if (!pos) break;
-        if (M.homes && onLoop(pos) && player.distance <= 0) break;
+        const lap = M.homes || M.mode === 'flight';
+        if (lap && onLoop(pos) && player.distance <= 0) break;
         const prev = cellAt(pos).prev;
         if (M.homes && inLane(pos) && onLoop(prev)) { pos = prev; break; }
-                if (M.homes && onLoop(pos)) player.distance -= 1;
+        if (M.mode === 'flight' && inLane(pos) && !prev) break;
+        if (M.mode === 'realm' && cellAt(prev)?.type === '渡劫') break;
+        if (lap && onLoop(pos)) player.distance -= 1;
         pos = prev;
       }
     }
@@ -193,7 +255,13 @@ const Adventure = (() => {
 
   function next(state) {
     const done = state.players[state.currentPlayer];
-    if (done.ally != null) {
+    if (state.warded != null) {
+      state.notice += ' · ' + name(state, state.warded) + '的护符挡下了';
+      state.warded = null;
+    }
+    const again = state.again;
+    state.again = false;
+    if (done.ally != null && !again) {
       done.allyLeft -= 1;
       if (done.allyLeft <= 0) {
         state.notice += ' · ' + done.role + '的同盟到期';
@@ -210,19 +278,56 @@ const Adventure = (() => {
     state.ambush = null;
     state.step = 'roll';
     state.turn += 1;
-    state.currentPlayer = (state.currentPlayer + 1) % state.players.length;
+    if (again) {
+      state.notice += ' · ' + done.role + '再掷一次';
+      return;
+    }
+    const n = state.players.length;
+    state.currentPlayer = (state.currentPlayer + 1) % n;
+    for (let i = 0; i < n && state.players[state.currentPlayer].stun > 0; i++) {
+      const stuck = state.players[state.currentPlayer];
+      stuck.stun -= 1;
+      state.notice += ' · ' + stuck.role + '停一轮';
+      state.currentPlayer = (state.currentPlayer + 1) % n;
+    }
+  }
+
+  // Reaching the crown ends the game unless a teammate is still on the way.
+  function arrive(state, seat) {
+    const p = state.players[seat];
+    if (state.teams) {
+      const mate = mateOf(seat);
+      if (!state.players[mate].landed) {
+        p.landed = true;
+        p.position = M.goal;
+        p.score += 2;
+        const foe = leaderOf(state, seat);
+        shift(state, foe, -1);
+        state.players[foe].score -= 1;
+        state.notice = p.role + ' 先到塔台 · 之后掷骰推' + name(state, mate) + '，' + name(state, foe) + ' −1 格';
+        return next(state);
+      }
+      state.notice = p.role + ' 与 ' + name(state, mate) + ' 一起抵达塔台';
+      return finish(state, seat, mate);
+    }
+    state.notice = p.role + ' 抵达王冠终点';
+    return finish(state, seat);
   }
 
   function endTurn(state) {
     const actor = state.players[state.currentPlayer];
-    if (actor.position === M.goal) {
-      state.notice = actor.role + ' 抵达王冠终点';
-      return finish(state, state.currentPlayer);
+    if (actor.position === M.goal && !actor.landed) return arrive(state, state.currentPlayer);
+    if (M.mode === 'maze') {
+      const crowned = state.players.findIndex(p => p.relics.length >= M.need && M.towers.includes(p.position));
+      if (crowned >= 0) {
+        state.notice = name(state, crowned) + ' 带着 ' + M.need + ' 件秘宝登上王座';
+        return finish(state, crowned);
+      }
     }
     next(state);
   }
 
-  const exactFor = p => !!M.exact && !p.bounced;
+  const exactFor = p => M.bouncy ? (p.bounces || 0) < 2 : !!M.exact && !p.bounced;
 
   function previewLanding(steps, first, from, exact) {
     if (first === M.goal && (steps === 1 || !exact)) return M.goal;
@@ -281,9 +386,22 @@ const Adventure = (() => {
       const here = cellAt(player.position);
       let to;
       if (back) to = here.prev || here.id;
-      else if (!here) to = 1;
+      else if (!here) to = M.mode === 'flight' ? M.pads[player.home] : 1;
       else if (forced != null) { to = forced; forced = null; }
-      else {
+      else if (M.mode === 'maze') {
+        const ways = here.ways.filter(w => w !== player.from);
+        const open = ways.length ? ways : here.ways;
+        if (open.length > 1) {
+          state.choice = {
+            kind: 'route', remaining: steps,
+            options: open.map((w, i) => ({ id: 'w' + i, to: w, landing: w, title: headingName(here, cellAt(w)), hint: routeHint(player, w) })),
+          };
+          state.step = 'choice';
+          state.notice = player.role + ' 来到路口 · 还剩 ' + steps + ' 步';
+          return;
+        }
+        to = open[0];
+      } else {
         const options = doorOptions(state, seat, here, steps);
         if (options) {
           state.choice = { kind: 'route', remaining: steps, options };
@@ -300,16 +418,41 @@ const Adventure = (() => {
         if (steps === 0 || !exactFor(player)) {
           state.trail.push(to);
           state.notice = player.role + ' 掷出 ' + state.die + ' · 抵达王冠终点';
+          if (state.teams) return arrive(state, seat);
           return finish(state, seat);
         }
         state.trail.push(to);
         back = true;
         player.bounced = true;
+        player.bounces = (player.bounces || 0) + 1;
         continue;
       }
-      if (M.homes && onLoop(to)) player.distance += 1;
+      if ((M.homes || M.mode === 'flight') && onLoop(to)) player.distance += 1;
+      if (M.coins && to === 1 && player.position) {
+        coins(state, seat, 1);
+        state.paid = true;
+      }
+      player.from = player.position;
       player.position = to;
       state.trail.push(to);
+      if (M.mode === 'maze') {
+        if (M.relics.includes(to) && !player.relics.includes(to) && !player.seen?.includes(to)) {
+          player.relics.push(to);
+          (player.seen = player.seen || []).push(to);
+          state.found = (state.found || 0) + 1;
+        }
+        if (player.relics.length >= M.need && M.towers.includes(to)) {
+          state.notice = player.role + ' 带着 ' + M.need + ' 件秘宝登上王座';
+          return finish(state, seat);
+        }
+      }
+      if (M.mode === 'realm' && cellAt(to).type === '渡劫') break;
+      if (cellAt(to).milestone && state.first == null) {
+        state.first = seat;
+        player.shield = 1;
+        player.score += 2;
+        state.claimed = true;
+      }
       if (M.homes && onLoop(to) && state.caught == null) {
         const prey = others(state, seat).find(i => state.players[i].position === to && !allied(state, seat, i));
         if (prey != null) state.caught = prey;
@@ -319,14 +462,74 @@ const Adventure = (() => {
     land(state, random);
   }
 
+  function headingName(a, b) {
+    const dx = b.box[0] - a.box[0], dy = b.box[1] - a.box[1];
+    const v = dy < 0 ? '上' : dy > 0 ? '下' : '';
+    const h = dx < 0 ? '左' : dx > 0 ? '右' : '';
+    return '往' + h + v;
+  }
+
+  function routeHint(player, to) {
+    // Look a few cells ahead along this corridor for something worth chasing.
+    let prev = player.position, at = to;
+    for (let i = 0; i < 4; i++) {
+      if (M.relics.includes(at) && !player.relics.includes(at) && !(player.seen || []).includes(at)) return '有秘宝';
+      if (player.relics.length >= M.need && M.towers.includes(at)) return '去王座';
+      const ways = cellAt(at).ways.filter(w => w !== prev);
+      if (ways.length !== 1) break;
+      prev = at;
+      at = ways[0];
+    }
+    return cellAt(to).type;
+  }
+
+  const ITEMS = {
+    dash: ['疾风', '多走 3 步'],
+    pick: ['定骰', '自选点数'],
+    frost: ['冰封', '定住领跑者'],
+    double: ['翻倍', '下次任务翻倍'],
+  };
+
+  function useItem(state, player, random) {
+    const seat = state.currentPlayer;
+    const item = player.item;
+    player.item = null;
+    const foe = leaderOf(state, seat);
+    if (item === 'pick') {
+      state.tile = '盲盒';
+      state.choice = { kind: 'pick', purpose: 'face', title: '定骰', text: '选一个点数直接前进。', options: [1, 2, 3, 4, 5, 6].map(n => ({ id: 'f' + n, title: n + ' 点', hint: cellAt(previewLanding(n, player.position ? cellAt(player.position).next : 1, player.position, false))?.type || '' })) };
+      state.step = 'choice';
+      state.notice = player.role + ' 使用定骰';
+      return;
+    }
+    if (item === 'frost') {
+      stun(state, foe);
+      state.notice = player.role + ' 冰封了' + name(state, foe);
+      if (state.warded != null) { state.notice += ' · 被护符挡下'; state.warded = null; }
+      return;
+    }
+    if (item === 'double') {
+      player.double = true;
+      state.players[foe].score -= 1;
+      state.notice = player.role + ' 下次任务奖励翻倍 · ' + name(state, foe) + ' −1 分';
+      return;
+    }
+    roll(state, player, { dash: true }, random);
+  }
+
   function roll(state, player, move, random) {
-    state.die = random(6) + 1;
+    state.die = move.face || random(6) + 1;
     state.lastDie = state.die;
     state.rolls = (state.rolls || 0) + 1;
     state.trail = [];
     state.caught = null;
     state.bounced = false;
     state.ambush = null;
+    state.wheel = null;
+    state.found = 0;
+    state.paid = false;
+    state.claimed = false;
+    state.warded = null;
     let steps = state.die;
     if (move.boost === true) {
       player.score -= BOOST_COST;
@@ -336,6 +539,47 @@ const Adventure = (() => {
       state.players[helper].score += 1;
       state.helper = helper;
     } else state.boosted = false;
+    if (move.dash) steps += 3;
+    state.dashed = !!move.dash;
+    const seat = state.currentPlayer;
+    if (player.landed) {
+      const mate = mateOf(seat);
+      const m = state.players[mate];
+      const push = Math.ceil(steps / 2);
+      if (!m.position) {
+        m.position = M.pads[m.home];
+        m.distance = 0;
+        m.tries = 0;
+        state.notice = player.role + ' 掷出 ' + state.die + ' · 把' + m.role + '送上天';
+      } else if (onLoop(m.position) && m.distance >= M.loop / 2) {
+        m.position = M.runway;
+        state.notice = player.role + ' 掷出 ' + state.die + ' · 把' + m.role + '拉上跑道';
+      } else {
+        shift(state, mate, push);
+        state.notice = player.role + ' 掷出 ' + state.die + ' · 推' + m.role + ' +' + push + ' 格';
+      }
+      const foe = leaderOf(state, seat);
+      state.players[foe].score -= 1;
+      state.notice += ' · ' + name(state, foe) + ' −1 分';
+      return endTurn(state);
+    }
+    if (M.mode === 'flight' && !player.position) {
+      if (state.die < 3 && !player.tries) {
+        player.tries = 1;
+        const foe = leaderOf(state, seat);
+        state.players[foe].score -= 1;
+        player.score += 1;
+        state.notice = player.role + ' 掷出 ' + state.die + ' · 机库待命，下次必飞 · ' + name(state, foe) + ' −1 分';
+        return endTurn(state);
+      }
+      player.tries = 0;
+    }
+    if (M.mode === 'realm' && cellAt(player.position)?.type === '渡劫') {
+      state.tile = '渡劫';
+      state.link = nearestRival(state, seat, true);
+      state.notice = player.role + ' 再次挑战天劫';
+      return tribulation(state, random);
+    }
     walk(state, steps, random);
   }
 
@@ -408,6 +652,31 @@ const Adventure = (() => {
     }
     const link = state.players[target];
     state.link = target;
+    if (purpose === 'rps') return startRps(state, target);
+    if (purpose === 'duel-dice') return diceDuel(state, target, random);
+    if (purpose === 'stun') {
+      stun(state, target);
+      player.score += 1;
+      state.notice = player.role + ' 定住了' + link.role;
+      return endTurn(state);
+    }
+    if (purpose === 'bond') {
+      breakAlly(state, seat);
+      breakAlly(state, target);
+      player.ally = target;
+      link.ally = seat;
+      player.allyLeft = link.allyLeft = 4;
+      const stage = cellAt(player.position).stage;
+      const up = M.stages[stage + 1].start;
+      player.position = up;
+      if (link.position < up) link.position = up;
+      else shift(state, target, 2);
+      player.score += 1;
+      link.score += 1;
+      state.trail.push(up);
+      state.notice = player.role + ' 与 ' + link.role + ' 结为道侣 · 双双升入' + M.stages[stage + 1].name;
+      return endTurn(state);
+    }
     if (purpose === 'chase' || purpose === 'call' || purpose === 'duel') {
       state.notice = player.role + ' · ' + state.tile + (purpose === 'call' ? ' · 点了 ' : ' · 盯上 ') + link.role;
       return drawCard(state, CARD_FOR[state.tile], random);
@@ -445,11 +714,33 @@ const Adventure = (() => {
     let type = cell.type;
     const bumped = others(state, seat).find(i => state.players[i].position === player.position);
     if (M.coins && bumped != null && !allied(state, seat, bumped) && type !== '事件') type = '决斗';
+    if (M.mode === 'flight' && onLoop(cell.id) && bumped != null && !allied(state, seat, bumped)) type = '撞机';
+    if (M.mode === 'maze' && bumped != null && !allied(state, seat, bumped)) type = '猜拳';
+    if (M.mode === 'realm' && type !== '渡劫' && bumped != null) {
+      if (player.demon || state.players[bumped].demon) type = '斗法';
+      else if (player.ally == null && state.players[bumped].ally == null && cell.stage < M.stages.length - 1) type = '结缘';
+    }
     state.tile = type;
     const hostile = HOSTILE.has(type);
     let lead = player.role + ' 掷出 ' + state.die + (state.boosted ? ' 借力 ' + name(state, state.helper) + ' +1 步' : '') + (state.bounced ? ' · 超出弹回' : '') + (state.ambush != null ? ' · 伏击' + name(state, state.ambush) + ' −3 格' : '') + ' · ' + type;
     let fixed = false;
+    if (state.found) lead += ' · 收下 ' + state.found + ' 件秘宝';
+    if (state.paid) lead += ' · 过起点 +1 金币';
+    if (state.claimed) lead += ' · 抢先进入内圈，得护符';
+    if (state.dashed) lead += ' · 疾风 +3 步';
+    const owner = M.coins ? state.stakes[cell.id] : null;
+    if (owner != null && owner !== seat) {
+      delete state.stakes[cell.id];
+      const taken = steal(state, seat, owner, 2);
+      state.players[owner].score += 2;
+      lead += ' · 付给' + name(state, owner) + ' ' + taken + ' 金币过路费';
+    }
 
+    if (type === '撞机' || type === '斗法' || (type === '猜拳' && bumped != null) || (type === '结缘' && bumped != null)) {
+      state.link = bumped;
+      state.notice = lead;
+      return special(state, type, cell, random);
+    }
     if (M.homes && state.caught != null) {
       type = '抓捕';
       state.tile = type;
@@ -484,15 +775,24 @@ const Adventure = (() => {
     }
     state.notice = lead;
 
-    const pool = others(state, seat);
+    const pool = state.teams ? others(state, seat).filter(i => !state.players[i].landed) : others(state, seat);
+    if (!pool.length) pool.push(...others(state, seat));
     const foes = pool.filter(i => !allied(state, seat, i));
+    if (M.mode === 'realm' && player.demon && type !== '渡劫' && (['挑战', '追击', '结缘'].includes(type) || state.die % 2 === 0)) {
+      return askTarget(state, 'duel-dice', foes.length ? foes : pool, '找谁斗法', '你已入魔，和选中的人比骰子。赢了就抢走 2 格并恢复清醒。', random);
+    }
+    if (M.mode === 'flight' && onLoop(cell.id) && player.distance >= M.loop && type !== '飞跃') {
+      state.tile = '飞跃';
+      return special(state, '飞跃', cell, random);
+    }
+    if (SPECIAL.has(type)) return special(state, type, cell, random);
     if (type === '传送') {
       const ahead = cell.portal > cell.id;
       return askTarget(state, 'portal', pool, ahead ? '带谁同行' : '拽谁回头',
         ahead ? '你穿到 ' + cell.portalKey + ' 门出口，选中的人也前进 2 格。' : '你被送回 ' + cell.portalKey + ' 门出口，选中的人也后退 2 格。', random);
     }
     if (type === '换位') {
-      const onBoard = pool.filter(i => state.players[i].position);
+      const onBoard = pool.filter(i => state.players[i].position && !(M.mode === 'realm' && cellAt(state.players[i].position).type === '渡劫'));
       return askTarget(state, 'swap', onBoard.length ? onBoard : pool, '和谁换位', '你现在在第 ' + player.position + ' 格。和选中的人互换位置。', random);
     }
     if (!fixed) {
@@ -520,6 +820,12 @@ const Adventure = (() => {
       coins(state, state.link, 1);
       player.score += 1;
       state.notice += ' · 得 2 金币，分给' + link.role + ' 1 枚';
+      if (state.stakes[cell.id] == null) {
+        return offer(state, 'stake', '要押注吗', '在这格押 1 枚金币。下一位停在这里的对手要付你 2 枚。', [
+          { id: 'keep', title: '收好金币', hint: '不押注' },
+          { id: 'stake', title: '押下 1 枚', hint: '等对手上门' },
+        ]);
+      }
     } else if (type === '捷径') {
       shift(state, seat, 2);
       shift(state, state.link, 1);
@@ -544,6 +850,337 @@ const Adventure = (() => {
       }
     }
     endTurn(state);
+  }
+
+  const SPECIAL = new Set(['飞跃', '渡劫', '结缘', '心魔', '转盘', '猜拳', '护符', '定身', '再掷', '云梯', '秘宝', '盲盒', '幻境', '撞机', '斗法']);
+
+  function offer(state, purpose, title, text, options) {
+    state.choice = { kind: 'pick', purpose, title, text, options };
+    state.step = 'choice';
+    state.notice += ' · ' + title;
+  }
+
+  function hurt(state, seat, n) {
+    const p = state.players[seat];
+    shift(state, seat, -n);
+    p.score -= 1;
+  }
+
+  function stun(state, seat) {
+    const p = state.players[seat];
+    if (p.shield > 0) { p.shield -= 1; state.warded = seat; p.score += 1; return; }
+    p.stun = 1;
+    p.score -= 1;
+  }
+
+  function special(state, type, cell, random) {
+    const seat = state.currentPlayer;
+    const player = state.players[seat];
+    const foes = foesOf(state, seat);
+    const link = state.players[state.link];
+    if (type === '渡劫') return tribulation(state, random);
+    if (type === '飞跃') {
+      return offer(state, 'leap', '要飞跃吗', '完成一张挑战卡就冲上跑道，再按骰子点数前进。继续绕场则自己和同伴各 +1 格。', [
+        { id: 'leap', title: '挑战飞跃', hint: '完成后进跑道' },
+        { id: 'circle', title: '继续绕场', hint: '和同伴 +1 格' },
+      ]);
+    }
+    if (type === '撞机') {
+      return offer(state, 'crash', '撞上' + link.role, '完成挑战卡后，由你决定怎么处置' + link.role + '。', [
+        { id: 'hangar', title: '打回机库', hint: '对方重新起飞' },
+        { id: 'bump', title: '撞退 2 格', hint: '你 +2 分' },
+      ]);
+    }
+    if (type === '斗法') return diceDuel(state, state.link, random);
+    if (type === '结缘') {
+      const open = others(state, seat).filter(i => !state.players[i].demon && state.players[i].position);
+      const here = open.includes(state.link) && state.players[state.link].position === player.position ? [state.link] : open;
+      if (!here.length || cell.stage >= M.stages.length - 1) {
+        shift(state, seat, 2);
+        shift(state, state.link, 1);
+        link.score += 1;
+        state.notice += ' · 灵气充沛 +2 格，' + link.role + ' +1 格';
+        return endTurn(state);
+      }
+      return askTarget(state, 'bond', here, '与谁结缘', '结为道侣后，两人一起升入下一境，渡劫时也更容易过关。', random);
+    }
+    if (type === '心魔') {
+      const target = others(state, seat).find(i => state.players[i].demon) ?? leaderOf(state, seat);
+      state.link = target;
+      return offer(state, 'hex', '心魔缠身', '完成一张真心话就能化解心魔。', [
+        { id: 'face', title: '直面心魔', hint: '完成后 +2 格' },
+        { id: 'pass-hex', title: '转嫁' + name(state, target), hint: '完成后对方退 3 格' },
+      ]);
+    }
+    if (type === '转盘') {
+      return offer(state, 'wheel', '幸运转盘', '转一次轮盘，结果会牵连到其他人。', [{ id: 'spin', title: '转动轮盘', hint: '看看运气' }]);
+    }
+    if (type === '猜拳') {
+      if (link.position === player.position) return startRps(state, state.link);
+      return askTarget(state, 'rps', foes, '和谁猜拳', M.mode === 'maze' ? '两人暗中出拳，赢的人抢走 1 件秘宝。' : '两人暗中出拳，赢的人 +2 格，输的人 −1 格。', random);
+    }
+    if (type === '护符') {
+      player.shield = 1;
+      player.score += 1;
+      link.score += 1;
+      state.notice += ' · 得到护符，' + link.role + ' 沾光 +1 分';
+      return endTurn(state);
+    }
+    if (type === '定身') return askTarget(state, 'stun', foes, '定住谁', '选中的人下一轮不能行动，并 −1 分。', random);
+    if (type === '再掷') {
+      state.again = true;
+      link.score += 1;
+      player.score += 1;
+      state.notice += ' · ' + link.role + ' +1 分';
+      return endTurn(state);
+    }
+    if (type === '云梯') {
+      state.notice += ' · 牵连 ' + link.role;
+      return drawCard(state, '挑战', random);
+    }
+    if (type === '秘宝') {
+      const foe = leaderOf(state, seat);
+      player.score += 1;
+      state.players[foe].score -= 1;
+      state.notice += ' · ' + name(state, foe) + ' −1 分';
+      return endTurn(state);
+    }
+    if (type === '盲盒') {
+      return offer(state, 'box', '挑一个盲盒', '盒子里可能是好东西，也可能是麻烦。', [
+        { id: 'box-a', title: '红盒', hint: '？' },
+        { id: 'box-b', title: '蓝盒', hint: '？' },
+        { id: 'box-c', title: '金盒', hint: '？' },
+      ]);
+    }
+    if (type === '幻境') {
+      player.position = cell.dreamIn;
+      state.trail.push(cell.dreamIn);
+      shift(state, state.link, 1);
+      link.score += 1;
+      state.again = true;
+      state.notice += ' · 卷入幻境，' + link.role + ' +1 格';
+      return endTurn(state);
+    }
+  }
+
+  function startRps(state, target) {
+    state.link = target;
+    state.tile = '猜拳';
+    state.card = null;
+    state.choice = null;
+    state.voteCount = (state.voteCount || 0) + 1;
+    state.vote = { id: state.voteCount, kind: 'rps', ballots: {}, pair: [state.currentPlayer, target] };
+    state.step = 'vote';
+    state.notice = name(state, state.currentPlayer) + ' 和 ' + name(state, target) + ' 猜拳';
+  }
+
+  function settleRps(state) {
+    const { pair: [a, b], ballots } = state.vote;
+    const x = ballots[a], y = ballots[b];
+    if (!x || !y || x === y) {
+      state.players[a].score += 1;
+      state.players[b].score += 1;
+      state.notice = (x && y ? '都出了' + HANDS[x] : '猜拳中止') + ' · 平局，各 +1 分';
+      return endTurn(state);
+    }
+    const win = BEATS[x] === y ? a : b;
+    const lose = win === a ? b : a;
+    const W = state.players[win], L = state.players[lose];
+    const head = W.role + '出' + HANDS[ballots[win]] + '赢了' + L.role + '的' + HANDS[ballots[lose]];
+    W.score += 2;
+    if (M.mode === 'maze') {
+      if (L.shield > 0) {
+        L.shield -= 1;
+        L.score -= 1;
+        state.notice = head + ' · 护符保住了秘宝';
+      } else if (L.relics.length) {
+        const taken = L.relics.find(r => !W.relics.includes(r)) ?? L.relics[L.relics.length - 1];
+        L.relics.splice(L.relics.indexOf(taken), 1);
+        W.relics.push(taken);
+        L.score -= 1;
+        state.notice = head + ' · 抢走 1 件秘宝';
+      } else {
+        stun(state, lose);
+        state.notice = head + ' · ' + L.role + '被定住';
+      }
+    } else {
+      shift(state, win, 2);
+      hurt(state, lose, 1);
+      state.notice = head + ' · 赢方 +2 格，输方 −1 格';
+    }
+    endTurn(state);
+  }
+
+  function diceDuel(state, target, random) {
+    const seat = state.currentPlayer;
+    const a = state.players[seat], b = state.players[target];
+    state.choice = null;
+    state.link = target;
+    const x = random(6) + 1, y = random(6) + 1;
+    const win = x >= y ? seat : target;
+    const lose = win === seat ? target : seat;
+    const W = state.players[win], L = state.players[lose];
+    W.score += 2;
+    L.score -= 1;
+    shift(state, win, 2);
+    shift(state, lose, -2);
+    let tail = '';
+    if (W.demon) { W.demon = false; tail = ' · ' + W.role + '恢复清醒'; }
+    else if (L.demon) { L.demon = false; tail = ' · ' + L.role + '被打醒'; }
+    else if (L.ally != null) { breakAlly(state, lose); tail = ' · 拆散了' + L.role + '的道侣'; }
+    state.notice = a.role + ' ' + x + ' 点对 ' + b.role + ' ' + y + ' 点 · ' + W.role + '胜 +2 格，' + L.role + ' −2 格' + tail;
+    endTurn(state);
+  }
+
+  function tribulation(state, random) {
+    const seat = state.currentPlayer;
+    const p = state.players[seat];
+    const stage = cellAt(p.position).stage;
+    const last = stage === M.stages.length - 1;
+    const need = p.ally != null ? 2 : 3;
+    const options = [{ id: 'face', title: '硬闯天劫', hint: '掷 ' + need + ' 点以上' }];
+    if (p.shield > 0) options.push({ id: 'ward', title: '祭出护符', hint: '必定过关' });
+    else if (p.score >= 3) options.push({ id: 'aid', title: '借人护法', hint: '花 3 分，' + (need - 1) + ' 点以上' });
+    state.tile = '渡劫';
+    state.choice = null;
+    if (options.length === 1) return crossGate(state, 'face', random);
+    offer(state, 'gate', last ? '飞升天劫' : M.stages[stage].name + '天劫', '过关就进入下一境；失败会退回本境起点并入魔。', options);
+  }
+
+  function crossGate(state, how, random) {
+    const seat = state.currentPlayer;
+    const p = state.players[seat];
+    const stage = cellAt(p.position).stage;
+    const S = M.stages[stage];
+    let need = p.ally != null ? 2 : 3;
+    const helper = p.ally != null ? p.ally : nearestRival(state, seat);
+    if (how === 'ward') { p.shield -= 1; need = 1; }
+    if (how === 'aid') { p.score -= 3; need -= 1; state.players[helper].score += 2; }
+    const face = random(6) + 1;
+    state.choice = null;
+    if (face >= need) {
+      p.demon = false;
+      p.score += 2;
+      if (p.ally != null) { state.players[p.ally].score += 1; shift(state, p.ally, 1); }
+      const foe = leaderOf(state, seat);
+      if (how !== 'aid' || foe !== helper) state.players[foe].score -= 1;
+      if (stage === M.stages.length - 1) {
+        state.notice = p.role + ' 掷出 ' + face + ' · 渡过飞升天劫';
+        return finish(state, seat);
+      }
+      p.position = M.stages[stage + 1].start;
+      state.trail.push(p.position);
+      state.notice = p.role + ' 掷出 ' + face + ' · 渡劫成功，进入' + M.stages[stage + 1].name + (how === 'aid' && foe === helper ? ' · ' + name(state, helper) + '护法 +2 分' : ' · ' + name(state, foe) + ' −1 分');
+      return endTurn(state);
+    }
+    breakAlly(state, seat);
+    p.position = S.start;
+    p.demon = true;
+    p.score -= 1;
+    const watcher = nearestRival(state, seat, true);
+    state.players[watcher].score += 1;
+    state.notice = p.role + ' 掷出 ' + face + ' · 渡劫失败，退回' + S.name + '起点并入魔 · ' + name(state, watcher) + ' +1 分';
+    endTurn(state);
+  }
+
+  function spinWheel(state, random) {
+    const seat = state.currentPlayer;
+    const p = state.players[seat];
+    const idx = random(WHEEL.length);
+    const [id, label] = WHEEL[idx];
+    state.wheel = idx;
+    const foe = leaderOf(state, seat);
+    const friend = p.ally != null ? p.ally : nearestRival(state, seat);
+    const head = p.role + ' 转到「' + label + '」';
+    if (id === 'wind') {
+      shift(state, seat, 3); shift(state, friend, 1); state.players[friend].score += 1;
+      state.notice = head + ' · +3 格，带' + name(state, friend) + ' +1 格';
+    } else if (id === 'share') {
+      state.players.forEach((q, i) => { q.score += 1; shift(state, i, 1); });
+      state.notice = head + ' · 全员 +1 格 +1 分';
+    } else if (id === 'flip') {
+      const o = state.players[foe];
+      const swappable = o.position && p.position && !inLane(o.position) && !inLane(p.position) && !o.landed && cellAt(o.position).type !== '渡劫';
+      if (swappable && standing(state, foe) > standing(state, seat)) {
+        [p.position, o.position] = [o.position, p.position];
+        [p.distance, o.distance] = [o.distance, p.distance];
+        o.score -= 1;
+        state.notice = head + ' · 和' + o.role + '互换位置';
+      } else {
+        hurt(state, foe, 2); shift(state, seat, 1);
+        state.notice = head + ' · +1 格，' + o.role + ' −2 格';
+      }
+    } else if (id === 'raid') {
+      hurt(state, foe, 2); shift(state, seat, 2); p.score += 1;
+      state.notice = head + ' · +2 格，' + name(state, foe) + ' −2 格';
+    } else if (id === 'ward') {
+      p.shield = 1; state.players[friend].shield = 1; state.players[friend].score += 1;
+      state.notice = head + ' · 你和' + name(state, friend) + '各得护符';
+    } else {
+      state.again = true; p.score += 1; state.players[foe].score -= 2;
+      state.notice = head + ' · ' + name(state, foe) + ' −2 分';
+    }
+    endTurn(state);
+  }
+
+  function openBox(state, random) {
+    const seat = state.currentPlayer;
+    const p = state.players[seat];
+    const linkSeat = state.link;
+    const l = state.players[linkSeat];
+    const k = random(4);
+    if (k === 0) {
+      shift(state, seat, 3); shift(state, linkSeat, 2); l.score += 1;
+      state.notice = p.role + ' 开出双人礼 · +3 格，' + l.role + ' +2 格';
+    } else if (k === 1) {
+      p.shield = 1; p.score += 2; l.score += 1;
+      state.notice = p.role + ' 开出护符 · +2 分，' + l.role + ' +1 分';
+    } else if (k === 2) {
+      state.again = true; l.score -= 2; p.score += 1;
+      state.notice = p.role + ' 开出加时 · ' + l.role + ' −2 分';
+    } else {
+      hurt(state, seat, 2); l.score += 1;
+      state.notice = p.role + ' 开出惊吓 · −2 格，' + l.role + ' +1 分';
+    }
+    endTurn(state);
+  }
+
+  function handlePick(state, choice, option, random) {
+    const seat = state.currentPlayer;
+    const p = state.players[seat];
+    const link = state.players[state.link];
+    state.choice = null;
+    switch (choice.purpose) {
+      case 'leap':
+        if (option.id === 'leap') { state.tile = '飞跃'; return drawCard(state, '挑战', random); }
+        shift(state, seat, 1); shift(state, state.link, 1); link.score += 1;
+        state.notice = p.role + ' 继续绕场 · 和' + link.role + '各 +1 格';
+        return endTurn(state);
+      case 'crash':
+        state.crash = option.id;
+        state.tile = '撞机';
+        return drawCard(state, '挑战', random);
+      case 'hex':
+        state.hex = option.id;
+        state.tile = '心魔';
+        return drawCard(state, '真心', random);
+      case 'face':
+        state.tile = null;
+        state.step = 'roll';
+        return roll(state, p, { face: Number(option.id.slice(1)) }, random);
+      case 'wheel': return spinWheel(state, random);
+      case 'box': return openBox(state, random);
+      case 'gate': return crossGate(state, option.id, random);
+      case 'stake': {
+        if (option.id === 'stake') {
+          coins(state, seat, -1);
+          state.stakes[p.position] = seat;
+          link.score += 1;
+          state.notice += ' · 押下 1 金币';
+        }
+        return endTurn(state);
+      }
+    }
   }
 
   function chaseText() {
@@ -595,6 +1232,7 @@ const Adventure = (() => {
 
   function settleVote(state) {
     const vote = state.vote;
+    if (vote.kind === 'rps') return settleRps(state);
     const unit = M.coins ? ' 金币' : ' 格';
     if (vote.kind === 'duet') {
       const [a, b] = [vote.ballots[0], vote.ballots[1]];
@@ -666,7 +1304,7 @@ const Adventure = (() => {
     const seat = state.currentPlayer;
     const player = state.players[seat];
     const tile = state.tile;
-    const inner = cellAt(player.position)?.bonus || 0;
+    let inner = cellAt(player.position)?.bonus || 0;
     if (tile === '事件') {
       for (const participant of state.players) participant.score += completed ? 2 : -1;
       state.notice = completed ? '全员完成 +2 分' : '全员跳过 −1 分';
@@ -689,6 +1327,75 @@ const Adventure = (() => {
     }
     if (M.coins) return resolveCoins(state);
 
+    if (tile === '飞跃') {
+      player.position = M.runway;
+      state.trail.push(M.runway);
+      const extra = Math.min(2, Math.ceil((state.die || 1) / 3));
+      shift(state, seat, extra);
+      player.score += 2;
+      shift(state, linkSeat, 1);
+      link.score += 1;
+      state.notice = player.role + ' 飞跃上跑道 · ' + link.role + ' +1 格';
+      return endTurn(state);
+    }
+    if (tile === '撞机') {
+      player.score += 2;
+      if (state.crash === 'hangar' && !link.shield) {
+        link.position = 0;
+        link.distance = 0;
+        link.tries = 0;
+        link.score -= 1;
+        state.notice = player.role + ' 把' + link.role + '打回机库';
+      } else {
+        hurt(state, linkSeat, 2);
+        state.notice = player.role + ' 撞退' + link.role + ' 2 格';
+      }
+      return endTurn(state);
+    }
+    if (tile === '云梯') {
+      const cell = cellAt(player.position);
+      player.position = cell.ladder;
+      state.trail.push(cell.ladder);
+      player.score += 2;
+      shift(state, linkSeat, 1);
+      link.score += 1;
+      state.notice = player.role + ' 登上云梯 ' + cell.portalKey + ' · ' + link.role + ' +1 格';
+      return endTurn(state);
+    }
+    if (tile === '心魔') {
+      player.score += 2;
+      if (state.hex === 'pass-hex') {
+        hurt(state, linkSeat, 3);
+        link.demon = false;
+        state.notice = player.role + ' 把心魔转嫁给' + link.role + ' · 对方 −3 格';
+      } else {
+        shift(state, seat, 2);
+        link.score += 1;
+        state.notice = player.role + ' 化解心魔 +2 格 · ' + link.role + ' +1 分';
+      }
+      return endTurn(state);
+    }
+    if (M.mode === 'maze') {
+      player.score += 2;
+      player.marks += 1;
+      if (HOSTILE.has(tile) && !friend) link.score -= 1;
+      else link.score += 1;
+      let tail = '';
+      if (player.marks >= 2) {
+        player.marks = 0;
+        const spare = M.relics.find(r => !player.relics.includes(r));
+        if (spare != null) { player.relics.push(spare); tail = ' · 换得 1 件秘宝'; }
+      }
+      state.notice = player.role + ' 完成任务' + (tail || ' · 攒 1 枚宝印') + ' · ' + link.role + (HOSTILE.has(tile) && !friend ? ' −1 分' : ' +1 分');
+      return endTurn(state);
+    }
+
+    if (player.double) { inner += 2; player.double = false; }
+    if (M.mode === 'spiral' && !player.item) {
+      const keys = Object.keys(ITEMS);
+      player.item = keys[(state.turn + seat + (state.rolls || 0)) % keys.length];
+      state.gained = player.item;
+    }
     if (tile === '抓捕') {
       player.marks += 1;
       player.score += 2;
@@ -739,12 +1446,22 @@ const Adventure = (() => {
       link.score += 1;
       state.notice += '（同盟 +1 分）';
     }
+    if (state.gained) {
+      state.notice += ' · 获得' + ITEMS[state.gained][0] + '卡';
+      state.gained = null;
+    }
     endTurn(state);
   }
 
   function handleVote(move, state, seat) {
     const vote = state.vote;
     if (!vote || move.voteId !== vote.id || vote.ballots[seat] != null) return false;
+    if (vote.kind === 'rps') {
+      if (!vote.pair.includes(seat) || !Object.prototype.hasOwnProperty.call(HANDS, move.target)) return false;
+      vote.ballots[seat] = move.target;
+      if (vote.pair.every(i => vote.ballots[i] != null)) settleRps(state);
+      return true;
+    }
     if (vote.kind === 'duet') {
       if (move.target !== 'share' && move.target !== 'solo') return false;
     } else if (!Number.isInteger(move.target) || move.target === seat || !state.players[move.target]) return false;
@@ -757,6 +1474,7 @@ const Adventure = (() => {
     const player = state.players[seat];
     if (choice.kind === 'ally') return formAlly(state, option.to);
     if (choice.kind === 'target') return pickTarget(state, choice.purpose, option.to, random);
+    if (choice.kind === 'pick') return handlePick(state, choice, option, random);
     state.choice = null;
     if (option.id === 'solo' || option.id === 'pair') {
       const partner = option.id === 'pair' ? player.ally : null;
@@ -810,7 +1528,9 @@ const Adventure = (() => {
     } else if (seat !== state.currentPlayer) return invalid;
     else if (state.step === 'roll' && move.action === 'roll') {
       if (move.boost === true && player.score < BOOST_COST) return invalid;
-      roll(state, player, move, random);
+      roll(state, player, { boost: move.boost === true }, random);
+    } else if (state.step === 'roll' && move.action === 'item' && player.item) {
+      useItem(state, player, random);
     } else if (state.step === 'card' && ['complete', 'skip'].includes(move.action)) {
       resolve(state, move.action === 'complete');
     } else if (state.step === 'choice' && move.action === 'choose') {
@@ -828,7 +1548,7 @@ const Adventure = (() => {
   const doorOpen = (state, seat) => { bind(state); return !!M.coins && vaultWays(state, seat).length > 0; };
 
   return {
-    createState, initGame, handleMove, playerView, cards, BOOST_COST,
+    createState, initGame, handleMove, playerView, cards, BOOST_COST, WHEEL, HANDS, ITEMS,
     maps: mapLib.list, mapOf, DEFAULT_MAP, doorOpen,
     track: base.cells.map(cell => cell.type), board: base.cells, GOAL: base.goal,
     outer: base.cells.slice(0, base.length).map(cell => cell.type), branches: base.branches, progressOf: base.progressOf,

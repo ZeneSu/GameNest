@@ -14,6 +14,7 @@ module.exports = {
   getCurrentActor(state) {
     if (state.phase !== 'playing' || state.frozenBy !== null) return -1;
     if (state.step === 'vote' && state.vote) {
+      if (state.vote.pair) return state.vote.pair.find(i => state.vote.ballots[i] == null) ?? state.currentPlayer;
       const pending = state.players.findIndex((_, i) => state.vote.ballots[i] == null);
       if (pending >= 0) return state.vote.ballots[state.currentPlayer] == null ? state.currentPlayer : pending;
     }

@@ -15,6 +15,8 @@ const AdventureMaps = (() => {
   const SHORT = {
     心: '真心', 挑: '挑战', 事: '事件', 捷: '捷径', 陷: '陷阱', 追: '追击', 盟: '结盟',
     票: '投票', 岔: '岔路', 点: '点名', 门: '传送', 换: '换位', 宝: '宝箱', 斗: '决斗',
+    飞: '飞跃', 劫: '渡劫', 缘: '结缘', 魔: '心魔', 转: '转盘', 拳: '猜拳',
+    盾: '护符', 停: '定身', 再: '再掷', 梯: '云梯', 印: '秘宝', 盲: '盲盒', 境: '幻境',
   };
   const tiles = text => [...text.replace(/\s/g, '')].map(ch => {
     if (!SHORT[ch]) throw new Error('unknown tile ' + ch);
@@ -233,14 +235,218 @@ const AdventureMaps = (() => {
       blurb: '上下两段路都能选稳道或险道。搜金币、抢对手，凑够了就走进中央宝库；和盟友凑在一起也能联手夺冠。',
       rules: [
         ['路线', '顺时针绕圈。每次经过岔口，可以选稳道结伴，或选金币多、陷阱也多的险道。'],
-        ['金币', '完成任务得 1 枚金币；宝箱给 2 枚，并分给同伴 1 枚。'],
+        ['金币', '完成任务得 1 枚金币，每经过一次起点再得 1 枚；宝箱给 2 枚，并分给同伴 1 枚。'],
+        ['押注', '开宝箱后可以在这格押 1 枚金币，下一位停在这里的对手要付你 2 枚过路费。'],
         ['抢夺', '挑战抢走 1 枚，追击和决斗抢走 2 枚。停在对手所在的格子也会决斗。'],
         ['开库', '攒满 12 枚，经过左右两侧的库门就能独自获胜；和盟友合计 18 枚且各有 6 枚，两人一起获胜。'],
       ],
     });
   }
 
-  const list = [race(), portal(), hunt(), treasure()];
+  // Links each ladder to a cell further along and marks both ends.
+  function ladders(b, spans) {
+    return spans.map(([from, to], i) => {
+      const key = 'ABCDEF'[i];
+      const a = b.cells[from - 1], c = b.cells[to - 1];
+      if (a.type !== '云梯' || c.type === '云梯' || c.exitKey) throw new Error('ladder ' + from + '>' + to);
+      a.ladder = to;
+      a.portalKey = key;
+      c.exitKey = key;
+      return { from, to, key };
+    });
+  }
+
+  function flight() {
+    const b = builder('flight');
+    const ring = b.chain(RING, '心飞挑再心追飞 事飞停挑点飞盾 心飞追转挑飞陷 票飞心盟飞挑再');
+    ring[27].next = 1;
+    ring[0].prev = 28;
+    // One shared runway climbs the middle of the board.
+    const boxes = [3, 2, 1, 0].map(i => [280, 300 + i * 120, 140, 120]);
+    const runway = place(b, boxes, '挑心追点', { ring: 'inner', lane: 1, bonus: 0 });
+    runway.forEach((c, i) => { c.label = i + 1; c.depth = i + 1; c.progress = 28 + i + 1; });
+    runway[0].prev = 0;
+    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: runway[3].id, progress: 33, box: [260, 110, 180, 180] });
+    runway[3].next = goal.id;
+    const pads = [1, 7, 15, 21];
+    return finish({
+      id: 'flight', name: '空港飞航', layout: 'free', goal: goal.id, length: 28, cells: b.cells, loop: 28, mode: 'flight',
+      goalName: '塔台', pads, runway: runway[0].id, bouncy: true,
+      seats: { 2: [0, 2], 3: [0, 1, 2], 4: [0, 1, 2, 3] },
+      decor: [
+        { box: [105, 110, 150, 180], text: '3点以上\n起飞', zone: 5 },
+        { box: [445, 110, 150, 180], text: '撞机\n回机库', zone: 5 },
+        { box: [105, 320, 170, 260], text: '飞跃格\n进跑道', zone: 3, title: '空港飞航' },
+        { box: [425, 320, 170, 260], text: '点数刚好\n才进塔台', zone: 3, art: 'plane' },
+        { box: [105, 610, 170, 180], text: '4人两两\n组队', zone: 5 },
+        { box: [425, 610, 170, 180], text: '绕满一圈\n也能进', zone: 5 },
+      ],
+      tagline: '起飞撞机，飞跃进跑道冲线',
+      blurb: '掷出 3 点以上起飞，绕场飞行。停在飞跃格完成挑战就冲上跑道，撞上对手可以把对方打回机库。四人局两两组队。',
+      rules: [
+        ['起飞', '棋子先在机库待命。掷出 3 点以上起飞；没起飞也会给对手添堵，下一次必定起飞。'],
+        ['飞跃', '停在飞跃格时可以挑战：完成后冲上跑道，再按点数前进。也可以继续绕场。绕满一圈后也能进跑道。'],
+        ['撞机', '停在对手身上可以选择把对方打回机库，或者只把他撞退 2 格并拿 2 分。'],
+        ['跑道', '跑道里不再被撞。进塔台要点数刚好，超出就往回退；退过两次后直接冲线。'],
+        ['组队', '四人局 1、3 号一队，2、4 号一队。先到的人会继续掷骰推队友，两人都到才获胜。'],
+      ],
+    });
+  }
+
+  function realm() {
+    const b = builder('realm');
+    // Four realms from top to bottom, one row each, joined at alternating ends.
+    const ys = [90, 260, 430, 600];
+    const specs = [
+      '心缘挑盾梯心劫',
+      '缘挑魔再追心劫',
+      '心缘转魔挑停劫',
+      '挑拳追盾魔挑劫',
+    ];
+    const all = [];
+    specs.forEach((types, r) => {
+      const boxes = [0, 1, 2, 3, 4, 5, 6].map(i => [(r % 2 ? 6 - i : i) * 100, ys[r], 100, 110]);
+      const row = place(b, boxes, types, { lane: r + 1, stage: r, ring: r >= 2 ? 'inner' : 'outer', bonus: r >= 2 ? 1 : 0 });
+      if (all.length) { all[all.length - 1].next = row[0].id; row[0].prev = all[all.length - 1].id; }
+      all.push(...row);
+    });
+    const last = all[all.length - 1];
+    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: last.id, progress: all.length + 1, box: [0, 720, 260, 180] });
+    last.next = goal.id;
+    const stages = ys.map((_, r) => ({ start: r * 7 + 1, gate: r * 7 + 7, name: ['炼气', '筑基', '金丹', '元婴'][r] }));
+    const links = ladders(b, [[5, 9]]);
+    return finish({
+      id: 'realm', name: '仙途渡劫', layout: 'free', goal: goal.id, length: all.length, cells: b.cells, links, mode: 'realm', stages,
+      goalName: '飞升',
+      decor: [
+        { box: [0, 0, 700, 90], text: '四境天梯', zone: 1, title: '仙途渡劫' },
+        { box: [0, 200, 600, 60], text: stages[0].name + ' → 掷 3 点以上渡劫', zone: 2 },
+        { box: [600, 200, 100, 60], text: '▼', zone: 6 },
+        { box: [100, 370, 600, 60], text: '← ' + stages[1].name + ' · 结缘可越境', zone: 2 },
+        { box: [0, 370, 100, 60], text: '▼', zone: 6 },
+        { box: [0, 540, 600, 60], text: stages[2].name + ' · 奖励 +1，心魔出没', zone: 3 },
+        { box: [600, 540, 100, 60], text: '▼', zone: 6 },
+        { box: [270, 720, 430, 180], text: '渡过最后一劫\n即可飞升', zone: 4, art: 'peak' },
+      ],
+      tagline: '结道侣、抗心魔、掷骰渡劫',
+      blurb: '从上往下一境境修行，每境尽头都要掷骰渡劫。找到道侣能双双越境，渡劫失败会走火入魔，去找别人斗法。',
+      rules: [
+        ['渡劫', '走到每境尽头会停下渡劫。掷出 3 点以上过关；有护符或道侣时更容易。最后一劫渡过即飞升。'],
+        ['入魔', '渡劫失败退回本境起点并入魔。入魔时遇到或掷骰经过的人要和你比骰子斗法，赢了就抢走对方步数并恢复清醒。'],
+        ['道侣', '停在结缘格或与别人同格，可以结为道侣，两人一起升入下一境。入魔的人能强拆道侣。'],
+        ['心魔', '被心魔缠上时，完成真心话可以化解并前进 2 格，或者把心魔转嫁给入魔或领先的人，让对方退 3 格。'],
+      ],
+    });
+  }
+
+  function maze() {
+    const b = builder('maze');
+    // A lattice of junctions. Index nodes by [x, y] slot.
+    const X = [0, 150, 300, 450, 600];
+    const Y = [100, 270, 440, 610, 780];
+    const slots = {
+      a: [0, 0], b: [1, 0], c: [2, 0], d: [3, 0], e: [4, 0],
+      f: [0, 1], g: [2, 1], h: [4, 1],
+      i: [0, 2], j: [1, 2], k: [3, 2], l: [4, 2],
+      m: [0, 3], n: [2, 3], o: [4, 3],
+      p: [0, 4], q: [1, 4], r: [2, 4], s: [3, 4], t: [4, 4],
+    };
+    const types = tiles('印挑拳心印再转盾心事停追挑再拳心印挑换印');
+    const keys = Object.keys(slots);
+    if (keys.length !== types.length) throw new Error('maze size ' + keys.length + ' ' + types.length);
+    const N = {};
+    keys.forEach((k, n) => {
+      const [x, y] = slots[k];
+      N[k] = b.add(types[n], [0, 0], { box: [X[x], Y[y], 100, 110], ways: [] });
+    });
+    const join = path => {
+      for (let n = 1; n < path.length; n++) {
+        const u = N[path[n - 1]], v = N[path[n]];
+        u.ways.push(v.id);
+        v.ways.push(u.id);
+      }
+    };
+    ['abcde', 'afi', 'imp', 'cgn', 'nr', 'ehl', 'lot', 'pqrst', 'ij', 'kl', 'jg', 'kg', 'jn', 'kn'].forEach(join);
+    // Default heading follows a loop so plain shifts still have a direction.
+    const lap = 'abcdehlotsrqpmif';
+    for (let n = 0; n < lap.length; n++) {
+      const u = N[lap[n]], v = N[lap[(n + 1) % lap.length]], w = N[lap[(n + lap.length - 1) % lap.length]];
+      u.next = v.id; u.prev = w.id;
+      u.progress = n + 1;
+    }
+    [['g', 'k', 'c', 3], ['k', 'n', 'g', 7], ['n', 'j', 'k', 11], ['j', 'g', 'n', 15]].forEach(([k, to, from, pr]) => {
+      N[k].next = N[to].id; N[k].prev = N[from].id; N[k].progress = pr + 0.5;
+      N[k].ring = 'inner'; N[k].lane = 1;
+    });
+    const relics = ['a', 'e', 'p', 't'].map(k => N[k].id);
+    const goal = b.add('终点', [0, 0], { ring: 'goal', progress: 0, box: [270, 420, 160, 150] });
+    return finish({
+      id: 'maze', name: '古堡夺宝', layout: 'free', goal: goal.id, length: keys.length, cells: b.cells, mode: 'maze', relics, need: 3,
+      goalName: '王座', starts: ['c', 'r', 'i', 'l'].map(k => N[k].id), towers: ['g', 'j', 'k', 'n'].map(k => N[k].id),
+      decor: [{ box: [0, 0, 700, 95], text: '集齐 3 件秘宝登座', zone: 1, title: '古堡夺宝' }],
+      tagline: '自由择路，抢秘宝登王座',
+      blurb: '在古堡的回廊里自由选路。经过四角的秘宝就能收进背包，和对手撞上就猜拳夺宝，先集齐 3 件的人登上王座。',
+      rules: [
+        ['选路', '掷骰后沿回廊前进，到路口可以自己选方向，但不能原路折返。'],
+        ['秘宝', '经过或停在四角的秘宝格就能收下，每件只能捡一次。被抢走后可以靠猜拳夺回，或用宝印换取。'],
+        ['猜拳', '停在对手身上或猜拳格，两人暗中出拳。赢的人抢走 1 件秘宝，对方没有秘宝就罚对方停一轮。'],
+        ['护符', '拿到护符后，下次被抢宝或被罚时自动抵消。'],
+        ['登座', '集齐 3 件秘宝后，走到王座旁的任意一格就获胜。'],
+      ],
+    });
+  }
+
+  function spiral() {
+    const b = builder('spiral');
+    const at = (c, r) => [c * 100, r * 100, 100, 100];
+    const path = [];
+    // Clockwise from the bottom-left around the outside, then inward along a second ring.
+    for (let r = 8; r >= 0; r--) path.push(at(0, r));
+    for (let c = 1; c <= 6; c++) path.push(at(c, 0));
+    for (let r = 1; r <= 8; r++) path.push(at(6, r));
+    for (let c = 5; c >= 2; c--) path.push(at(c, 8));
+    const outer = path.length;
+    const inner = (c, r) => [c * 100, r * 100, 100, 100];
+    for (let r = 6; r >= 2; r--) path.push(inner(2, r));
+    for (let c = 3; c <= 4; c++) path.push(inner(c, 2));
+    for (let r = 3; r <= 5; r++) path.push(inner(4, r));
+    const types = '心转挑梯盲追境停点 事心盾挑转再 拳心换盲盟转挑追 心转梯挑 事心盲停转 心挑 追转心';
+    const all = place(b, path, types, {});
+    all.forEach((c, i) => { if (i >= outer) { c.ring = 'inner'; c.lane = 1; c.bonus = 1; } });
+    all[outer].milestone = true;
+    const gate = all[6];
+    const dream = place(b, [3, 4, 5].map(r => [308, r * 100 + 6, 84, 88]), '盲盾挑', { ring: 'inner', lane: 2, bonus: 1, dream: true });
+    dream.forEach((c, i) => { c.label = '幻' + (i + 1); c.progress = gate.progress + (i + 1) / 4; });
+    dream[0].prev = gate.id;
+    dream[2].next = all[7].id;
+    gate.dreamIn = dream[0].id;
+    const last = all[all.length - 1];
+    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: last.id, progress: all.length + 1, box: [300, 600, 200, 100] });
+    last.next = goal.id;
+    const links = ladders(b, [[4, 11], [26, 31]]);
+    return finish({
+      id: 'spiral', name: '幸运转盘', layout: 'free', goal: goal.id, length: all.length, cells: b.cells, links, mode: 'spiral',
+      goalName: '终点',
+      decor: [
+        { box: [100, 100, 500, 100], text: '幸运转盘', zone: 1, title: '幸运转盘' },
+        { box: [100, 200, 100, 500], text: '顺\n时\n针', zone: 5 },
+        { box: [500, 200, 100, 500], text: '内\n圈\n+1', zone: 5 },
+        { box: [200, 700, 400, 100], text: '▲ 进入内圈 · 幻境在中央', zone: 2 },
+      ],
+      tagline: '转转盘、开盲盒，绕进终点',
+      blurb: '从左下角顺时针一路绕进内圈。转盘格决定下一阵风往哪吹，盲盒里藏着惊喜或麻烦，幻境会把你卷进一段短途再送回来。',
+      rules: [
+        ['转盘', '停在转盘格就转一次轮盘：顺风、同乐、逆转、掠夺、护盾或再来一次。'],
+        ['盲盒', '三个盲盒凭运气挑一个，奖品和麻烦都会牵连身边的人。'],
+        ['幻境', '停在幻境格会被送进中央幻境，并马上再掷一次；走完幻境后回到原处继续前进。'],
+        ['云梯', '完成云梯上的挑战，直接跳到同字母的出口。'],
+        ['技能卡', '完成任务会得到一张技能卡，最多持有一张。掷骰前可以使用：疾风多走 3 步、定骰自选点数、冰封定住领跑者、翻倍让下次任务多走 2 格。'],
+        ['抢先', '第一个进入内圈的人得到护符和 2 分。内圈完成任务多走 1 格，先到终点的人获胜。'],
+      ],
+    });
+  }
+
+  const list = [race(), portal(), hunt(), treasure(), flight(), realm(), maze(), spiral()];
   const byId = Object.fromEntries(list.map(map => [map.id, map]));
   return { list, get: id => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(byId, id) ? byId[id] : null) };
 })();

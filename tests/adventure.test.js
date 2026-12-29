@@ -254,7 +254,7 @@ test('地图只能在开局时由 1 号选择已有地图', () => {
   assert.ok(act(state, 0, 'level', { level: 1, map: 'nowhere' }));
   assert.equal(act(state, 0, 'level', { level: 1, map: 'hunt' }), null);
   assert.equal(game.playerView(state, 1).map, 'hunt');
-  assert.deepEqual(rules.maps.map(m => m.id), ['race', 'portal', 'hunt', 'treasure']);
+  assert.deepEqual(rules.maps.map(m => m.id), ['race', 'portal', 'hunt', 'treasure', 'flight', 'realm', 'maze', 'spiral']);
   for (const map of rules.maps) {
     for (const cell of map.cells) {
       assert.ok(map.cellAt(cell.next), map.id + ' next');
@@ -354,22 +354,172 @@ test('秘境寻宝：金币积累、抢夺和结伴开库', () => {
   assert.equal(b.position, map.goal);
 });
 
+test('空港飞航：起飞、飞跃、撞机回库和四人组队', () => {
+  const map = rules.mapOf({ map: 'flight' });
+  const state = start(2, 'flight');
+  const [a, b] = state.players;
+  act(state, 0, 'roll', {}, 1);
+  assert.equal(a.position, 0);
+  assert.equal(a.tries, 1);
+  state.currentPlayer = 0;
+  act(state, 0, 'roll', {}, 1);
+  assert.equal(a.position, map.pads[a.home]);
+  act(state, 0, 'skip');
+
+  state.currentPlayer = 0;
+  const leap = map.cells.find(c => c.type === '飞跃');
+  a.position = leap.prev;
+  a.distance = 3;
+  b.position = 20; b.distance = 5;
+  act(state, 0, 'roll', {}, 1);
+  assert.equal(state.choice.purpose, 'leap');
+  act(state, 0, 'choose', { option: 'leap' });
+  act(state, 0, 'complete');
+  assert.equal(map.cellAt(a.position).ring, 'inner');
+
+  state.currentPlayer = 1;
+  a.position = 10; a.distance = 5;
+  b.position = 9;
+  act(state, 1, 'roll', {}, 1);
+  assert.equal(state.choice.purpose, 'crash');
+  act(state, 1, 'choose', { option: 'hangar' });
+  act(state, 1, 'complete');
+  assert.equal(a.position, 0);
+
+  const team = start(4, 'flight');
+  assert.ok(team.teams);
+  const last = map.cellAt(map.goal).prev;
+  team.players[0].position = last;
+  act(team, 0, 'roll', {}, 1);
+  assert.equal(team.phase, 'playing');
+  assert.ok(team.players[0].landed);
+  team.currentPlayer = 0;
+  act(team, 0, 'roll', {}, 4);
+  assert.equal(team.players[2].position, map.pads[team.players[2].home]);
+  team.currentPlayer = 2;
+  team.players[2].position = last;
+  act(team, 2, 'roll', {}, 1);
+  assert.equal(team.winner, 2);
+  assert.equal(team.partner, 0);
+});
+
+test('仙途渡劫：渡劫成败、入魔斗法和结缘升境', () => {
+  const map = rules.mapOf({ map: 'realm' });
+  const state = start(2, 'realm');
+  const [a, b] = state.players;
+  a.position = 6;
+  act(state, 0, 'roll', {}, 4);
+  assert.equal(a.position, map.stages[1].start);
+
+  state.currentPlayer = 0;
+  a.position = map.stages[1].gate - 1;
+  act(state, 0, 'roll', {}, 2);
+  assert.equal(a.position, map.stages[1].start);
+  assert.ok(a.demon);
+
+  state.currentPlayer = 0;
+  b.position = 3;
+  act(state, 0, 'roll', {}, 2);
+  assert.equal(a.demon, false);
+  assert.match(state.notice, /点对/);
+
+  state.currentPlayer = 1;
+  b.position = 1;
+  a.position = 10;
+  act(state, 1, 'roll', {}, 1);
+  assert.equal(b.ally, 0);
+  assert.equal(b.position, map.stages[1].start);
+});
+
+test('古堡夺宝：选路、捡秘宝、猜拳夺宝和登座', () => {
+  const map = rules.mapOf({ map: 'maze' });
+  const state = start(3, 'maze');
+  const [a, b] = state.players;
+  act(state, 0, 'roll', {}, 2);
+  assert.equal(state.choice.kind, 'route');
+  const left = state.choice.options.find(o => o.title === '往左');
+  act(state, 0, 'choose', { option: left.id });
+  assert.deepEqual(a.relics, [map.relics[0]]);
+
+  state.currentPlayer = 1;
+  b.position = map.cellAt(a.position).ways[0];
+  b.from = 0;
+  b.seen = [a.position];
+  act(state, 1, 'roll', {}, 1);
+  if (state.step === 'choice') act(state, 1, 'choose', { option: state.choice.options.find(o => o.to === a.position).id });
+  assert.equal(state.vote.kind, 'rps');
+  const id = state.vote.id;
+  assert.ok(act(state, 2, 'vote', { voteId: id, target: 'rock' }));
+  act(state, 1, 'vote', { voteId: id, target: 'paper' });
+  assert.equal(game.playerView(state, 0).vote.ballots, undefined);
+  act(state, 0, 'vote', { voteId: id, target: 'rock' });
+  assert.equal(b.relics.length, 1);
+  assert.equal(a.relics.length, 0);
+
+  state.currentPlayer = 1;
+  b.relics = map.relics.slice(0, 3);
+  const tower = map.towers[0];
+  b.position = map.cellAt(tower).ways[0];
+  b.from = 0;
+  act(state, 1, 'roll', {}, 1);
+  if (state.step === 'choice') act(state, 1, 'choose', { option: state.choice.options.find(o => o.to === tower).id });
+  assert.equal(state.winner, 1);
+});
+
+test('幸运转盘：转盘、技能卡、定身和云梯', () => {
+  const map = rules.mapOf({ map: 'spiral' });
+  const state = start(3, 'spiral');
+  const [a, b] = state.players;
+  act(state, 0, 'roll', { face: 6, dash: true }, 1);
+  assert.equal(state.lastDie, 1);
+  assert.equal(a.position, 1);
+  act(state, 0, 'complete');
+  assert.ok(a.item);
+  state.currentPlayer = 0;
+  a.item = 'pick';
+  act(state, 0, 'item');
+  act(state, 0, 'choose', { option: 'f2' });
+  assert.equal(state.lastDie, 2);
+  assert.equal(a.position, 4);
+  assert.equal(state.tile, '云梯');
+  act(state, 0, 'complete');
+  assert.equal(a.position, map.cellAt(4).ladder);
+
+  state.currentPlayer = 0;
+  const wheel = map.cells.find(c => c.type === '转盘');
+  a.position = wheel.prev;
+  b.position = 20;
+  state.players[2].position = 21;
+  act(state, 0, 'roll', {}, 1);
+  act(state, 0, 'choose', { option: 'spin' });
+  assert.equal(state.wheel, 0);
+
+  state.currentPlayer = 0;
+  const stunCell = map.cells.find(c => c.type === '定身');
+  a.position = stunCell.prev;
+  act(state, 0, 'roll', {}, 1);
+  act(state, 0, 'choose', { option: 1 });
+  assert.equal(state.currentPlayer, 2);
+});
+
 test('每张地图整局可以下完，且几乎每个回合都改变其他人的状态', () => {
   for (const map of rules.maps.map(m => m.id)) for (const count of [2, 3, 4]) {
     const state = start(count, map);
     let seed = 11 + count;
     const rnd = n => { seed = (seed * 16807) % 2147483647; return seed % n; };
     let turns = 0, touched = 0;
-    const snap = () => state.players.map(p => [p.position, p.score, p.ally, p.coins, p.marks].join());
+    const snap = () => state.players.map(p => [p.position, p.score, p.ally, p.coins, p.marks, p.shield, p.stun, p.relics.length].join());
     while (state.phase === 'playing') {
       assert.ok(turns++ < 300);
       const me = state.currentPlayer;
       const before = snap();
       const go = (seat, action, data = {}) => assert.equal(rules.handleMove({ revision: state.revision, action, ...data }, state, seat, rnd), null);
-      go(me, 'roll');
+      if (state.players[me].item) go(me, 'item');
+      if (state.phase === 'playing' && state.step === 'roll' && state.currentPlayer === me) go(me, 'roll');
       while (state.phase === 'playing' && state.step !== 'roll') {
         if (state.step === 'choice') go(me, 'choose', { option: (state.choice.options.find(o => o.id === 'solo' || o.id === 'pair') || state.choice.options[rnd(state.choice.options.length)]).id });
         else if (state.step === 'card') go(me, 'complete');
+        else if (state.vote.kind === 'rps') for (const i of state.vote.pair) go(i, 'vote', { voteId: state.vote.id, target: ['rock', 'paper', 'scissors'][rnd(3)] });
         else for (let i = 0; i < count; i++) go(i, 'vote', { voteId: state.vote.id, target: count === 2 ? 'share' : (i + 1) % count });
       }
       if (state.phase === 'playing') {
