@@ -21,6 +21,60 @@
   const credit = '<a class="ps-credit" href="/peachslots-LICENSE.txt">转轮 · Johannes Kronmüller · MIT</a>';
   const escape = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+  const reelIcons = [
+    [
+      { id: 'place-pin', paths: '<path d="M12 21s-6-5.5-6-10a6 6 0 1 1 12 0c0 4.5-6 10-6 10Z"/><circle cx="12" cy="11" r="2.2"/>' },
+      { id: 'place-window', paths: '<rect x="4" y="3.5" width="16" height="17" rx="3"/><line x1="12" y1="3.5" x2="12" y2="20.5"/><line x1="4" y1="12" x2="20" y2="12"/>' },
+      { id: 'place-lamp', paths: '<path d="M7 11l2-6h6l2 6H7Z"/><line x1="12" y1="11" x2="12" y2="19.5"/><line x1="8.5" y1="19.5" x2="15.5" y2="19.5"/>' },
+      { id: 'place-sofa', paths: '<path d="M4 13v-2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2"/><path d="M3 13h18v4a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17v-4Z"/><line x1="6" y1="18.5" x2="6" y2="20.5"/><line x1="18" y1="18.5" x2="18" y2="20.5"/>' },
+    ],
+    [
+      { id: 'action-sparkle', paths: '<path d="M12 3l2.1 5.6L19.7 11l-5.6 2.1L12 19l-2.1-5.9L4.3 11l5.6-2.4L12 3Z"/><path d="M18.5 4.2l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6.6-1.5Z"/>' },
+      { id: 'action-feather', paths: '<path d="M19.5 4.5c-4.5.2-8.2 2.4-11 6.2-1.8 2.4-2.8 5.2-3.5 8.8 3.6-.7 6.4-1.7 8.8-3.5 3.8-2.8 6-6.5 6.2-11Z"/><path d="M5 19.5L14.5 10"/>' },
+      { id: 'action-touch', paths: '<circle cx="12" cy="11.5" r="2.2"/><path d="M7.6 11.5a4.4 4.4 0 0 1 8.8 0"/><path d="M4.8 11.5a7.2 7.2 0 0 1 14.4 0"/><line x1="12" y1="13.8" x2="12" y2="20"/>' },
+      { id: 'action-bloom', paths: '<path d="M12 4.5c2.2 0 4 1.8 4 4 0 3.2-4 6.5-4 6.5s-4-3.3-4-6.5c0-2.2 1.8-4 4-4Z"/><path d="M5.5 18.5c2-1.6 4.2-2.2 6.5-2.2s4.5.6 6.5 2.2"/>' },
+    ],
+    [
+      { id: 'part-heart', paths: '<path d="M12 20s-7-4.5-7-9.6A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7 3.2C19 15.5 12 20 12 20Z"/>' },
+      { id: 'part-double-heart', paths: '<path d="M9.6 18.6s-5.2-3.3-5.2-7A3.2 3.2 0 0 1 9.6 9a3.2 3.2 0 0 1 5.2 2.6c0 3.7-5.2 7-5.2 7Z"/><path d="M15.4 15.8c2.1-1.6 4.3-3.7 4.3-6.1a2.7 2.7 0 0 0-4.4-2"/>' },
+      { id: 'part-heart-spark', paths: '<path d="M12 20.2s-7.1-4.6-7.1-9.8A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.1 3.1c0 5.2-7.1 9.8-7.1 9.8Z"/><path d="M12 10.2l1.1 2.1 2.1 1.1-2.1 1.1L12 16.6l-1.1-2.1-2.1-1.1 2.1-1.1L12 10.2Z"/>' },
+      { id: 'part-heart-arc', paths: '<path d="M12 19.8s-6.8-4.4-6.8-9.3A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 6.8 3.1c0 4.9-6.8 9.3-6.8 9.3Z"/><path d="M9 10.8a2.2 2.2 0 0 1 3-1.4"/>' },
+    ],
+  ];
+
+  function hashWord(word) {
+    let sum = 0;
+    for (const ch of String(word)) sum = (sum * 31 + ch.charCodeAt(0)) >>> 0;
+    return sum;
+  }
+
+  function pickReelIcon(colIndex, word) {
+    const variants = reelIcons[colIndex] || reelIcons[0];
+    if (!word) return variants[0];
+    const text = String(word);
+    if (colIndex === 0) {
+      if (/[灯光台]/.test(text)) return variants[2];
+      if (/[窗镜帘门]/.test(text)) return variants[1];
+      if (/[沙椅垫枕毯床]/.test(text)) return variants[3];
+    } else if (colIndex === 1) {
+      if (/[拂扫滑羽丝]/.test(text)) return variants[1];
+      if (/[指碰贴手点]/.test(text)) return variants[2];
+      if (/[诗夸花吻吹赞色]/.test(text)) return variants[3];
+    }
+    return variants[hashWord(text) % variants.length];
+  }
+
+  function reelSvg(colIndex, word) {
+    const icon = pickReelIcon(colIndex, word);
+    return `<svg class="ps-reel-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-icon="${icon.id}">${icon.paths}</svg>`;
+  }
+
+  function reelCell(colIndex, word) {
+    if (!word) {
+      return `<span class="ps-reel-cell ps-idle-mark" data-col="${colIndex}"><span class="ps-reel-icon">${reelSvg(colIndex, null)}</span></span>`;
+    }
+    return `<span class="ps-reel-cell" data-col="${colIndex}"><span class="ps-reel-icon">${reelSvg(colIndex, word)}</span><span class="ps-reel-word">${escape(word)}</span></span>`;
+  }
   let root, state, me, deck, loading, roles, cap, frozen = false;
   let animations = [];
 
@@ -189,8 +243,8 @@
       if (previous?.[i] === target) return;
       const factor = 1 + Math.pow(i / 2, 2);
       const items = deck[state.task.tier][i];
-      const tape = [previous?.[i] || columns[i], ...items, target];
-      strip.innerHTML = tape.map(word => `<span>${escape(word)}</span>`).join('');
+      const tape = [previous?.[i] || null, ...items, target];
+      strip.innerHTML = tape.map(word => reelCell(i, word)).join('');
       const animation = strip.animate([
         { top: '0%', filter: 'blur(0)' },
         { filter: 'blur(2px)', offset: 0.5 },
@@ -285,7 +339,7 @@
       <div class="ps-cabinet"${task?.special ? ` data-special="${escape(task.special)}"` : ''}>
         <div class="ps-marquee"><span class="ps-marquee-dot" aria-hidden="true"></span><span class="ps-marquee-text">${marquee}</span><span class="ps-marquee-dot" aria-hidden="true"></span></div>
         <div class="ps-machine">${columns.map((label, i) => `<div class="ps-col"><small>${label}</small>
-          <div class="ps-reel"><div class="ps-strip"><span${task ? '' : ' class="ps-idle-mark"'}>${task ? escape(task.words[i]) : '✦'}</span></div></div></div>`).join('')}</div>
+          <div class="ps-reel"><div class="ps-strip">${reelCell(i, task ? task.words[i] : null)}</div></div></div>`).join('')}</div>
         <div class="ps-progress" role="status"></div>
         ${feedback}
       </div>
