@@ -73,12 +73,17 @@ function customCard(move) {
   return rules.validateCustomCard(card) ? null : card;
 }
 
+function visibleCast(state) {
+  const keys = rules.roleKeys(state.card).slice(0, state.revealed);
+  return Object.fromEntries(keys.map(key => [key, state.cast[key]]));
+}
+
 function settle(state, completed) {
-  const published = state.phase === 'reveal';
+  const published = ['ready', 'drawing', 'reveal'].includes(state.phase);
   const result = { round: state.round, king: state.king, completed };
   if (published) {
     result.title = state.card.title;
-    result.text = rules.renderCardText(state.card, state.cast);
+    result.text = rules.renderCardText(state.card, visibleCast(state));
     if (state.card.id !== 'custom' && !state.used.includes(state.card.id)) state.used.push(state.card.id);
   }
   state.history = [...state.history.slice(-199), result];
@@ -204,8 +209,7 @@ function playerView(state, seat) {
   if (active && state.phase === 'confirm') view.card = state.card;
   if (['ready', 'drawing', 'reveal'].includes(state.phase)) {
     view.card = state.card;
-    const keys = rules.roleKeys(state.card).slice(0, state.revealed);
-    view.cast = Object.fromEntries(keys.map(key => [key, state.cast[key]]));
+    view.cast = visibleCast(state);
     view.text = rules.renderCardText(state.card, view.cast);
   }
   return view;

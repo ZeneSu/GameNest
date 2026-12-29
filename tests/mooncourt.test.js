@@ -284,3 +284,23 @@ test('ending marks every seated view as finished for MCP', () => {
     assert.equal(view.active, false);
   }
 });
+
+test('skipping after publication records only the public text and consumes the decree', () => {
+  for (const phase of ['ready', 'drawing']) {
+    const state = table(4, { autoDraw: false });
+    deal(state);
+    const card = state.library.find(card => card.roles.length >= 2);
+    move(state, 'library', { id: card.id });
+    move(state, 'publish');
+    if (phase === 'drawing') {
+      move(state, 'draw');
+      game.advance(state);
+    }
+    const publicText = game.playerView(state, 0).text;
+    assert.match(publicText, /\{B\}/);
+    move(state, 'skip');
+    assert.equal(state.history[0].text, publicText);
+    assert.equal(state.history[0].title, card.title);
+    assert.ok(state.used.includes(card.id));
+  }
+});
