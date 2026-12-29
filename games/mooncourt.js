@@ -196,7 +196,7 @@ function playerView(state, seat) {
   if (frozenBy !== null) return { phase: 'frozen', revision, frozenBy, shared };
   const players = state.players.map(({ name, avatar }) => ({ name, avatar }));
   const active = seat === getCurrentActor(state);
-  const view = { revision, phase: state.phase, players, shared, round, chapter, king, currentPlayer, active, history };
+  const view = { revision, phase: state.phase, winner: state.winner, players, shared, round, chapter, king, currentPlayer, active, history };
   if (active && state.phase === 'pick') {
     view.hand = state.hand;
     view.library = state.library;

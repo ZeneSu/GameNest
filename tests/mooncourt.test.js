@@ -274,3 +274,13 @@ test('board renders online and shared room snapshots and hides private cards on 
     assert.match(elements.board.innerHTML, /data-action="complete"/);
   }
 });
+
+test('ending marks every seated view as finished for MCP', () => {
+  const state = table(2);
+  move(state, 'end');
+  for (const seat of [0, 1]) {
+    const view = game.playerView(state, seat);
+    assert.equal(view.winner, -1);
+    assert.equal(view.active, false);
+  }
+});
