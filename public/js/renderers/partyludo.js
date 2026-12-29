@@ -1,9 +1,10 @@
 (() => {
   const rules = PartyLudo;
   const local = document.getElementById('localFlight');
-  const colors = ['#53739c', '#a84b54', '#518575', '#a78349'];
+  const colors = ['#1673ff', '#ef254d', '#009d6b', '#ff9900'];
+  const symbols = ['▲', '●', '◆', '■'];
   const pips = [[5], [1, 9], [1, 5, 9], [1, 3, 7, 9], [1, 3, 5, 7, 9], [1, 3, 4, 6, 7, 9]];
-  const rollDuration = 650;
+  const rollDuration = 400;
   const roles = Object.keys(rules.roles);
   const stepArrow = (from, to) => {
     const dr = to[0] - from[0];
@@ -25,6 +26,9 @@
   }
   const key = currentMode() === 'couple' ? 'gn.partyLudo.couple.v1' : 'gn.partyLudo.v1';
   let root, state, me, library, animation, lastRoll, lastFace, loading, pendingResult, dismissedRoll;
+  let autoTimer, pinnedRoll;
+  let autoFly = true;
+  try { autoFly = localStorage.getItem(key + '.auto') !== 'off'; } catch {}
   let armedItem = null;
   let settings = { count: currentMode() === 'couple' ? 2 : 3, seats: [], edits: [] };
 
@@ -252,7 +256,11 @@
     return `grid-area:${row + 1}/${col + 1}`;
   }
 
-  const guideIndices = new Set([3, 6, 9, 15, 18, 21, 27, 30, 33, 39, 42, 45]);
+  function route(points, kind) {
+    const coords = points.map(([row, col]) => (col + .5) + ',' + (row + .5)).join(' ');
+    return `<svg class="pl-route ${kind}" viewBox="0 0 13 13" aria-hidden="true">
+      <polyline points="${coords}" fill="none" stroke="currentColor" stroke-width=".075" stroke-dasharray=".18 .13"/></svg>`;
+  }
 
   function track(active) {
     let html = rules.ring.map((point, i) => {
@@ -263,15 +271,18 @@
       const nextPoint = rules.ring[(i + 1) % rules.ring.length];
       const content = rules.stars.includes(i)
         ? '<span class="pl-star">✦</span>'
-        : guideIndices.has(i) ? `<span class="pl-dir" aria-hidden="true">${stepArrow(point, nextPoint)}</span>` : '';
+        : `<span class="pl-dir" aria-hidden="true">${stepArrow(point, nextPoint)}</span>`;
       return `<div class="pl-tile" style="${place(point)}">${content}</div>`;
     }).join('');
+    html += route([...rules.ring, rules.ring[0]], 'pl-guide');
     rules.paths.forEach((path, i) => {
       const [row, col] = path[0];
       html += `<div class="pl-camp${i === active ? ' pl-active' : ''}" aria-label="玩家${i + 1}停机坪" style="grid-area:${row}/${col}/span 3/span 3;--seat:${colors[i]}"></div>`;
       const homeDir = stepArrow(path[47], path[48]);
       path.slice(47, 52).forEach((point, stepIndex) => {
-        const content = stepIndex === 0 ? `<span class="pl-dir pl-home-dir" aria-hidden="true">${homeDir}</span>` : '';
+        const content = stepIndex === 0
+          ? '<span class="pl-safe" aria-label="安全冲刺道"></span>'
+          : `<span class="pl-dir pl-home-dir">${stepIndex === 4 ? '⚑' : homeDir}</span>`;
         html += `<div class="pl-home" style="${place(point)};--seat:${colors[i]}">${content}</div>`;
       });
     });
@@ -299,7 +310,7 @@
     const player = state.players[meSeat];
     if (!player || player.left) return '';
     const items = playerItems(player);
-    const usable = !state.card && canAct && meSeat === active;
+    const usable = !state.roll?.pending && !state.card && canAct && meSeat === active;
     const swapTargets = state.players
       .map((other, idx) => ({ other, idx }))
       .filter(({ other, idx }) => idx !== active && !other.left && other.step !== player.step);
@@ -333,39 +344,83 @@
     return `<div class="pl-items" aria-label="道具选择"><div class="pl-item-row">${buttons}</div>${swapPicker}${hint}</div>`;
   }
 
+  function pieces(active, canRoll, animate) {
+    const { players, roll } = state;
+    const cells = new Map();
+    players.forEach((player, seat) => {
+      if (player.left) return;
+      const point = rules.paths[seat][player.step];
+      if (!cells.has(point)) cells.set(point, []);
+      cells.get(point).push(seat);
+    });
+    let html = '';
+    for (const [point, seats] of cells) {
+      const count = seats.length;
+      seats.forEach((seat, index) => {
+        const movable = canRoll && seat === active;
+        const offset = (index - (count - 1) / 2) * 32;
+        const position = animate && seat === roll.seat ? rules.paths[seat][roll.from] : point;
+        html += `<b data-seat="${seat}" class="pl-piece" aria-current="${seat === active}"
+          ${movable ? 'role="button" tabindex="0" aria-label="选择棋子"' : ''}
+          style="--seat:${colors[seat]};--dx:${offset}%;--dy:${-offset / 2}%;${place(position)}">${symbols[seat]}</b>`;
+      });
+      if (count > 1) html += `<span class="pl-count" style="${place(point)}">×${count}</span>`;
+    }
+    return html;
+  }
+
+  function preview(roll) {
+    const { step, point, opponent } = rules.landing(state);
+    const path = rules.paths[roll.seat].slice(roll.from, step + 1);
+    const jump = roll.bonus && step > roll.from + roll.face;
+    const jumpMark = jump
+      ? `<span class="pl-jump" aria-label="疾风跳跃" style="${place(rules.paths[roll.seat][roll.from + roll.face])}">»</span>`
+      : '';
+    const hint = [roll.from === 0 && '起飞', jump && '» 疾风跳跃',
+      opponent >= 0 && '碰撞 · 对方执行，拒绝回起点', step === 52 && '到达终点'].filter(Boolean);
+    return {
+      overlay: route(path, 'pl-path') + jumpMark +
+        `<span class="pl-ghost" style="${place(point)};--seat:${colors[roll.seat]}">${symbols[roll.seat]}</span>`,
+      label: [`落点 ${step}/52`, ...hint].join(' · ')
+    };
+  }
+
   function board() {
     clearTimeout(animation);
+    clearTimeout(autoTimer);
     const { players, currentPlayer, card, winner } = state;
-    if (card || winner !== null) armedItem = null;
+    const pending = state.roll?.pending;
+    if (!pending) pinnedRoll = null;
+    if (pending || card || winner !== null) armedItem = null;
     // Older saved boards retained the last roll between tasks.
-    const roll = card || winner !== null ? state.roll : null;
+    const roll = pending || card || winner !== null ? state.roll : null;
     const name = i => PartyUI.avatar(i, players[i].config.name) + escape(players[i].config.name);
     const active = winner === null ? (card?.executor ?? currentPlayer) : null;
     const turnSeat = winner ?? active;
     const turnName = players[turnSeat].config.name;
     const prefix = card ? '执行 · ' : (roll || state.rollCount ? '轮到 ' : '先手 · ');
     const turn = winner !== null ? escape(turnName) + ' 获胜' : prefix + escape(turnName);
-    const canAct = local || me === active;
+    const canAct = !!local || me === active;
+    const canRoll = canAct && !card && winner === null;
+    const landingPreview = pending && preview(roll);
     const isSwapRoll = roll?.item === 'swap';
     const animate = !isSwapRoll && roll && lastRoll !== undefined && roll.number !== lastRoll && (card || winner !== null);
     const face = roll?.face;
     if (Number.isInteger(face) && face >= 1 && face <= 6) lastFace = face;
     const displayFace = (face >= 1 && face <= 6) ? face : (lastFace || 5);
-    const action = card ? '查看任务' : (armedItem === 'boost' ? '疾风掷骰' : armedItem === 'shield' ? '护盾掷骰' : '掷骰');
+    const action = pending ? (canAct ? '确认移动' : '等待移动') : card ? '查看任务' : (armedItem === 'boost' ? '疾风掷骰' : armedItem === 'shield' ? '护盾掷骰' : '掷骰');
     const faceLabel = roll
       ? (isSwapRoll ? '换位' : (roll.bonus ? `${face}+${roll.bonus} 点` : `${face} 点`))
       : '';
     const buttonText = roll ? `${faceLabel} · ${winner !== null ? '已到达' : action}` : (canAct ? action : '等待掷骰');
     const backHref = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', currentMode()) : '/';
-    lastRoll = roll?.number ?? 0;
+    lastRoll = pending ? roll.number - 1 : roll?.number ?? 0;
     root.innerHTML = `<section class="pl-board">
-      <div class="pl-track">${track(active)}${players.map((player, i) => player.left ? '' :
-        `<b data-seat="${i}" class="pl-piece" aria-current="${i === active}"
-          style="--seat:${colors[i]};${place(rules.paths[i][animate && i === roll.seat ? roll.from : player.step])}">${i+1}</b>`).join('')}</div>
+      <div class="pl-track" data-moving="${!!animate}">${track(active)}${pieces(active, canRoll, animate)}${landingPreview ? landingPreview.overlay : ''}</div>
       <aside class="pl-tower">
         <div class="pl-dock">
           <div class="pl-dock-meta">
-            <strong class="party-handoff" aria-live="polite">${PartyUI.avatar(turnSeat, turnName)}<span>${turn}</span></strong>
+            <strong class="party-handoff" aria-live="polite"><span class="${!canAct && winner === null ? 'pl-wait' : ''}">${PartyUI.avatar(turnSeat, turnName)}</span><span>${turn}</span></strong>
             <div class="pl-nav-actions">
               ${local
                 ? `<a id="backLobby" class="pl-back-lobby" href="${backHref}">返回大厅</a><button type="button" id="stopFlight">返回配置</button>`
@@ -376,14 +431,19 @@
             <span class="pl-die" data-face="${displayFace}" aria-hidden="true" style="--roll-duration:${rollDuration}ms">${pips[displayFace - 1].map(pos =>
               `<i style="grid-area:${Math.ceil(pos / 3)}/${(pos - 1) % 3 + 1}"></i>`).join('')}</span><span class="pl-roll-label">${buttonText}</span></button>
         </div>
+        <div class="pl-options">
+          <label><input type="checkbox" id="autoFlight" ${autoFly ? 'checked' : ''}>唯一解自动走</label>
+          <span aria-live="polite">${landingPreview ? landingPreview.label : !local && winner === null ? '每步 15 秒超时跳过' : ''}</span>
+        </div>
         ${itemsPanel(active, canAct)}
         <footer>${players.map((p, i) => p.left ? '' :
-          `<span class="pl-score${i === active ? ' pl-active' : ''}" data-score-seat="${i}" style="--seat:${colors[i]}"><b>${i+1}</b><span>${name(i)}</span><small>${animate && i === roll.seat ? roll.from : p.step}/52</small></span>`).join('')}</footer>
+          `<span class="pl-score${i === active ? ' pl-active' : ''}" data-score-seat="${i}" style="--seat:${colors[i]}"><b>${symbols[i]}</b><span>${name(i)}</span><small>${animate && i === roll.seat ? roll.from : p.step}/52</small></span>`).join('')}</footer>
       </aside>
     </section>`;
     const backLobby = root.querySelector('#backLobby');
     if (backLobby) backLobby.onclick = () => {
       clearTimeout(animation);
+      clearTimeout(autoTimer);
       armedItem = null;
       if (!local) {
         if (typeof window.doLeaveRoom === 'function') window.doLeaveRoom();
@@ -392,6 +452,7 @@
     };
     if (local) root.querySelector('#stopFlight').onclick = () => {
       clearTimeout(animation);
+      clearTimeout(autoTimer);
       armedItem = null;
       lastRoll = state.roll?.number ?? 0;
       setup();
@@ -411,35 +472,91 @@
       };
     });
     const dice = root.querySelector('#rollFlight');
+    const toggle = root.querySelector('#autoFlight');
+    function scheduleFlight() {
+      clearTimeout(autoTimer);
+      if (pending && canRoll && autoFly && pinnedRoll !== roll.number) autoTimer = setTimeout(fly, rollDuration);
+    }
+    function fly() {
+      clearTimeout(autoTimer);
+      if (dice.disabled) return;
+      dice.disabled = true;
+      move('fly', { number: roll.number });
+    }
+    if (toggle) toggle.onchange = () => {
+      pinnedRoll = null;
+      autoFly = toggle.checked;
+      try { localStorage.setItem(key + '.auto', autoFly ? 'on' : 'off'); } catch {}
+      scheduleFlight();
+    };
+    if (canRoll) {
+      const selected = root.querySelector(`.pl-piece[data-seat="${active}"]`);
+      if (selected) {
+        // Holding the plane pins the preview until explicit confirmation.
+        function pinPreview() {
+          clearTimeout(autoTimer);
+          pinnedRoll = pending ? roll.number : (state.rollCount || 0) + 1;
+        }
+        selected.onpointerdown = () => {
+          if (pending) pinPreview();
+        };
+        selected.onclick = () => {
+          pinPreview();
+          if (!pending) return dice.click();
+          dice.focus();
+        };
+        selected.onkeydown = event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            selected.onclick();
+          }
+        };
+      }
+    }
     dice.onclick = () => {
+      if (pending) return fly();
       if (card) return showCard(canAct);
       const item = armedItem === 'boost' || armedItem === 'shield' ? armedItem : undefined;
       armedItem = null;
-      move('roll', item ? { item } : {});
+      move('roll', { preview: true, item });
     };
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (pending) {
+      if (!reduced) dice.classList.add('rolling');
+      scheduleFlight();
+      return;
+    }
     if (!animate) return finishRoll(canAct);
     const piece = root.querySelector(`.pl-piece[data-seat="${roll.seat}"]`);
     const score = root.querySelector(`.pl-score[data-score-seat="${roll.seat}"] small`);
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    if (reduced) {
       piece.style.cssText += ';' + place(rules.paths[roll.seat][players[roll.seat].step]);
       if (score) score.textContent = players[roll.seat].step + '/52';
       return finishRoll(canAct);
     }
-    dice.classList.add('rolling');
+    const distance = players[roll.seat].step - roll.from;
+    const impact = card?.collision || roll.consecutiveSix || (roll.bonus && distance > roll.face);
+    const interval = Math.min(120, Math.floor((impact ? 710 : 800) / distance));
     let step = roll.from;
     function advance() {
       dice.classList?.remove?.('rolling');
       const [row, col] = rules.paths[roll.seat][++step];
       piece.style.gridArea = (row + 1) + '/' + (col + 1);
       if (score) score.textContent = step + '/52';
-      if (step < players[roll.seat].step) animation = setTimeout(advance, 110);
-      else animation = setTimeout(() => finishRoll(canAct), 220);
+      if (step < players[roll.seat].step) {
+        animation = setTimeout(advance, interval);
+      } else if (impact) {
+        piece.classList?.add('pl-impact');
+        window.navigator?.vibrate?.(20);
+        animation = setTimeout(() => finishRoll(canAct), 90);
+      } else finishRoll(canAct);
     }
-    animation = setTimeout(advance, rollDuration);
+    animation = setTimeout(advance, interval);
   }
 
   function finishRoll(canAct) {
     animation = null;
+    root?.querySelector('.pl-track')?.setAttribute?.('data-moving', 'false');
     const dice = root?.querySelector('#rollFlight');
     dice?.classList?.remove?.('rolling');
     if (state.roll) {
@@ -520,6 +637,7 @@
     }
     if (state.phase === 'setup') {
       clearTimeout(animation);
+      clearTimeout(autoTimer);
       animation = pendingResult = null;
       dismissedRoll = lastRoll = lastFace = null;
       if (root.querySelector('.pl-packs')) return;
@@ -548,9 +666,10 @@
       onReturnToLobby() {
         if (!root) return;
         clearTimeout(animation);
+        clearTimeout(autoTimer);
         animation = pendingResult = null;
         armedItem = null;
-        lastRoll = dismissedRoll = undefined;
+        pinnedRoll = lastRoll = dismissedRoll = undefined;
         lastFace = null;
         settings.seats = [];
         root.replaceChildren();

@@ -69,7 +69,7 @@ const PartyLudo = (() => {
 
   function createState() {
     return { phase: 'setup', players: [], currentPlayer: null, winner: null,
-      card: null, roll: null, rollCount: 0, lastItem: null, swappedTurn: false, bags: {}, packs: [] };
+      deadline: 0, card: null, roll: null, rollCount: 0, lastItem: null, swappedTurn: false, bags: {}, packs: [] };
   }
 
   function initGame(state, count) {
@@ -96,6 +96,7 @@ const PartyLudo = (() => {
   }
 
   function advanceTurn(state) {
+    state.deadline = 0;
     state.rollCount = state.roll?.number ?? state.rollCount ?? 0;
     state.roll = null;
     state.card = null;
@@ -172,45 +173,59 @@ const PartyLudo = (() => {
     return pick;
   }
 
-  function roll(state, seat, random, item) {
+  function roll(state, seat, random, item, preview) {
     const player = state.players[seat];
     const items = ensureItems(player);
-    let bonus = 0;
-    let armedShield = false;
-    if (item !== undefined && item !== null && item !== '') {
-      if (item === 'boost') {
-        if (items.boost <= 0) return 'g_invalid_action';
-        items.boost--;
-        bonus = 2;
-      } else if (item === 'shield') {
-        if (items.shield <= 0) return 'g_invalid_action';
-        items.shield--;
-        armedShield = true;
-      } else {
-        return 'g_invalid_action';
-      }
+    if (item != null && item !== '' && (!['boost', 'shield'].includes(item) || !items[item])) {
+      return 'g_invalid_action';
     }
+    const bonus = item === 'boost' ? 2 : 0;
     const face = Math.floor(random() * 6) + 1;
     state.roll = {
       seat,
       face,
+      consecutiveSix: face === 6 && player.lastFace === 6,
       from: player.step,
       number: (state.rollCount || 0) + 1,
       ...(bonus ? { bonus } : {}),
       ...(item ? { item } : {}),
     };
+    player.lastFace = face;
+    // Older clients roll and land in one request.
+    if (preview) {
+      state.roll.pending = true;
+      return null;
+    }
+    return land(state, random);
+  }
+
+  function landing(state) {
+    const { seat, from, face, bonus = 0 } = state.roll;
+    const step = Math.min(52, from + face + bonus);
+    const point = paths[seat][step];
+    const opponent = state.players.findIndex((other, i) =>
+      i !== seat && !other.left && paths[i][other.step] === point);
+    return { step, point, opponent };
+  }
+
+  function land(state, random) {
+    const { seat, item } = state.roll;
+    const { step, point, opponent } = landing(state);
+    const player = state.players[seat];
+    const items = ensureItems(player);
+    delete state.roll.pending;
+    if (item) items[item]--;
+    let armedShield = item === 'shield';
     state.lastItem = item ? { seat, item } : null;
-    player.step = Math.min(52, player.step + face + bonus);
+    player.step = step;
     if (player.step === 52) {
       if (armedShield) items.shield = Math.min(MAX_ITEM_STACK, items.shield + 1);
       state.winner = seat;
       return null;
     }
-    const point = paths[seat][player.step];
     const index = ring.indexOf(point);
     const matchedStar = index >= 0 ? stars.find(star => Math.abs(star - index) <= 1) : undefined;
     const lucky = matchedStar !== undefined;
-    const opponent = state.players.findIndex((other, i) => i !== seat && !other.left && paths[i][other.step] === point);
     const executor = opponent < 0 ? seat : opponent;
     if (armedShield && executor !== seat) {
       items.shield = Math.min(MAX_ITEM_STACK, items.shield + 1);
@@ -260,8 +275,12 @@ const PartyLudo = (() => {
     }
     const card = state.card;
     if (seat !== (card?.executor ?? state.currentPlayer)) return 'g_not_your_turn';
+    if (state.roll?.pending) {
+      if (move.action !== 'fly' || move.number !== state.roll.number) return 'g_invalid_action';
+      return land(state, random);
+    }
     if (!card && move.action === 'roll') {
-      return roll(state, seat, random, move.item);
+      return roll(state, seat, random, move.item, move.preview === true);
     }
     if (!card && move.action === 'use_item') {
       if (move.item !== 'swap') return 'g_invalid_action';
@@ -292,6 +311,6 @@ const PartyLudo = (() => {
     return null;
   }
 
-  return { roles, ITEMS, ITEM_ORDER, stars, ring, paths, allowedThemes, eligible, valid, advanceTurn, createState, initGame, handleMove, leave };
+  return { roles, ITEMS, ITEM_ORDER, stars, ring, paths, landing, allowedThemes, eligible, valid, advanceTurn, createState, initGame, handleMove, leave };
 })();
 if (typeof module !== 'undefined') module.exports = PartyLudo;

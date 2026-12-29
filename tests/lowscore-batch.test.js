@@ -314,7 +314,7 @@ test('3. partyludo prop selection supports boost, shield (pre-armed & task-modal
   itemBtns.find(b => b.dataset.item === 'boost').onclick();
   assert.match(html, /疾风掷骰/);
   rollBtn.onclick();
-  assert.deepEqual(JSON.parse(JSON.stringify(sent[0])), { action: 'roll', item: 'boost' });
+  assert.deepEqual(JSON.parse(JSON.stringify(sent[0])), { action: 'roll', item: 'boost', preview: true });
 });
 
 test('4. greenhat reduces confirmation steps in lobby, direct reply, 1-tap renderer choices, and shared settle', () => {

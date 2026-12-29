@@ -221,9 +221,12 @@ test('same-device renderer returns to saved setup and can resume the board after
   assert.equal(local.innerHTML.match(/<i style="grid-area:/g).length, 5);
   assert.match(local.innerHTML, /class="pl-roll-label">掷骰<\/span>/);
   local.querySelector('#rollFlight').onclick();
-  assert.equal(local.firstDelay, 650);
-  assert.match(local.innerHTML, /--roll-duration:650ms/);
-  assert.match(local.innerHTML, /id="rollFlight"[^>]*disabled/);
+  assert.equal(local.firstDelay, 400);
+  assert.match(local.innerHTML, /pl-ghost/);
+  assert.match(local.innerHTML, /pl-route pl-path/);
+  assert.equal(JSON.parse(storage).state.players[0].step, 0);
+  assert.match(local.innerHTML, /--roll-duration:400ms/);
+  assert.match(local.innerHTML, /确认移动/);
   assert.equal(local.card, undefined);
   local.runAnimation();
   const rolled = JSON.parse(storage).state;
@@ -450,7 +453,8 @@ test('flying chess renders start/direction markers, reject copy, and theme selec
   }
   assert.equal(boardHtml.match(/class="pl-start-label">起<\/span>/g).length, 4);
   assert.ok(boardHtml.includes('class="pl-dir"'));
-  assert.equal(boardHtml.match(/class="pl-dir pl-home-dir"/g).length, 4);
+  assert.equal(boardHtml.match(/class="pl-dir pl-home-dir"/g).length, 16);
+  assert.equal(boardHtml.match(/class="pl-safe"/g).length, 4);
   assert.equal(boardHtml.match(/class="pl-star"/g).length, rules.stars.length);
 });
 
@@ -671,7 +675,7 @@ test('partyludo die final face matches rolled pips, stays stable across turns, b
       for (const [, seat] of value.matchAll(/data-seat="(\d+)" class="pl-piece"/g)) {
         pieces.set(seat, { style: {} });
       }
-      for (const [, seat, text] of value.matchAll(/data-score-seat="(\d+)"[^>]*><b>\d+<\/b><span>[\s\S]*?<\/span><small>([^<]+)<\/small>/g)) {
+      for (const [, seat, text] of value.matchAll(/data-score-seat="(\d+)"[^>]*><b>[▲●◆■]<\/b><span>[\s\S]*?<\/span><small>([^<]+)<\/small>/g)) {
         scores.set(seat, { textContent: text });
       }
     },
@@ -719,6 +723,8 @@ test('partyludo die final face matches rolled pips, stays stable across turns, b
   // Before piece animation steps run, progress stays at roll.from (0/52), not jumping to 4/52.
   assert.equal(scores.get('0').textContent, '0/52');
 
+  timers.shift()(); // unique move confirmation
+  assert.equal(rollBtn.disabled, true);
   for (let expectedStep = 1; expectedStep <= 4; expectedStep++) {
     timers.shift()();
     assert.equal(rollBtn.classList.contains('rolling'), false);
@@ -726,7 +732,7 @@ test('partyludo die final face matches rolled pips, stays stable across turns, b
     assert.equal(pieces.get('0').style.gridArea, (r + 1) + '/' + (c + 1));
     assert.equal(scores.get('0').textContent, `${expectedStep}/52`);
   }
-  timers.shift()(); // finishRoll
+  assert.equal(timers.length, 0);
   assert.equal(rollBtn.disabled, false);
   assert.equal(scores.get('0').textContent, '4/52');
 
@@ -825,4 +831,99 @@ test('partyludo match board provides return-to-lobby button in both local and on
   assert.doesNotMatch(onlineHtml, /id="stopFlight"/);
   onlineControls.get('#backLobby').onclick();
   assert.equal(leftRoomCount, 1);
+});
+
+test('preview survives a snapshot, locks the roll and charges boost once on confirmed collision', () => {
+  const state = start();
+  state.players[0].step = 5;
+  state.players[1].step = 1;
+  const request = { action: 'roll', preview: true, item: 'boost' };
+  assert.equal(rules.handleMove(request, state, 0, themes, () => .99), null);
+  const snapshot = JSON.parse(JSON.stringify(game.playerView(state)));
+  assert.equal(snapshot.players[0].step, 5);
+  assert.equal(snapshot.players[0].items.boost, 1);
+  assert.equal(snapshot.card, null);
+  assert.equal(snapshot.packs, undefined);
+  assert.equal(rules.landing(snapshot).opponent, 1);
+  assert.equal(rules.landing(snapshot).step, 13);
+  assert.equal(game.handleMove(request, state, 0), 'g_invalid_action');
+  assert.equal(game.handleMove({ action: 'use_item', item: 'swap', target: 1 }, state, 0), 'g_invalid_action');
+  assert.equal(game.handleMove({ action: 'fly', number: 0 }, state, 0), 'g_invalid_action');
+  const confirm = { action: 'fly', number: snapshot.roll.number, step: 52 };
+  assert.equal(game.handleMove(confirm, state, 1), 'g_not_your_turn');
+  assert.equal(game.handleMove(confirm, state, 0), null);
+  assert.equal(state.players[0].step, 13);
+  assert.equal(state.players[0].items.boost, 0);
+  assert.equal(state.card.executor, 1);
+  assert.equal(game.handleMove(confirm, state, 0), 'g_not_your_turn');
+});
+
+test('online clocks skip idle rolls, pending moves and tasks without penalties or item charges', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 });
+  assert.equal(game.getPhaseDeadline(game.createState()), 0);
+  const state = start();
+  assert.equal(game.getPhaseDeadline(state), 16000);
+  function expire() {
+    const deadline = game.getPhaseDeadline(state);
+    const seat = state.currentPlayer;
+    t.mock.timers.tick(14999);
+    game.onTimeout(state);
+    assert.equal(state.currentPlayer, seat);
+    assert.equal(game.getPhaseDeadline(state), deadline);
+    t.mock.timers.tick(1);
+    game.onTimeout(state);
+    assert.equal(state.currentPlayer, 1 - seat);
+    assert.equal(state.card, null);
+    assert.equal(state.roll, null);
+    assert.equal(game.getPhaseDeadline(state), deadline + 15000);
+  }
+  expire();
+  assert.equal(game.handleMove({ action: 'roll', preview: true, item: 'boost' }, state, 1), null);
+  expire();
+  assert.equal(state.players[1].items.boost, 1);
+  assert.equal(state.players[1].step, 0);
+  assert.equal(game.handleMove({ action: 'roll', item: 'shield' }, state, 0), null);
+  const step = state.players[0].step;
+  assert.equal(state.card.shielded, true);
+  expire();
+  assert.equal(state.players[0].step, step);
+  assert.equal(state.players[0].items.shield, 1);
+  state.players[1].step = 51;
+  assert.equal(game.handleMove({ action: 'roll' }, state, 1), null);
+  assert.equal(game.getPhaseDeadline(state), 0);
+});
+
+test('manual flight keeps a six in preview until confirmed and limits controls to the actor', async () => {
+  const state = start();
+  const sent = [];
+  const window = { makeGameMove: move => sent.push(move) };
+  const toggle = { checked: false };
+  const dice = { classList: { add() {}, remove() {} } };
+  const root = {
+    classList: { add() {} },
+    querySelector: selector => ({ '#autoFlight': toggle, '#rollFlight': dice })[selector],
+  };
+  const script = require('node:fs').readFileSync(require.resolve('../public/js/renderers/partyludo'), 'utf8');
+  require('node:vm').runInNewContext(script, {
+    PartyUI: { avatar: () => '' }, PartyLudo: rules, window,
+    document: { getElementById: () => null },
+    fetch: async () => ({ json: async () => themes }),
+    clearTimeout,
+    setTimeout: () => assert.fail('unexpected auto move'),
+  });
+  const renderer = window.gameRenderers.get('partyludo');
+  renderer.render(state, root, 0);
+  await new Promise(resolve => setImmediate(resolve));
+  toggle.onchange();
+  rules.handleMove({ action: 'roll', preview: true }, state, 0, themes, () => .99);
+  renderer.render(state, root, 0);
+  assert.match(root.innerHTML, /落点 6\/52 · 起飞/);
+  assert.match(root.innerHTML, /role="button" tabindex="0"/);
+  dice.onclick();
+  assert.equal(sent[0].action, 'fly');
+  assert.equal(sent[0].number, state.roll.number);
+  renderer.render(state, root, 1);
+  assert.doesNotMatch(root.innerHTML, /role="button" tabindex="0"/);
+  assert.match(root.innerHTML, /pl-wait/);
+  assert.match(root.innerHTML, /等待移动/);
 });
