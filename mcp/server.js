@@ -171,6 +171,7 @@ function actorInfo() {
   // Nothing left to do while the others go on: my whole fleet is placed, or my 2048 board is stuck
   if (S.game === 'battleship' && st.phase === 'placing' && Array.isArray(st.placedCount) && st.placedCount[S.mySeat] >= 5) mine = false;
   if (S.game === '2048' && st.alive === false) mine = false;
+  if (S.game === 'mooncourt' && actor === -1) mine = false; // Server-timed deal and king reveal.
   if (st.phase === 'round_end') mine = false; // twentyfour: the server starts the next round itself
   return { currentActor: Number.isInteger(actor) ? actor : null, pendingActors: pending, isMyTurn: !over && !!mine, over };
 }

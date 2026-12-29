@@ -221,6 +221,7 @@ const __allGames = [
   window.gameCatalog.byId('permission'),
   window.gameCatalog.byId('ledgeraffair'),
   window.gameCatalog.byId('redline'),
+  window.gameCatalog.byId('mooncourt'),
   window.gameCatalog.byId('greenhat')
 ];
 const __allFeatured = [];
@@ -228,7 +229,7 @@ const __allFeatured = [];
 const __SOLO_GAMES = new Set(window.SOLO_GAMES || []);
 const __OFFLINE_HIDDEN = new Set(['werewolf']);
 function playable(g) {
-  if (!__isMobileData || ['truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'greenhat'].includes(g.id)) return true;
+  if (!__isMobileData || ['truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'mooncourt', 'greenhat'].includes(g.id)) return true;
   if (__OFFLINE_HIDDEN.has(g.id)) return false;
   return g.supportsAI !== false || __SOLO_GAMES.has(g.id);
 }
@@ -700,6 +701,7 @@ function pinyinKeys(name) {
 }
 
 function matches(game) {
+  if (game.id === 'mooncourt' && activeMode === 'couple' && activeCount > 2) return false;
   if (activeCount) {
     const nums = (game.players || '').match(/\d+/g) || [];
     const lo = nums.length ? +nums[0] : 1, hi = nums.length ? +nums[nums.length - 1] : 99;
@@ -1103,7 +1105,7 @@ function createRoom(gameId = selectedGame) {
   ws.onmessage = function(e) {
     const msg = JSON.parse(e.data);
     if (msg.type === 'room_created') {
-      if (['couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'greenhat'].includes(msg.game)) return openCoupleBoard(ws, msg);
+      if (['couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'mooncourt', 'greenhat'].includes(msg.game)) return openCoupleBoard(ws, msg);
       GNSession.set({ roomId: msg.roomId, playerIndex: msg.playerIndex, game: msg.game, resumeToken: msg.resumeToken });
       rememberLastGame(msg.game);
       ws.close();
@@ -1161,7 +1163,7 @@ function createRandomRoom() {
     const msg = JSON.parse(e.data);
     if (msg.type === 'room_created') {
       setLastRandomGame(msg.game);
-      if (['couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'greenhat'].includes(msg.game)) return openCoupleBoard(ws, msg);
+      if (['couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'mooncourt', 'greenhat'].includes(msg.game)) return openCoupleBoard(ws, msg);
       GNSession.set({ roomId: msg.roomId, playerIndex: msg.playerIndex, game: msg.game, resumeToken: msg.resumeToken });
       rememberLastGame(msg.game);
       ws.close();
@@ -1197,7 +1199,7 @@ function joinRoom(code, replace = true) {
   let boardToken;
   let boardKey;
   try {
-    for (const id of ['greenhat', 'redline', 'ledgeraffair', 'permission', 'desireauction', 'adventure', 'couplemono']) {
+    for (const id of ['greenhat', 'redline', 'mooncourt', 'ledgeraffair', 'permission', 'desireauction', 'adventure', 'couplemono']) {
       const key = id + '-' + code;
       boardToken = sessionStorage.getItem(key);
       if (boardToken) {
@@ -1226,7 +1228,7 @@ function joinRoom(code, replace = true) {
   ws.onmessage = function(e) {
     const msg = JSON.parse(e.data);
     if (msg.type === 'room_joined') {
-      if (['couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'greenhat'].includes(msg.game)) return openCoupleBoard(ws, msg);
+      if (['couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'mooncourt', 'greenhat'].includes(msg.game)) return openCoupleBoard(ws, msg);
       if (msg.tabGuest && !GNSession.startTabGuest(msg.name)) {
         ws.close();
         PartyUI.end();
@@ -1597,7 +1599,11 @@ if (__saved && __saved.roomId && __saved.resumeToken) {
   const code = roomCode.trim().toUpperCase();
   document.getElementById('roomCodeInput').value = code;
   // Guests can use the server-assigned name and edit their profile in the room.
-  joinRoom(code);
+  // An invitation must wait for the same homepage confirmation as a manual join.
+  let admitted = false;
+  try { admitted = localStorage.getItem('gn_adult_confirmed_v1') === '1'; } catch {}
+  if (admitted) joinRoom(code);
+  else document.getElementById('adultGateConfirm').addEventListener('click', () => joinRoom(code), { once: true });
 })();
 
 function syncModeUI() {

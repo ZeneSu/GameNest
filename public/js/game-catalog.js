@@ -433,6 +433,17 @@
       supportsAI: false,
       cover: '/assets/party/greenhat.webp'
     },
+    mooncourt: {
+      name: '国王庭院',
+      icon: '♛',
+      subtitle: '月下抽王，三选一颁令',
+      description: '轮流加冕国王，从三张敕令中挑选或自拟任务，逐位揭晓登场角色。',
+      duration: '自由回合',
+      category: '派对同乐',
+      tags: ['情侣', '聚会', '传机'],
+      supportsAI: false,
+      cover: '/assets/party/mooncourt.webp'
+    },
     redline: {
       name: '红线供词',
       icon: '供',
@@ -892,6 +903,7 @@
     'posedice',
     'partywheel',
     'redline',
+    'mooncourt',
     'werewolf',
     'sanguo',
     'snakebattle',

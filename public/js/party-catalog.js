@@ -24,6 +24,7 @@ const PartyCatalog = (() => {
     permission: { vibe: '亲密升温', swapPlayers: [3, 4], aliases: '授权指令 许可卡 指令卡' },
     ledgeraffair: { vibe: '棋盘博弈', swapPlayers: [3, 4], aliases: '密室帐本 双盲对账 明账暗账' },
     greenhat: { vibe: '亲密升温', swapPlayers: [], aliases: '绿帽 NTR 心动试探 情侣试探' },
+    mooncourt: { vibe: '轻松破冰', swapPlayers: [3, 4], aliases: '国王庭院 月夜 敕令 Moon Court' },
     redline: { vibe: '棋盘博弈', swapPlayers: [3, 4], aliases: '红线口供 匿名供词 找伪装者' },
   };
 

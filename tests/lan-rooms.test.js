@@ -91,6 +91,7 @@ async function openInvite(path, saved, name, session, onNotice) {
     location.replace = url => resolve({ url, sessionStorage });
     vm.runInNewContext(socket + board + join + '\n' + init, {
       location, sessionStorage, URLSearchParams, setTimeout, clearTimeout,
+      localStorage: { getItem: key => key === 'gn_adult_confirmed_v1' ? '1' : null },
       PartyUI: { enterRoom: () => true, end() {} },
       history: { replaceState() { assert.ok(saved, 'keep the invite URL during profile setup'); } },
       document: {

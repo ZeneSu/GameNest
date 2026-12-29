@@ -17,8 +17,8 @@ const greenhat = require('../games/greenhat');
 
 const rootDir = path.resolve(__dirname, '..');
 
-test('preserves 20 launched games, dual couple/swap modules, and pairquiz question counts', () => {
-  assert.equal(LAUNCHED_GAMES.size, 20);
+test('preserves 21 launched games, dual couple/swap modules, and pairquiz question counts', () => {
+  assert.equal(LAUNCHED_GAMES.size, 21);
   const indexHtml = fs.readFileSync(path.join(rootDir, 'public/index.html'), 'utf8');
   assert.match(indexHtml, /data-mode="couple"/);
   assert.match(indexHtml, /data-mode="swap"/);

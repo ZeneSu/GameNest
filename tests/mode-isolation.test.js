@@ -18,8 +18,8 @@ function assertClean(value, label) {
   assert.equal(match, null, `${label} leaked blacklisted term: ${match?.[0]} in ${text.slice(0, 140)}`);
 }
 
-test('all 20 launched games stay intact, load party-mode.js, and have clean couple display names', () => {
-  assert.equal(LAUNCHED_GAMES.size, 20);
+test('all 21 launched games stay intact, load party-mode.js, and have clean couple display names', () => {
+  assert.equal(LAUNCHED_GAMES.size, 21);
   const catalogSrc = fs.readFileSync(require.resolve('../public/js/game-catalog.js'), 'utf8');
   const ctx = { window: {}, PartyCatalog: require('../public/js/party-catalog') };
   vm.runInNewContext(catalogSrc, ctx);
@@ -38,7 +38,7 @@ test('all 20 launched games stay intact, load party-mode.js, and have clean coup
   }
 });
 
-test('couple mode yields zero blacklisted terms across all 20 games decks, tasks, and roles', () => {
+test('couple mode yields zero blacklisted terms across all 21 games decks, tasks, and roles', () => {
   // 1. truthdare
   const td = require('../games/truthdare');
   const tdState = td.createState();
@@ -565,7 +565,7 @@ test('lobby Scheme A filters switch capsules by mode, reset to 全部 on mode sw
   vm.runInNewContext(catalogSrc, catCtx);
   const games = [...LAUNCHED_GAMES].map(id => catCtx.window.gameCatalog.byId(id));
 
-  // All 20 games are partitioned across the 3 couple vibes and tagged with swapPlayers
+  // All 21 games are partitioned across the 3 couple vibes and tagged with swapPlayers
   const vibeCounts = new Map(PartyCatalog.VIBES.map(v => [v, 0]));
   for (const g of games) {
     assert.ok(vibeCounts.has(g.vibe), `${g.id} has valid vibe`);
@@ -575,10 +575,10 @@ test('lobby Scheme A filters switch capsules by mode, reset to 全部 on mode sw
   for (const [vibe, count] of vibeCounts) {
     assert.ok(count > 0, `vibe ${vibe} should have games`);
   }
-  assert.equal(games.filter(g => PartyCatalog.matches(g, '', '全部', '', 'couple')).length, 20);
-  assert.equal(games.filter(g => PartyCatalog.matches(g, '', '全部', '', 'swap')).length, 20);
-  assert.equal(games.filter(g => PartyCatalog.matches(g, '', '3人局', '', 'swap')).length, 19);
-  assert.equal(games.filter(g => PartyCatalog.matches(g, '', '4人局', '', 'swap')).length, 19);
+  assert.equal(games.filter(g => PartyCatalog.matches(g, '', '全部', '', 'couple')).length, 21);
+  assert.equal(games.filter(g => PartyCatalog.matches(g, '', '全部', '', 'swap')).length, 21);
+  assert.equal(games.filter(g => PartyCatalog.matches(g, '', '3人局', '', 'swap')).length, 20);
+  assert.equal(games.filter(g => PartyCatalog.matches(g, '', '4人局', '', 'swap')).length, 20);
   assert.equal(games.filter(g => PartyCatalog.matches(g, '', '3人局', '', 'couple')).length, 0);
   assert.equal(games.filter(g => PartyCatalog.matches(g, '', '轻松破冰', '', 'swap')).length, 0);
   for (const legacy of ['问答', '棋盘', '转盘与抽奖', '牌类', '骰子', '推理', '拍卖']) {
@@ -729,7 +729,7 @@ test('lobby Scheme A filters switch capsules by mode, reset to 全部 on mode sw
   // Initial couple mode
   assert.deepEqual(chipLabels(), ['全部', '轻松破冰', '亲密升温', '棋盘博弈']);
   assert.equal(selectedChip(), '全部');
-  assert.equal(renderedCards(), 20);
+  assert.equal(renderedCards(), 21);
   assert.doesNotMatch(gameGrid.innerHTML, /默认 2 人|两人|多人/);
 
   // Filter by 亲密升温 in couple mode
@@ -742,22 +742,22 @@ test('lobby Scheme A filters switch capsules by mode, reset to 全部 on mode sw
   swapBtn.click();
   assert.deepEqual(chipLabels(), ['全部', '3人局', '4人局']);
   assert.equal(selectedChip(), '全部');
-  assert.equal(renderedCards(), 20);
+  assert.equal(renderedCards(), 21);
 
   // Filter by 3人局 and 4人局 in swap mode
   chipNodes.find(c => c.dataset.category === '3人局').click();
   assert.equal(selectedChip(), '3人局');
-  assert.equal(renderedCards(), 19);
+  assert.equal(renderedCards(), 20);
   assert.doesNotMatch(gameGrid.innerHTML, /greenhat\.html/);
 
   chipNodes.find(c => c.dataset.category === '4人局').click();
   assert.equal(selectedChip(), '4人局');
-  assert.equal(renderedCards(), 19);
+  assert.equal(renderedCards(), 20);
   assert.doesNotMatch(gameGrid.innerHTML, /greenhat\.html/);
 
   // Switch back to couple mode -> resets to 全部 and restores couple capsules
   coupleBtn.click();
   assert.deepEqual(chipLabels(), ['全部', '轻松破冰', '亲密升温', '棋盘博弈']);
   assert.equal(selectedChip(), '全部');
-  assert.equal(renderedCards(), 20);
+  assert.equal(renderedCards(), 21);
 });

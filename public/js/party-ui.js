@@ -171,6 +171,7 @@ const PartyUI = (() => {
     { id: 'pairquiz', name: '配对问答' },
     { id: 'permission', name: '授权指令' },
     { id: 'ledgeraffair', name: '密室帐本' },
+    { id: 'mooncourt', name: '国王庭院' },
     { id: 'redline', name: '红线口供' },
     { id: 'greenhat', name: '心动试探' },
   ];
@@ -199,7 +200,7 @@ const PartyUI = (() => {
     for (const item of SWITCH_GAMES) {
       const lim = limits[item.id];
       const minP = lim?.minPlayers || 2;
-      const maxP = lim?.maxPlayers || 4;
+      const maxP = item.id === 'mooncourt' && mode === 'couple' ? 2 : lim?.maxPlayers || 4;
       const tooFew = playerCount < minP;
       const tooMany = playerCount > maxP;
       const isCurrent = item.id === currentGame;
