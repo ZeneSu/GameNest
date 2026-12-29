@@ -423,7 +423,7 @@
       cover: '/assets/party/partywheel.webp'
     },
     greenhat: {
-      name: '情侣绿帽·心动试探',
+      name: '心动试探',
       icon: '心',
       subtitle: '交换角色，猜对方的心愿',
       description: '情侣专属 · 在虚构邀约中探索彼此的心动与边界。',
@@ -467,7 +467,7 @@
       cover: '/assets/party/permission.webp'
     },
     desireauction: {
-      name: '欲望拍卖 · 绿帽/情侣版',
+      name: '欲望拍卖',
       icon: '◆',
       subtitle: '公开竞价，私密揭卡',
       description: '使用欲望币竞拍情侣主题任务，完成任务赢取心动星。18+ 自愿参与。',
@@ -478,7 +478,7 @@
       cover: '/assets/party/gavel.webp'
     },
     adventure: {
-      name: '冒险棋 · 绿帽/情侣版',
+      name: '冒险棋',
       icon: '♟',
       subtitle: '分轨竞速，先到终点',
       description: '每人一条 28 格路线，抽取真心、挑战与全员事件卡。18+ 自愿参与。',
@@ -489,7 +489,7 @@
       cover: '/assets/party/adventure.webp'
     },
     couplemono: {
-      name: '绿帽大富翁 · 情侣版',
+      name: '大富翁',
       icon: '⚄',
       subtitle: '沿夜色收集心动',
       description: '24 格环形棋盘，集齐主题地产、抽取分级互动卡。仅限成年人自愿参与。',
@@ -500,7 +500,7 @@
       cover: ''
     },
     crown: {
-      name: '国王游戏 · 情侣 / 绿帽版',
+      name: '国王游戏',
       icon: '♛',
       subtitle: '暗抽王冠，盲点双号',
       description: '国王按号码发出分级邀请，仅限成年人自愿互动，随时可跳过。',
@@ -511,7 +511,7 @@
       cover: '/assets/party/crown.webp'
     },
     heartcards: {
-      name: '心动牌局·情侣绿帽版',
+      name: '心动牌局',
       icon: '♥',
       subtitle: '跟色接力，留一张时喊心动',
       description: '用转向打乱节拍，换色摸四开启双人互动。限成年人自愿参与。',
@@ -533,7 +533,7 @@
       cover: '/assets/game-covers/hearts.webp'
     },
     coupleundercover: {
-      name: '谁是卧底·情侣绿帽版',
+      name: '谁是卧底',
       icon: '?',
       subtitle: '相似的词，各说一句',
       description: '从约会与秘密里抽一对相近的词，听完线索再私下投票。',
@@ -546,7 +546,7 @@
       cover: '/assets/game-covers/undercover.webp'
     },
     couplebomb: {
-      name: '数字炸弹·情侣绿帽版',
+      name: '数字炸弹',
       icon: '?',
       subtitle: '越猜越窄，谁会引爆？',
       description: '轮流猜 1–100 的整数，引爆者与上一座抽取分级互动任务。仅限成年人自愿参与。',
@@ -557,7 +557,7 @@
       cover: '/assets/game-covers/numberbomb.webp'
     },
     ghostcard: {
-      name: '抽鬼牌 · 情侣 / 绿帽版',
+      name: '抽鬼牌',
       icon: '♠',
       subtitle: '盲抽下家，谁会留下最后的鬼牌？',
       description: '部位与动作配成一对，解锁分级互动。仅限成年人自愿参与。',
@@ -568,7 +568,7 @@
       cover: '/assets/party/ghostcard.svg'
     },
     lovedice: {
-      name: '吹牛骰 · 情侣 / 绿帽版',
+      name: '吹牛骰',
       icon: '⚄',
       subtitle: '五骰藏真心，听谁在说谎',
       description: '两人情侣对局，三到四人自愿扮演虚构成年角色。逐次加叫或开盅，输家抽任务。',
