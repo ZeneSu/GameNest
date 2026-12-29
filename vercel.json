@@ -1,10 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "express",
-  "fluid": true,
-  "functions": {
-    "index.js": {
-      "includeFiles": "{games,bots,lang,public}/**"
-    }
-  }
+  "framework": null,
+  "buildCommand": "node scripts/build-adventure.js",
+  "outputDirectory": "dist/adventure",
+  "installCommand": "",
+  "redirects": [{ "source": "/adventure.html", "destination": "/", "permanent": false }]
 }

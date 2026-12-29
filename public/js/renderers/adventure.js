@@ -2,9 +2,11 @@
   const root = document.getElementById('board');
   const status = document.getElementById('status');
   const freeze = document.getElementById('freeze');
-  const room = new URLSearchParams(location.search).get('room');
+  const standalone = !!document.body?.dataset?.standalone;
+  const room = standalone ? null : new URLSearchParams(location.search).get('room');
   let activeMode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   const local = room ? null : Adventure.createState();
+  if (standalone) PartyMode.applyDocumentTitle('adventure', activeMode);
   const levels = ['破冰', '心动', '角色幻想'];
 
   const TILE_KIND = {
@@ -117,9 +119,12 @@
 
   function lobby() {
     if (local) {
+      const modes = standalone ? `<label class="adv-field"><span>模式</span><select id="mode">${PartyMode.MODES.map(m =>
+        `<option value="${m}"${m === activeMode ? ' selected' : ''}>${PartyMode.LABELS[m]}</option>`).join('')}</select></label>` : '';
       return `<section class="adv-card">
-        <h1>同屏冒险棋</h1>
+        <h1>${standalone ? '冒险棋' : '同屏冒险棋'}</h1>
         <p>18+ · 四张地图，四种玩法。竞速、穿越、围猎、寻宝，每回合都会牵连他人。</p>
+        ${modes}
         ${counts}
         ${button('setup', '分配角色')}
       </section>`;
@@ -681,6 +686,12 @@
 
   freeze.onclick = () => move(view.frozenBy === null ? 'freeze' : 'resume');
   root.onchange = event => {
+    if (standalone && event.target.id === 'mode') {
+      PartyMode.setMode(event.target.value);
+      PartyMode.syncUrl(event.target.value);
+      location.reload();
+      return;
+    }
     if (event.target.id === 'count') {
       targetCount = Number(event.target.value);
       if (room) send('set_option', { key: 'count', value: targetCount });
