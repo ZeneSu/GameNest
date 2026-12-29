@@ -51,10 +51,11 @@ function setup(state, profiles) {
 }
 
 function pick(state) {
-  const pool = rules.cardsForTable(state.library, state.players, state.level, state.used);
-  const previous = state.hand.map(card => card.id);
-  const available = pool.filter(card => !previous.includes(card.id));
-  state.hand = rules.drawHand(available.length >= 3 ? available : pool, {
+  const previous = new Set(state.hand.map(card => card.id));
+  const alternatives = state.library.filter(card => !previous.has(card.id));
+  const library = alternatives.length >= 3 ? alternatives : state.library;
+  const pool = rules.cardsForTable(library, state.players, state.level, state.used);
+  state.hand = rules.drawHand(pool, {
     chapter: state.chapter, count: 3, used: [], random
   });
   state.phase = 'pick';

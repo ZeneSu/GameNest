@@ -322,3 +322,13 @@ test('MCP waits for the king through both server-timed deal phases', () => {
   S.state = game.playerView(state, S.mySeat);
   assert.equal(actorInfo().isMyTurn, true);
 });
+
+test('refresh can reuse older cards when only the current hand is fresh', () => {
+  const state = table(4);
+  deal(state);
+  const previous = state.hand.map(card => card.id);
+  state.used = state.library.map(card => card.id).filter(id => !previous.includes(id));
+  move(state, 'refresh');
+  assert.equal(state.hand.length, 3);
+  assert.ok(state.hand.every(card => !previous.includes(card.id)));
+});
