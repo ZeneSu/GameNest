@@ -304,3 +304,21 @@ test('skipping after publication records only the public text and consumes the d
     assert.ok(state.used.includes(card.id));
   }
 });
+
+test('MCP waits for the king through both server-timed deal phases', () => {
+  const source = readFileSync('mcp/server.js', 'utf8');
+  const S = { game: 'mooncourt', phase: 'playing', mySeat: 0 };
+  const actorInfo = runInNewContext(source.slice(source.indexOf('const isOver ='), source.indexOf('function snapshot('))
+    + '\nactorInfo', { S, gameMod: () => game });
+  const state = table(2);
+  move(state, 'deal');
+  for (const phase of ['dealing', 'revealing']) {
+    S.state = game.playerView(state, 0);
+    assert.equal(S.state.phase, phase);
+    assert.equal(actorInfo().isMyTurn, false);
+    game.advance(state);
+  }
+  S.mySeat = state.king;
+  S.state = game.playerView(state, S.mySeat);
+  assert.equal(actorInfo().isMyTurn, true);
+});
