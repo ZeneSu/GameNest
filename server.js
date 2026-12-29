@@ -2994,4 +2994,7 @@ function startServer(port, attempt = 0) {
 
 startServer(PORT);
 
-module.exports = { server, getActivePort: () => activePort };
+// Export the HTTP server itself so serverless hosts route requests and WebSocket upgrades to it.
+server.server = server;
+server.getActivePort = () => activePort;
+module.exports = server;
