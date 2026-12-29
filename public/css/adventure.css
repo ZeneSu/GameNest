@@ -1446,3 +1446,5 @@ body.adv-in-game .adv-nav-link, body.adv-in-game .adv-nav-rules > summary, body.
   body.adv-in-game .adv-roll-icon { display: none; }
 }
 .adv-board .adv-cell.has-tokens { z-index: 2; }
+:root .adv-stage .adv-board .adv-cell[data-kind]:has(.adv-crown-tokens) > .adv-cell-icon,
+.adv-crown:has(.adv-crown-tokens) > .adv-crown-label, .adv-crown:has(.adv-crown-tokens) > .adv-crown-sub { visibility: hidden; }

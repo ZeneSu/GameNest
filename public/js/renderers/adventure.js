@@ -269,7 +269,7 @@
     if (cell.portal) return (cell.portal > cell.id ? '前跳' : '倒回') + cell.portalKey;
     if (cell.vaultDoor) return '宝库门';
     if (cell.fork) return M.coins ? '选险道' : '进内圈';
-    if (t === '入口') return '出发';
+    if (t === '入口') return ownerOf(cell) === -1 ? '空位' : '出发';
     if (t === '事件') return '全员2分';
     if (t === '投票') return '拦截';
     if (t === '结盟') return '找搭档';
