@@ -1616,3 +1616,13 @@ body.adv-in-game .adv-dock .adv-item-btn small { font-size: 9px; }
   .adv-card button.adv-map-pick { flex-direction: row; }
   .adv-mini { width: 22px; height: 28px; }
 }
+.adv-board[data-map="clash"] .adv-decor[data-zone="1"] em, .adv-board[data-map="swamp"] .adv-decor[data-zone="1"] em { font-size: min(4.6cqw, 26cqh); }
+.adv-board[data-map="clash"] .adv-board-title, .adv-board[data-map="swamp"] .adv-board-title { font-size: min(11cqw, 44cqh); }
+.adv-board[data-map="escape"] .adv-decor[data-zone="1"] em { font-size: min(5cqw, 20cqh); }
+:root .adv-stage .adv-board[data-map="swamp"] .adv-cell[data-ring="inner"][data-lane="2"] { --tile: #7d9a3c; --tile-ink: #f4ffe0; box-shadow: inset 0 0 0 2px #3f5a1e; }
+:root .adv-stage .adv-board[data-map="swamp"] .adv-cell[data-ring="inner"][data-lane="2"][data-kind="mine"] { --tile: #2d2d2d; --tile-ink: #ff6b4a; }
+:root .adv-stage .adv-board[data-map="lanes"] .adv-cell[data-owner] { box-shadow: inset 0 -4px 0 var(--owner); }
+:root .adv-stage .adv-board[data-map="lanes"] .adv-cell[data-owner] .adv-cell-num { background: var(--owner); color: #fff; opacity: 1; padding: 0 3px; border-radius: 3px; }
+:root .adv-stage .adv-board[data-map="lanes"] .adv-cell[data-ring="inner"][data-lane="1"] .adv-cell-name { font-size: clamp(11px, 40cqh, 20px); }
+:root .adv-stage .adv-board[data-map="lanes"] .adv-cell[data-ring="inner"][data-lane="1"] .adv-cell-hint { font-size: clamp(9px, 28cqh, 14px); }
+:root .adv-stage .adv-board[data-map="lanes"] .adv-cell[data-ring="inner"][data-lane="1"] .adv-cell-icon { width: 50cqh; height: 50cqh; }

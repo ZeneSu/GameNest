@@ -183,7 +183,8 @@
   function boxOf(cell, map = M) {
     if (map !== M || map.mode !== 'lanes' || cell.home == null || !['playing', 'finished'].includes(view.phase)) return cell.box;
     const w = 700 / view.players.length;
-    return [cell.home * w, cell.box[1], w, cell.box[3]];
+    const half = (w - 12) / 2;
+    return [cell.home * w + 6 + cell.side * half, cell.box[1], half, cell.box[3]];
   }
 
   function centerOf(id, map = M) {
@@ -443,6 +444,10 @@
       }
     }
     if (M.mode === 'escape') line(M.door, M.hideout, 'is-door');
+    if (M.paths) {
+      const w = 700 / view.players.length;
+      view.players.forEach((_, i) => seg.unshift(`<rect x="${i * w}" y="264" width="${w}" height="636" style="fill:var(--adv-seat-${i})"/>`));
+    }
     return `<svg class="adv-links" viewBox="0 0 700 900" preserveAspectRatio="none" aria-hidden="true">${seg.join('')}</svg>`;
   }
 
@@ -483,7 +488,7 @@
     const area = goal.box ? spot(goal.box) : 'grid-area:2/2/4/4';
     const sub = `${M.solo} 金币开库`;
     const label = M.layout === 'ring' ? M.name : M.coins || M.mode ? M.goalName : '终点';
-    const modeSub = M.mode === 'escape' ? '逃者的出口' : M.mode === 'clash' ? '攻入对方大本营' : M.mode === 'maze' ? `${M.need} 件秘宝` : M.mode === 'flight' ? '刚好踩中' : M.mode === 'realm' ? '渡过天劫' : '';
+    const modeSub = M.mode === 'escape' ? '' : M.mode === 'clash' ? '攻入对方大本营' : M.mode === 'maze' ? `${M.need} 件秘宝` : M.mode === 'flight' ? '刚好踩中' : M.mode === 'realm' ? '渡过天劫' : '';
     const core = `<div class="adv-cell adv-crown${route ? ' is-landing' : ''}${goal.box && goal.box[3] < 160 ? ' is-wide' : ''}" data-pos="${goal.id}" data-kind="goal" data-ring="goal" style="${area}" title="${label}" aria-label="${label}"${route ? ` data-action="choose" data-option="${route.id}" data-route="${route.id}" role="button" tabindex="0"` : ''}>
       <span class="adv-cell-icon" aria-hidden="true">${TILE_ICONS['终点']}</span>
       <span class="adv-crown-label">${label}</span>

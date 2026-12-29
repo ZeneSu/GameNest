@@ -67,14 +67,17 @@ const Adventure = (() => {
     }
     const n = state.players.length;
     if (M.mode === 'lanes') {
-      state.players.forEach((p, i) => { p.home = i; });
+      state.players.forEach((p, i) => {
+        p.home = i;
+        if (i) p.position = M.paths[i][Math.min(i, 2)];
+      });
       return;
     }
     if (M.mode === 'escape') {
       state.teams = true;
       state.players.forEach((p, i) => {
         p.team = i ? 1 : 0;
-        p.position = i ? [0, 1, 27, 25][i] : 5;
+        p.position = i ? [0, 27, 25, 23][i] : 3;
         p.distance = 0;
       });
       state.players[0].hearts = ESCAPE_HEARTS[n];

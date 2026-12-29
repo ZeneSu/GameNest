@@ -510,21 +510,22 @@ test('并驾齐驱：各走赛道、相会必停和闯关', () => {
   assert.equal(a.position, map.paths[0][0]);
   act(state, 0, 'skip');
   act(state, 1, 'roll', {}, 1);
-  assert.equal(b.position, map.paths[1][0]);
+  assert.equal(b.position, map.paths[1][2]);
   act(state, 1, 'skip');
   state.currentPlayer = 0;
+  a.position = map.paths[0][2];
   act(state, 0, 'roll', {}, 6);
   assert.equal(map.cellAt(a.position).type, '相会');
   act(state, 0, 'complete');
-  assert.equal(a.position, map.paths[0][5]);
-  assert.equal(b.position, map.paths[1][1]);
+  assert.equal(a.position, map.paths[0][7]);
+  assert.equal(b.position, map.paths[1][3]);
   state.currentPlayer = 0;
-  a.position = map.paths[0][9];
+  a.position = map.paths[0][11];
   act(state, 0, 'roll', {}, 1);
   assert.equal(map.cellAt(a.position).type, '关卡');
   state.currentPlayer = 0;
   act(state, 0, 'roll', {}, 1);
-  assert.equal(a.position, map.paths[0][11]);
+  assert.equal(a.position, map.paths[0][13]);
 });
 
 test('月夜追逃：追者夺心和逃者出口', () => {

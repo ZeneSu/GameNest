@@ -452,32 +452,34 @@ const AdventureMaps = (() => {
   function lanes() {
     const b = builder('lanes');
     // Each player climbs a lane of their own, crosses one shared meeting bar and merges onto the finale.
-    const specs = ['心挑扰点盾追心挑再关', '挑心点扰再心追盾挑关', '心追盾挑扰点再心挑关', '挑扰心点追再心挑盾关'];
-    const rowY = i => 840 - i * 60;
-    const meet = b.add('相会', [0, 0], { ring: 'inner', lane: 1, box: [0, rowY(4), 700, 60], label: '会', progress: 5 });
-    const finale = place(b, [0, 1, 2, 3, 4, 5, 6].map(i => [i * 100, 120, 100, 110]).concat([[600, 0, 100, 120], [500, 0, 100, 120]]), '挑心转追挑心点盾挑', { ring: 'inner', lane: 2, bonus: 1 });
-    finale.forEach((c, i) => { c.label = i + 1; c.progress = 12 + i; c.depth = i + 1; });
-    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: finale[8].id, progress: 21, box: [0, 0, 500, 120] });
+    // Every lane is a two-cell-wide zigzag climbing from the bottom.
+    const specs = ['心挑扰点盾追心挑再心挑关', '挑心点扰再心追盾挑心挑关', '心追盾挑扰点再心挑心挑关', '挑扰心点追再心挑盾心挑关'];
+    const rowY = i => 810 - i * 90;
+    const meet = b.add('相会', [0, 0], { ring: 'inner', lane: 1, box: [0, rowY(3), 700, 90], label: '会', progress: 7 });
+    const finale = place(b, [0, 1, 2, 3, 4, 5, 6].map(i => [i * 100, 130, 100, 130]).concat([[600, 0, 100, 130], [500, 0, 100, 130]]), '挑心转追挑心点盾挑', { ring: 'inner', lane: 2, bonus: 1 });
+    finale.forEach((c, i) => { c.label = i + 1; c.progress = 14 + i; c.depth = i + 1; });
+    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: finale[8].id, progress: 23, box: [0, 0, 500, 130] });
     finale[8].next = goal.id;
     const paths = specs.map((types, home) => {
-      const rows = [0, 1, 2, 3, 5, 6, 7, 8, 9, 10];
-      const made = place(b, rows.map(r => [home * 175, rowY(r), 175, 60]), types, { home, lane: home + 1 });
-      made.forEach((c, i) => { c.label = i + 1; c.progress = i < 4 ? i + 1 : i + 2; });
-      made[3].next = meet.id;
-      made[4].prev = meet.id;
-      made[9].next = finale[0].id;
-      return [...made.slice(0, 4), meet, ...made.slice(4), ...finale].map(c => c.id);
+      const slots = [];
+      [0, 1, 2, 4, 5, 6].forEach((r, k) => { for (const side of k % 2 ? [1, 0] : [0, 1]) slots.push([r, side]); });
+      const made = place(b, slots.map(([r, side]) => [home * 175 + side * 87.5, rowY(r), 87.5, 90]), types, { home, lane: home + 1 });
+      made.forEach((c, i) => { c.label = i + 1; c.side = slots[i][1]; c.progress = i < 6 ? i + 1 : i + 2; });
+      made[5].next = meet.id;
+      made[6].prev = meet.id;
+      made[11].next = finale[0].id;
+      return [...made.slice(0, 6), meet, ...made.slice(6), ...finale].map(c => c.id);
     });
-    meet.next = paths[0][5];
-    meet.prev = paths[0][3];
-    finale[0].prev = paths[0][10];
+    meet.next = paths[0][7];
+    meet.prev = paths[0][5];
+    finale[0].prev = paths[0][12];
     return finish({
-      id: 'lanes', name: '并驾齐驱', layout: 'free', goal: goal.id, length: 20, cells: b.cells, mode: 'lanes', paths,
+      id: 'lanes', name: '并驾齐驱', layout: 'free', goal: goal.id, length: 22, cells: b.cells, mode: 'lanes', paths,
       goalName: '终点',
       tagline: '各走各的道，半路相会再汇合',
       blurb: '每人从底部沿自己的赛道往上冲，中途在相会格碰头。闯过关卡后汇入共用终点段，先到终点的人获胜。',
       rules: [
-        ['赛道', '每人只走自己颜色的赛道，从下往上前进。'],
+        ['赛道', '每人只走自己颜色的赛道，左右折返往上前进。后出手的人开局领先几格。'],
         ['相会', '经过中间的相会格必须停下。和一位伙伴完成真心话，两人各前进 1 格。'],
         ['干扰', '挑一位对手，让对方在自己的赛道上后退 2 格，你前进 1 格。'],
         ['关卡', '赛道尽头要掷出 3 点以上才能进入终点段。失败就原地等待，下一次必定通过。'],
@@ -488,15 +490,15 @@ const AdventureMaps = (() => {
 
   function escape() {
     const b = builder('escape');
-    const ring = b.chain(RING, '心索挑躲心事索 挑点陷心索再挑 索心挑追躲事索 心挑点索心陷挑');
+    const ring = b.chain(RING, '索心挑躲心事索 挑点陷心索再挑 索心挑追躲事索 心挑点索心陷挑');
     ring[27].next = 1;
     ring[0].prev = 28;
-    const door = ring[3];
-    const boxes = [[100, 100], [220, 100], [340, 100], [460, 100], [460, 220], [340, 220]].map(([x, y]) => [x, y, 120, 120]);
+    const door = ring[1];
+    const boxes = [[100, 100], [225, 100], [350, 100], [475, 100], [475, 220], [350, 220]].map(([x, y]) => [x, y, 125, 120]);
     const inner = place(b, boxes, '挑心陷挑点挑', { ring: 'inner', lane: 1, bonus: 1 });
     inner.forEach((c, i) => { c.label = '密' + (i + 1); c.depth = i + 1; c.progress = 29 + i; });
     inner[0].prev = door.id;
-    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: inner[5].id, progress: 35, box: [100, 220, 240, 120] });
+    const goal = b.add('终点', [0, 0], { ring: 'goal', prev: inner[5].id, progress: 35, box: [100, 220, 250, 120] });
     inner[5].next = goal.id;
     return finish({
       id: 'escape', name: '月夜追逃', layout: 'free', goal: goal.id, length: 34, cells: b.cells, loop: 28, mode: 'escape',
