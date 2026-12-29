@@ -27,7 +27,7 @@ function copyControls(writeText) {
     execCommand: () => false,
   };
   const context = {
-    roomId: '004217', document, navigator: { clipboard: { writeText } },
+    roomId: '004217', currentRoomMode: () => 'couple', document, navigator: { clipboard: { writeText } },
     window: {
       location: { origin: 'https://party.example' },
       prompt: (label, text) => feedback.push([label, text]),

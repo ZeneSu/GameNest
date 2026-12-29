@@ -52,7 +52,7 @@
       ${p.connected ? '' : '离线' + (me.isHost ? button('remove-' + p.index, '移除') : '')}</p>`).join('');
     return `<h2>${options.shared ? '同屏轮玩' : '房间 ' + room}</h2>
       <p class="hint">${mode === 'couple' ? '情侣模式 · 2 人' : '多人模式 · ' + PartyUI.range('mooncourt')}</p>
-      ${options.shared ? '' : `<div class="actions">${button('invite', '复制邀请链接')}</div>
+      ${options.shared ? '' : `<div class="actions">${button('code', '复制房号')}${button('invite', '复制邀请链接')}</div>
         <details><summary>扫码加入</summary><img class="qr" alt="邀请二维码" src="/qr?room=${room}"></details>${seats}`}
       ${settings}<p>每轮抽一位国王，选一张敕令，再随机点名。每四轮进入下一幕，可随时暂停或跳过。</p>`;
   }
@@ -164,16 +164,23 @@
     board.innerHTML = court(players) + `<aside class="side">${view ? play(me) : lobby(me)}${log}</aside>`;
   }
 
+  async function copy(value, label) {
+    try {
+      await navigator.clipboard.writeText(value);
+      PartyUI.notice(label + '已复制');
+    } catch {
+      window.prompt('复制' + label, value);
+    }
+  }
+
   async function invite() {
     try {
       const response = await fetch('/api/share-url?room=' + room);
-      const url = PartyMode.withMode((await response.json()).url, mode);
-      try {
-        await navigator.clipboard.writeText(url);
-        PartyUI.notice('邀请链接已复制');
-      } catch {
-        window.prompt('复制邀请链接', url);
+      const { url } = await response.json();
+      if (!url || ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname)) {
+        return PartyUI.notice('请使用六位房号邀请');
       }
+      return copy(PartyMode.withMode(url, mode), '邀请链接');
     } catch {
       PartyUI.notice('请使用六位房号邀请');
     }
@@ -189,6 +196,7 @@
     const target = event.target.closest('[data-action]');
     if (!target) return;
     const { action, id } = target.dataset;
+    if (action === 'code') return copy(room, '房号');
     if (action === 'invite') return invite();
     if (action === 'avatar') {
       const avatar = (Number(target.dataset.avatar) + 1) % guests.length;
