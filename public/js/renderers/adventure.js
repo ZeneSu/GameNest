@@ -15,6 +15,7 @@
     点名: 'call', 传送: 'portal', 换位: 'swap', 宝箱: 'chest', 决斗: 'duel', 入口: 'entry', 抓捕: 'chase',
     飞跃: 'leap', 渡劫: 'gate', 结缘: 'bond', 心魔: 'hex', 转盘: 'wheel', 猜拳: 'rps', 护符: 'ward',
     定身: 'stun', 再掷: 'again', 云梯: 'ladder', 秘宝: 'relic', 盲盒: 'box', 幻境: 'dream', 撞机: 'chase', 斗法: 'duel',
+    干扰: 'jam', 关卡: 'gate', 相会: 'bond', 藏身: 'hide', 搜捕: 'chase', 转运: 'fork', 雷区: 'mine', 均富: 'chest', 快车: 'again', 突袭: 'duel', 追捕: 'chase',
   };
 
   function icon(d) { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`; }
@@ -53,6 +54,16 @@
     盲盒: icon('<rect x="3" y="8" width="18" height="13" rx="1"/><path d="M2 8h20M12 8v13M12 8C9 3 5 5 8 8M12 8c3-5 7-3 4 0"/>'),
     幻境: icon('<path d="M12 12a2 2 0 112 2 4 4 0 11-4-4 6 6 0 116 6 8 8 0 11-8-8"/>'),
     撞机: TILE_ICONS['追击'], 斗法: TILE_ICONS['决斗'],
+    干扰: icon('<path d="M3 12h4l2-6 4 12 2-6h6"/>'),
+    关卡: icon('<path d="M4 21V8l8-5 8 5v13M9 21v-7h6v7"/>'),
+    相会: icon('<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c0-4 2-6 5-6s5 2 5 6M11 20c0-4 2-6 5-6s5 2 5 6"/>'),
+    藏身: icon('<path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/>'),
+    搜捕: icon('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>'),
+    转运: icon('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M12 12h.01"/>'),
+    雷区: icon('<circle cx="11" cy="13" r="7"/><path d="M16 8l3-3M18 3l1 2 2 1"/>'),
+    均富: icon('<path d="M12 4v16M5 8h14M5 8l-3 7h6zM19 8l-3 7h6z"/>'),
+    快车: icon('<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/>'),
+    突袭: TILE_ICONS['决斗'], 追捕: TILE_ICONS['追击'],
   });
 
   const DIE_ICON = '<svg class="adv-roll-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.4" fill="currentColor" stroke="none"/></svg>';
@@ -144,7 +155,7 @@
         `<option value="${m}"${m === activeMode ? ' selected' : ''}>${PartyMode.LABELS[m]}</option>`).join('')}</select></label>` : '';
       return `<section class="adv-card">
         <h1>${standalone ? '冒险棋' : '同屏冒险棋'}</h1>
-        <p>18+ · ${Adventure.maps.length} 张地图，${Adventure.maps.length} 种玩法。竞速、飞航、渡劫、夺宝、转盘……每回合都会牵连他人。</p>
+        <p>18+ · ${Adventure.maps.length} 张地图，${Adventure.maps.length} 种玩法。竞速、飞航、渡劫、夺宝、追逃、攻城……每回合都会牵连他人。</p>
         ${modes}
         ${counts}
         ${button('setup', '分配角色')}
@@ -168,6 +179,13 @@
     </section>`;
   }
 
+  // Spreads the lanes in play across the whole board.
+  function boxOf(cell, map = M) {
+    if (map !== M || map.mode !== 'lanes' || cell.home == null || !['playing', 'finished'].includes(view.phase)) return cell.box;
+    const w = 700 / view.players.length;
+    return [cell.home * w, cell.box[1], w, cell.box[3]];
+  }
+
   function centerOf(id, map = M) {
     const cell = map.cellAt(id);
     if (map.layout === 'ring') {
@@ -175,7 +193,7 @@
       if (cell.ring === 'goal') return [350, 450];
       return [112 + (cell.col - 0.5) * 119, 112 + (cell.row - 0.5) * 169];
     }
-    const [x, y, w, h] = cell.box;
+    const [x, y, w, h] = boxOf(cell, map);
     return [x + w / 2, y + h / 2];
   }
 
@@ -184,7 +202,7 @@
       const [x, y] = centerOf(cell.id, map);
       const w = cell.box ? cell.box[2] - 22 : cell.ring === 'goal' ? 180 : cell.ring === 'inner' ? 100 : 80;
       const h = cell.box ? cell.box[3] - 22 : cell.ring === 'goal' ? 260 : cell.ring === 'inner' ? 150 : w;
-      const tone = cell.ring === 'goal' ? 'goal' : cell.type === '传送' || cell.vaultDoor || cell.type === '渡劫' || cell.type === '秘宝' || cell.type === '飞跃' ? 'mark' : cell.home != null && map.homes ? 'h' + cell.home : cell.ring === 'inner' ? 'l' + (cell.lane % 2 ? 1 : 2) : 'o';
+      const tone = cell.ring === 'goal' ? 'goal' : cell.type === '传送' || cell.vaultDoor || cell.type === '渡劫' || cell.type === '秘宝' || cell.type === '飞跃' ? 'mark' : cell.home != null && (map.homes || map.paths) ? 'h' + cell.home : cell.ring === 'inner' ? 'l' + (cell.lane % 2 ? 1 : 2) : 'o';
       return `<rect class="mini-${tone}" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="18"/>`;
     }).join('');
     return `<svg class="adv-mini" viewBox="0 0 700 900" aria-hidden="true">${dots}</svg>`;
@@ -212,6 +230,7 @@
   const winnerName = () => {
     const winner = view.players[view.winner];
     if (!winner) return '';
+    if (view.winners && view.winners.length > 1) return [view.winner, ...view.winners.filter(i => i !== view.winner)].map(i => escape(view.players[i].role)).join(' &amp; ');
     const partner = view.partner != null ? view.players[view.partner] : null;
     return escape(winner.role) + (partner ? ' &amp; ' + escape(partner.role) : '');
   };
@@ -223,6 +242,14 @@
       if (!p.position) return '机库';
       const c = cellOf(p.position);
       return c.ring === 'inner' ? '跑道' + c.depth : Math.min(p.distance, M.loop) + (compact ? '格' : '/' + M.loop);
+    }
+    if (M.mode === 'escape') {
+      if (p.team === 0) return '♥' + p.hearts + (compact ? '' : '·' + (cellOf(p.position)?.ring === 'inner' ? '密道' + cellOf(p.position).depth : Math.min(p.distance, 27) + '/27'));
+      return compact ? '追' + p.marks : '追者·' + p.marks + '捕';
+    }
+    if (M.mode === 'clash') {
+      const d = !p.position ? 0 : p.team === 1 ? M.length + 1 - p.position : p.position;
+      return d + (compact ? '格' : '/' + M.length);
     }
     if (M.mode === 'realm') {
       const c = cellOf(p.position);
@@ -247,10 +274,10 @@
     const count = view.players.length;
     const chips = view.players.map((p, index) => {
       const active = view.phase === 'playing' && view.currentPlayer === index;
-      const isWinner = view.phase === 'finished' && (view.winner === index || view.partner === index);
+      const isWinner = view.phase === 'finished' && (view.winner === index || view.partner === index || !!view.winners?.includes(index));
       const meTag = room && seat === index ? '·我' : '';
       const allyTag = p.ally != null ? `${M.mode === 'realm' ? '侣' : '盟'}${p.ally + 1}` : '';
-      const status = [p.team != null ? (p.team ? 'B队' : 'A队') : '', p.demon ? '魔' : '', p.shield ? '盾' : '', p.stun ? '停' : '', p.double ? '倍' : ''].filter(Boolean).join('');
+      const status = [p.team != null ? (M.mode === 'escape' ? (p.team ? '追' : '逃') : (p.team ? 'B队' : 'A队')) : '', p.rush ? '车' : '', p.demon ? '魔' : '', p.shield ? '盾' : '', p.stun ? '停' : '', p.double ? '倍' : ''].filter(Boolean).join('');
       const ready = view.phase === 'playing' && ((!!M.coins && Adventure.doorOpen(view, index)) || (M.mode === 'maze' && (p.relics || []).length >= M.need));
       const linked = view.phase === 'playing' && view.link === index && view.step === 'card' && view.tile !== '事件';
       return `<div class="adv-player-chip${active || isWinner ? ' is-active' : ''}${linked ? ' is-linked' : ''}${ready ? ' is-ready' : ''}" data-seat="${index}">
@@ -275,6 +302,7 @@
   }
 
   function ownerOf(cell) {
+    if (M.paths && cell.home != null) return cell.home < view.players.length ? cell.home : -1;
     if (!M.homes || cell.home == null) return null;
     return view.players.findIndex(p => p.home === cell.home);
   }
@@ -290,6 +318,10 @@
     if (stake != null) return (stake + 1) + '号押';
     const own = { 飞跃: '进跑道', 渡劫: '3点过', 结缘: '双升', 心魔: '可转嫁', 转盘: '转一次', 猜拳: M.mode === 'maze' ? '抢秘宝' : '比输赢', 护符: '挡一次', 定身: '停一轮', 再掷: '再一次', 秘宝: '收集', 盲盒: '三选一', 幻境: '绕一圈' }[t];
     if (own) return own;
+    const more = { 干扰: '对手−2', 关卡: '3点过', 相会: '必停·同进', 藏身: '逃者藏', 搜捕: '追者扑', 转运: '掷骰定路', 雷区: '可甩雷', 均富: '平分', 快车: '下次+3', 突袭: '对手−3' }[t];
+    if (more) return more;
+    if (M.mode === 'escape' && cell.id === M.door) return '密道口';
+    if (M.mode === 'escape' && !['事件', '陷阱', '挑战', '追击'].includes(t)) return '+' + gain + '格';
     if (cell.milestone) return '抢先';
     if (M.mode === 'maze' && t !== '事件') return '宝印';
     if (cell.vaultDoor) return '宝库门';
@@ -331,7 +363,7 @@
     const home = owner != null && owner >= 0 ? ` data-owner="${owner}"` : '';
     const key = cell.portalKey || cell.exitKey;
     const portal = key ? ` data-portal="${key}"${cell.exitKey ? ' data-exit="1"' : ''}` : '';
-    const door = cell.vaultDoor ? ' data-door="1"' : '';
+    const door = cell.vaultDoor || (M.mode === 'escape' && cell.id === M.door) ? ' data-door="1"' : '';
     let num = cell.label;
     let title = `${area} ${cell.label} 号格 · ${type}`;
     if (cell.portalKey) { num = cell.portalKey; title = `${cell.ladder ? '云梯' : '传送入口'} ${cell.portalKey}`; }
@@ -339,7 +371,7 @@
     if (type === '入口' && owner >= 0) { num = owner + 1; title = (owner + 1) + ' 号的入口'; }
     if (cell.vaultDoor) title += ' · 库门';
     const dir = M.layout === 'free' || cell.ring === 'inner' ? ';--dir:' + headingOf(pos) + 'deg' : '';
-    const arrow = M.layout === 'free' && M.mode !== 'maze' && (pos === 1 || pos % 3 === 0) && !key && cell.next !== M.goal ? ' is-arrow' : '';
+    const arrow = M.layout === 'free' && M.mode !== 'maze' && M.mode !== 'clash' && cell.type !== '相会' && (pos === 1 || pos % 3 === 0) && !key && cell.next !== M.goal ? ' is-arrow' : '';
     const pad = M.pads ? view.players.findIndex(p => M.pads[p.home] === pos) : -1;
     const padAttr = pad >= 0 ? ` data-pad="${pad}"` : '';
     const stakeOwner = view.stakes?.[pos];
@@ -349,7 +381,7 @@
       <span class="adv-cell-name" aria-hidden="true">${type}</span>
       <span class="adv-cell-hint" aria-hidden="true">${hintOf(cell)}</span>
       ${tokensHtml}`;
-    return `<div class="${cls}${arrow}" data-pos="${pos}" data-kind="${kind}" data-ring="${cell.ring}"${cell.lane ? ` data-lane="${cell.lane}"` : ''}${home}${portal}${door}${padAttr}${stakeAttr} style="${cell.box ? spot(cell.box) : `grid-area:${cell.row}/${cell.col}`}${dir}" title="${title}" aria-label="${title}"${pick}>
+    return `<div class="${cls}${arrow}" data-pos="${pos}" data-kind="${kind}" data-ring="${cell.ring}"${cell.lane ? ` data-lane="${cell.lane}"` : ''}${home}${portal}${door}${padAttr}${stakeAttr} style="${cell.box ? spot(boxOf(cell)) : `grid-area:${cell.row}/${cell.col}`}${dir}" title="${title}" aria-label="${title}"${pick}>
       ${body}
     </div>`;
   }
@@ -389,6 +421,14 @@
         continue;
       }
       if (c.dream && c.next !== M.goal && !cellOf(c.next).dream) continue;
+      if (M.paths) {
+        if (c.home != null) {
+          if (c.home < view.players.length) line(c.id, c.next, '', `data-owner="${c.home}"`);
+          continue;
+        }
+        if (c.type === '相会') continue;
+      }
+      if (M.mode === 'clash' && c.next === M.goal) continue;
       const owner = c.ring === 'inner' ? ownerOf(c) : null;
       if (owner === -1) continue;
       if (c.next !== M.goal || !M.coins) {
@@ -402,6 +442,7 @@
         if (owner >= 0) line(c.id, home.entry, 'is-home', `data-owner="${owner}"`);
       }
     }
+    if (M.mode === 'escape') line(M.door, M.hideout, 'is-door');
     return `<svg class="adv-links" viewBox="0 0 700 900" preserveAspectRatio="none" aria-hidden="true">${seg.join('')}</svg>`;
   }
 
@@ -442,7 +483,7 @@
     const area = goal.box ? spot(goal.box) : 'grid-area:2/2/4/4';
     const sub = `${M.solo} 金币开库`;
     const label = M.layout === 'ring' ? M.name : M.coins || M.mode ? M.goalName : '终点';
-    const modeSub = M.mode === 'maze' ? `${M.need} 件秘宝` : M.mode === 'flight' ? '刚好踩中' : M.mode === 'realm' ? '渡过天劫' : '';
+    const modeSub = M.mode === 'escape' ? '逃者的出口' : M.mode === 'clash' ? '攻入对方大本营' : M.mode === 'maze' ? `${M.need} 件秘宝` : M.mode === 'flight' ? '刚好踩中' : M.mode === 'realm' ? '渡过天劫' : '';
     const core = `<div class="adv-cell adv-crown${route ? ' is-landing' : ''}${goal.box && goal.box[3] < 160 ? ' is-wide' : ''}" data-pos="${goal.id}" data-kind="goal" data-ring="goal" style="${area}" title="${label}" aria-label="${label}"${route ? ` data-action="choose" data-option="${route.id}" data-route="${route.id}" role="button" tabindex="0"` : ''}>
       <span class="adv-cell-icon" aria-hidden="true">${TILE_ICONS['终点']}</span>
       <span class="adv-crown-label">${label}</span>
@@ -453,7 +494,7 @@
     </div>`;
     if (M.layout === 'free') {
       const decor = M.decor.map(renderDecor).join('');
-      const cells = M.cells.filter(c => c.ring !== 'goal' && !(c.ring === 'inner' && ownerOf(c) === -1)).map(c => renderCell(c, byPos)).join('');
+      const cells = M.cells.filter(c => c.ring !== 'goal' && !((c.ring === 'inner' || M.paths) && ownerOf(c) === -1)).map(c => renderCell(c, byPos)).join('');
       const spun = showWheel && view.wheel != null && view.phase === 'playing'
         ? `<div class="adv-wheel-pop" aria-hidden="true">${wheelArt(view.wheel)}<b>${Adventure.WHEEL[view.wheel][1]}</b></div>` : '';
       return `<div class="adv-stage"><div class="adv-board is-free" data-map="${M.id}" role="region" aria-label="${M.name}棋盘">${renderTrack()}${decor}${cells}${core}${renderPortalTrace()}${spun}${M.mode === 'maze' && seat === view.currentPlayer && routeOptions().length ? `<div class="adv-route-left">还剩 ${view.choice.remaining} 步 · 选方向</div>` : ''}</div></div>`;
@@ -510,7 +551,7 @@
           ? `<button type="button" class="adv-boost-btn adv-item-btn" data-action="item"><b>${item[0]}</b><small>${item[1]}</small></button>`
           : actor.score >= Adventure.BOOST_COST
           ? `<button type="button" class="adv-boost-btn" data-action="boost"><b>借力 +1</b><small>${Adventure.BOOST_COST} 分</small></button>` : '';
-        const verb = actor.landed ? '掷骰推队友' : M.mode === 'flight' && !actor.position ? '掷骰起飞' : M.mode === 'realm' && cellOf(actor.position)?.type === '渡劫' ? '再闯天劫' : '投掷骰子';
+        const verb = actor.landed ? '掷骰推队友' : M.mode === 'flight' && !actor.position ? '掷骰起飞' : M.mode === 'realm' && cellOf(actor.position)?.type === '渡劫' ? '再闯天劫' : M.mode === 'lanes' && cellOf(actor.position)?.type === '关卡' ? '冲过关卡' : actor.rush ? '快车出发' : '投掷骰子';
         return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" data-action="roll">${DIE_ICON}<span>${verb}</span></button>${boost}</footer>`;
       }
       return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" disabled>${DIE_ICON}<span>等待 ${who} 投骰…</span></button></footer>`;
@@ -547,13 +588,13 @@
     </div>`;
   }
 
-  const hostileTile = tile => ['挑战', '追击', '决斗', '抓捕', '撞机'].includes(tile) || (tile === '心魔' && view.hex === 'pass-hex');
+  const hostileTile = tile => ['挑战', '追击', '决斗', '抓捕', '撞机', '追捕', '突袭', '雷区'].includes(tile) || (tile === '心魔' && view.hex === 'pass-hex');
 
   function stakeText() {
     const actor = view.players[view.currentPlayer];
     const link = view.players[view.link];
     const inner = (cellOf(actor.position)?.bonus || 0) + (actor.double ? 2 : 0);
-    const friend = actor.ally != null && actor.ally === view.link;
+    const friend = (actor.ally != null && actor.ally === view.link) || (M.mode === 'clash' && link && actor.team === link.team);
     const l = escape(link?.role || '');
     const tile = view.tile;
     if (tile === '事件') return `完成后全员 +2 分，并投票助推一人；跳过则全员 −1 分。`;
@@ -568,6 +609,11 @@
     if (tile === '撞机') return view.crash === 'hangar' ? `完成：把${l}打回机库，对方要重新起飞。` : `完成：${l} 退 2 格，你 +2 分。`;
     if (tile === '云梯') return `完成：跳到云梯 ${cellOf(actor.position)?.portalKey || ''} 的出口，${l} +1 格。`;
     if (tile === '心魔') return view.hex === 'pass-hex' ? `完成：心魔转给${l}，对方退 3 格。` : `完成：你 +2 格，${l} +1 分。`;
+    if (tile === '相会') return `完成：你和${l}各 +1 格。`;
+    if (tile === '突袭' || tile === '雷区') return `完成：${l} 退 3 格，你 +1 格。`;
+    if (tile === '追捕') return `完成：夺走${l} 1 颗红心（还剩 ${link.hearts} 颗）。`;
+    if (M.mode === 'escape') return hostileTile(tile) ? `完成：你 +${1 + inner} 格，${l} −1 格。` : `完成：你 +${1 + inner} 格，${l} +1 分。`;
+    if (M.mode === 'clash' && !friend && !hostileTile(tile)) return `完成：你 +${1 + inner} 格，${l} +1 分。`;
     if (M.mode === 'maze') return `完成：攒 1 枚宝印，满 2 枚换 1 件秘宝。${l} ${hostileTile(tile) && !friend ? '−' : '+'}1 分。`;
     if (tile === '抓捕') return `完成：你得 1 枚猎印并 +1 格，${l} 退 2 格 −1 分。`;
     if (tile === '挑战' || tile === '决斗') return friend
@@ -649,7 +695,7 @@
     const [a, b] = vote.pair;
     const inPair = vote.pair.includes(seat);
     const can = inPair && vote.mine == null;
-    const stake = M.mode === 'maze' ? '赢的人抢走 1 件秘宝；对方没有秘宝就停一轮。' : '赢的人 +2 格，输的人 −1 格。';
+    const stake = M.mode === 'maze' ? '赢的人抢走 1 件秘宝；对方没有秘宝就停一轮。' : M.mode === 'clash' ? '赢的人 +2 格，输的人 −2 格。' : '赢的人 +2 格，输的人 −1 格。';
     const hands = can ? `<div class="adv-hands">${Object.entries(Adventure.HANDS).map(([k, v]) =>
       `<button type="button" class="adv-pick adv-hand" data-action="vote" data-target="${k}"><i>${{ rock: '✊', paper: '✋', scissors: '✌️' }[k]}</i><span>${v}</span></button>`).join('')}</div>`
       : `<p class="adv-privacy-hint">${vote.mine ? '你已出拳，' : ''}等待${vote.pair.filter(i => !vote.voted.includes(i)).map(i => escape(view.players[i].role)).join('、')}出拳…</p>`;
@@ -745,13 +791,15 @@
     rulesFor = active;
     const map = Adventure.maps.find(m => m.id === active) || M;
     const own = map.rules.map(([k, v]) => `<li><strong>${k}</strong>：${v}</li>`).join('');
-    const shared = map.mode === 'maze' ? [['任务', '每完成一次任务攒 1 枚宝印，2 枚换 1 件秘宝。']] : map.coins ? [
+    const shared = map.mode === 'escape' ? [['任务', '完成任务自己前进；挑战和追击还会让对手后退 1 格。']] : map.mode === 'clash' ? [['任务', '真心话让自己前进，队友在场时带上队友；挑战和追击会击退对手。']] : map.mode === 'maze' ? [['任务', '每完成一次任务攒 1 枚宝印，2 枚换 1 件秘宝。']] : map.coins ? [
       ['事件 / 投票', '完成后全员 +2 分并投票送金币；投票格扣金币。'],
     ] : [
       ['任务', '真心或点名两人各 +1 格；挑战你 +1、对手 −1；自己挑对象追击，你 +2、对方 −2。'],
       ['互动', (map.homes ? '' : '结盟互相带动；') + '事件和投票让全员选一人进退 2 格；捷径 +2，陷阱 −2。'],
     ];
-    if (map.mode) shared.push(['道具格', '护符自动挡下一次后退或定身；定身让对手停一轮；再掷可以马上再走一次。']);
+    if (['flight', 'realm', 'maze', 'spiral'].includes(map.mode)) shared.push(['道具格', '护符自动挡下一次后退或定身；定身让对手停一轮；再掷可以马上再走一次。']);
+    else if (map.mode === 'escape') shared.push(['道具格', '再掷可以马上再走一次。']);
+    else if (map.mode) shared.push(['道具格', '护符自动挡下一次后退；再掷可以马上再走一次。']);
     shared.push(['通用', `花 ${Adventure.BOOST_COST} 分借力多走 1 步。任务随时可跳过，自己 −1 分、对方 +1 分。`]);
     box.innerHTML = `<p><strong>${map.name}</strong></p><ul>${own}${shared.map(([k, v]) => `<li><strong>${k}</strong>：${v}</li>`).join('')}</ul>`;
   }

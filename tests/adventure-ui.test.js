@@ -249,7 +249,7 @@ test('map picker starts each map on its own board', () => {
     h.clickAction('pick-map', { data: { map: map.id } });
     assert.match(h.board.innerHTML, new RegExp('进入' + map.name));
     h.clickAction('level');
-    const hidden = map.homes ? 6 : 0;
+    const hidden = map.homes ? 6 : map.paths ? map.cells.filter(c => c.home >= 2).length : 0;
     assert.equal((h.board.innerHTML.match(/<div class="adv-cell/g) || []).length, map.cells.length - hidden);
     if (map.layout === 'free') assert.match(h.board.innerHTML, new RegExp(`data-map="${map.id}"`));
     assert.doesNotMatch(h.board.innerHTML, /undefined|NaN/);
