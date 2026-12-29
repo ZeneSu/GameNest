@@ -36,9 +36,6 @@ function createHarness(fixedRolls = []) {
   const fields = {
     count: { value: '2' },
     level: { value: '1' },
-    adult: { checked: true },
-    willing: { checked: true },
-    canSkip: { checked: true },
   };
   const board = {
     innerHTML: '',
@@ -103,7 +100,7 @@ function createHarness(fixedRolls = []) {
 
   function clickAction(action, opts = {}) {
     const target = {
-      dataset: { action, ...(opts.seat !== undefined ? { seat: String(opts.seat) } : {}) },
+      dataset: { action, ...(opts.data || {}), ...(opts.seat !== undefined ? { seat: String(opts.seat) } : {}) },
       disabled: !!opts.disabled,
       closest(sel) { return sel === '[data-action]' ? this : null; },
     };
@@ -139,117 +136,152 @@ test('HTML and CSS enforce deep black/wine gold theme, single-row topbar, zero-s
   // Zero-scroll viewport shell during gameplay
   assert.match(css, /body\.adv-in-game\s*\{[\s\S]*?height:\s*100dvh;[\s\S]*?overflow:\s*hidden;/);
   assert.match(css, /\.adv-stage\s*\{[\s\S]*?overflow:\s*hidden;[\s\S]*?container-type:\s*size;/);
-  assert.match(css, /\.adv-board\s*\{[\s\S]*?repeat\(8,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(css, /\.adv-center\s*\{[\s\S]*?grid-area:\s*2 \/ 2 \/ 8 \/ 8;/);
+  assert.match(css, /\.adv-board\s*\{[\s\S]*?repeat\(11, minmax\(0, 1fr\)\) \/ repeat\(8, minmax\(0, 1fr\)\)/);
+  assert.match(css, /\.adv-inner\s*\{[\s\S]*?repeat\(5, minmax\(0, 1fr\)\)/);
 
   // Light theme overrides remain intact
   assert.match(css, /:root\[data-theme="light"\]/);
 });
 
-test('renderer renders 28 perimeter cells with ONLY index + icon, player badges, dice tray, and zero-scroll class', () => {
+function begin(h) {
+  h.clickAction('setup');
+  h.clickAction('level');
+}
+
+test('renderer draws an outer ring, two inner shortcuts and the crown, with labeled icon cells', () => {
   const h = createHarness([2, 5]);
   assert.equal(h.bodyClasses.has('adv-in-game'), false);
-
-  // Lobby -> Setup -> Level 1 -> Agree both players
   h.clickAction('setup');
   assert.equal(h.bodyClasses.has('adv-in-game'), false);
   h.clickAction('level');
-  h.clickAction('agree');
-  h.clickAction('agree');
-
-  // Now in playing phase -> zero-scroll active
   assert.equal(h.bodyClasses.has('adv-in-game'), true);
 
-  // Exactly 28 cells around the 8x8 perimeter (no interior coordinates)
-  const cellRegex = /<div class="adv-cell[^"]*" data-pos="(\d+)" data-kind="([^"]+)" style="grid-area:(\d+)\/(\d+)"[^>]*>([\s\S]*?)<\/div>/g;
+  const cellRegex = /<div class="adv-cell[^"]*" data-pos="(\d+)" data-kind="([^"]+)" data-ring="(outer|inner)"[^>]*style="grid-area:(\d+)\/(\d+)[^"]*"[^>]*>([\s\S]*?)<\/div>/g;
   const cells = [...h.board.innerHTML.matchAll(cellRegex)];
-  assert.equal(cells.length, 28);
-
-  const seenCoords = new Set();
-  for (let i = 0; i < cells.length; i++) {
-    const [, posStr, _kind, rStr, cStr, inner] = cells[i];
+  assert.equal(cells.length, 50);
+  const seen = new Set();
+  cells.forEach(([, posStr, , ring, rStr, cStr, inner], i) => {
     const pos = Number(posStr);
-    const r = Number(rStr);
-    const c = Number(cStr);
+    const [r, c] = [Number(rStr), Number(cStr)];
     assert.equal(pos, i + 1);
-    assert.ok(r === 1 || r === 8 || c === 1 || c === 8, `pos ${pos} must lie on 8x8 perimeter, got ${r}/${c}`);
-    assert.ok(!seenCoords.has(`${r}/${c}`), `duplicate coordinate ${r}/${c}`);
-    seenCoords.add(`${r}/${c}`);
-
-    // Cell contains index span + SVG icon, and ONLY its index numeral as visible text
-    assert.match(inner, new RegExp(`<span class="adv-cell-num">${pos}</span>`));
+    if (ring === 'outer') assert.ok(r === 1 || r === 11 || c === 1 || c === 8, `pos ${pos} on outer ring`);
+    else assert.ok(r === 1 || r === 5 || c === 1 || c === 5, `pos ${pos} on inner ring`);
+    assert.ok(!seen.has(`${ring}/${r}/${c}`));
+    seen.add(`${ring}/${r}/${c}`);
+    const label = Adventure.board[pos - 1].label;
     assert.match(inner, /<span class="adv-cell-icon" aria-hidden="true"><svg /);
     const visibleText = inner.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').trim();
-    assert.equal(visibleText, String(pos), `tile ${pos} should display only index numeral, got "${visibleText}"`);
-  }
-
-  // Start dock shows both player piece badges at pos 0, and HUD shows both players
+    const type = Adventure.board[pos - 1].type;
+    assert.match(inner, new RegExp(`<span class="adv-cell-name" aria-hidden="true">${type}</span>`));
+    const hint = inner.match(/<span class="adv-cell-hint" aria-hidden="true">([^<]+)<\/span>/)[1];
+    assert.equal(visibleText.replace(/\s+/g, ''), `${label}${type}${hint}`.replace(/\s+/g, ''));
+  });
+  assert.match(h.board.innerHTML, new RegExp(`data-pos="${Adventure.GOAL}" data-kind="goal"`));
+  assert.equal((h.board.innerHTML.match(/class="adv-bridge"/g) || []).length, 4);
   assert.match(h.board.innerHTML, /class="adv-hud"/);
   assert.match(h.board.innerHTML, /class="adv-start-dock"/);
-  assert.match(h.board.innerHTML, /data-seat="0"/);
-  assert.match(h.board.innerHTML, /data-seat="1"/);
-
-  // Center dice tray + bottom gold roll button exist
   assert.match(h.board.innerHTML, /class="adv-dice-tray is-clickable" data-action="roll"/);
-  assert.match(h.board.innerHTML, /class="adv-die" data-face="6"/);
   assert.match(h.board.innerHTML, /<footer class="adv-dock"><button type="button" class="adv-roll-btn" data-action="roll"/);
 });
 
-test('rolling via nested button click updates dice tray face/pips, moves badge, and pops up task modal with peek & reveal', () => {
-  const h = createHarness([2, 5]);
-  h.clickAction('setup');
-  h.clickAction('level');
-  h.clickAction('agree');
-  h.clickAction('agree');
-
-  // Click nested icon inside roll button -> rolls 2 -> lands on pos 2 (真心)
+test('rolling shows the linked partner card, then route choice and paired moves', () => {
+  const h = createHarness([2, 3]);
+  begin(h);
   h.clickAction('roll', { nested: true });
 
-  // Die tray shows face 2 with exactly 2 pips and rolling class
   const dieMatch = h.board.innerHTML.match(/<div class="adv-die is-rolling" data-face="(\d+)"[^>]*>([\s\S]*?)<\/div>/);
-  assert.ok(dieMatch, 'die should roll and show face');
   assert.equal(dieMatch[1], '2');
   assert.equal((dieMatch[2].match(/<i><\/i>/g) || []).length, 2);
-
-  // Seat 0 badge moved onto cell 2
-  const cell2 = h.board.innerHTML.match(/data-pos="2"[^>]*>([\s\S]*?)<\/div>/)[1];
-  assert.match(cell2, /adv-token" data-seat="0"/);
-
-  // Task modal popped up with privacy shield before reveal
-  assert.match(h.board.innerHTML, /class="adv-modal-backdrop"/);
-  assert.match(h.board.innerHTML, /role="dialog" aria-modal="true"/);
+  assert.match(h.board.innerHTML.match(/data-pos="2"[^>]*>([\s\S]*?)<\/div>/)[1], /adv-token" data-seat="0"/);
   assert.match(h.board.innerHTML, /请把手机交给/);
   assert.doesNotMatch(h.board.innerHTML, /class="adv-task-card"/);
 
-  // Minimize modal to inspect board, then reopen via bottom dock button
   h.clickAction('minimize-task');
   assert.doesNotMatch(h.board.innerHTML, /class="adv-modal-backdrop"/);
-  assert.match(h.board.innerHTML, /data-action="open-task"/);
   h.clickAction('open-task');
-  assert.match(h.board.innerHTML, /class="adv-modal-backdrop"/);
-
-  // Reveal card text in modal, then complete -> closes modal, advances seat 0 to pos 3 (+1)
   h.clickAction('reveal');
   assert.match(h.board.innerHTML, /class="adv-task-card"/);
+  assert.match(h.board.innerHTML, /class="adv-stake"/);
   h.clickAction('complete');
   assert.doesNotMatch(h.board.innerHTML, /class="adv-modal-backdrop"/);
-  const cell3 = h.board.innerHTML.match(/data-pos="3"[^>]*>([\s\S]*?)<\/div>/)[1];
-  assert.match(cell3, /adv-token" data-seat="0"/);
+  assert.match(h.board.innerHTML.match(/data-pos="3"[^>]*>([\s\S]*?)<\/div>/)[1], /adv-token" data-seat="0"/);
+  assert.match(h.board.innerHTML.match(/data-pos="1"[^>]*>([\s\S]*?)<\/div>/)[1], /adv-token" data-seat="1"/);
 
-  // Seat 1 rolls 5 -> lands on pos 5 (捷径 +2 -> pos 7); state.die is null but renderer infers die face 5!
+  // Seat 1 rolls 3 from cell 1, stopping at the gate with one step left.
   h.clickAction('roll');
-  const dieMatch2 = h.board.innerHTML.match(/<div class="adv-die is-rolling" data-face="(\d+)"[^>]*>([\s\S]*?)<\/div>/);
-  assert.ok(dieMatch2, 'shortcut roll should still animate die tray');
-  assert.equal(dieMatch2[1], '5');
-  assert.equal((dieMatch2[2].match(/<i><\/i>/g) || []).length, 5);
-  const cell7 = h.board.innerHTML.match(/data-pos="7"[^>]*>([\s\S]*?)<\/div>/)[1];
-  assert.match(cell7, /adv-token" data-seat="1"/);
+  assert.match(h.board.innerHTML, /<div class="adv-die is-rolling" data-face="3"/);
+  assert.match(h.board.innerHTML, /adv-route-btn" data-action="choose" data-option="inner"/);
+  assert.match(h.board.innerHTML, /data-option="outer" data-route="outer" role="button"/);
+  h.clickAction('choose', { data: { option: 'inner' } });
+  const entry = Adventure.branches[0].entry;
+  assert.match(h.board.innerHTML, new RegExp(`data-pos="${entry}"[^<]*>[\\s\\S]*?adv-token" data-seat="1"`));
 
-  // Freeze removes zero-scroll class and hides board; resume restores it
   h.freeze.onclick();
   assert.equal(h.bodyClasses.has('adv-in-game'), false);
   assert.match(h.board.innerHTML, /游戏已暂停/);
   h.freeze.onclick();
   assert.equal(h.bodyClasses.has('adv-in-game'), true);
   assert.match(h.board.innerHTML, /class="adv-board"/);
+});
+
+test('pass-and-play voting hands each voter their own turn', () => {
+  const h = createHarness([4]);
+  h.board.onchange({ target: { id: 'count', value: '3' } });
+  begin(h);
+  h.clickAction('roll');
+  h.clickAction('choose', { data: { option: 'outer' } });
+  h.clickAction('complete');
+  assert.match(h.board.innerHTML, /投票 · 助推/);
+  h.clickAction('vote', { data: { target: '1' } });
+  assert.match(h.board.innerHTML, /绿帽夫 投票/);
+  h.clickAction('vote', { data: { target: '2' } });
+  assert.match(h.board.innerHTML, /单男 投票/);
+  h.clickAction('vote', { data: { target: '1' } });
+  assert.match(h.board.innerHTML, /投票结果：绿帽夫 \+2 格/);
+  assert.match(h.board.innerHTML, /data-action="roll"/);
+});
+
+test('map picker starts each map on its own board', () => {
+  for (const map of Adventure.maps) {
+    const h = createHarness([3]);
+    h.clickAction('setup');
+    assert.equal((h.board.innerHTML.match(/data-action="pick-map"/g) || []).length, Adventure.maps.length);
+    h.clickAction('pick-map', { data: { map: map.id } });
+    assert.match(h.board.innerHTML, new RegExp('进入' + map.name));
+    h.clickAction('level');
+    const hidden = map.homes ? 8 : map.paths ? map.cells.filter(c => c.home >= 2).length : 0;
+    assert.equal((h.board.innerHTML.match(/<div class="adv-cell/g) || []).length, map.cells.length - hidden);
+    if (map.layout === 'free') assert.match(h.board.innerHTML, new RegExp(`data-map="${map.id}"`));
+    assert.doesNotMatch(h.board.innerHTML, /undefined|NaN/);
+    h.clickAction('roll');
+    assert.doesNotMatch(h.board.innerHTML, /undefined|NaN/);
+  }
+});
+
+test('lobby offers four play modes and party mode lets the host pick up to eight players', () => {
+  const h = createHarness([2]);
+  for (const name of ['情侣', '情侣+单', '2对情侣', '聚会玩法']) assert.ok(h.board.innerHTML.includes(name), name);
+  h.board.onchange({ target: { id: 'count', value: '4' } });
+  assert.match(h.board.innerHTML, /蓝妻/);
+  h.board.onchange({ target: { id: 'count', value: 'party' } });
+  assert.match(h.board.innerHTML, /id="party-count"/);
+  h.board.onchange({ target: { id: 'party-count', value: '8' } });
+  begin(h);
+  assert.equal((h.board.innerHTML.match(/class="adv-player-chip/g) || []).length, 8);
+  assert.match(h.board.innerHTML, /adv-hud is-compact is-crowd/);
+  h.clickAction('roll');
+  assert.doesNotMatch(h.board.innerHTML, /undefined|NaN/);
+});
+
+test('pass-and-play lets the linked player decline a task', () => {
+  const h = createHarness([2]);
+  h.board.onchange({ target: { id: 'count', value: '3' } });
+  begin(h);
+  h.clickAction('roll');
+  h.clickAction('reveal');
+  assert.match(h.board.innerHTML, /偷情时刻/);
+  assert.match(h.board.innerHTML, /单男婉拒/);
+  assert.match(h.board.innerHTML, /绿帽夫婉拒/);
+  h.clickAction('decline', { data: { seat: '1' } });
+  assert.match(h.board.innerHTML, /绿帽夫 婉拒了这张卡/);
 });

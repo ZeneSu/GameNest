@@ -479,7 +479,7 @@ test('4. hero carousel syncs with couple/swap mode switch and hides during categ
   const swapCarousel = featureCarousel.querySelector('.party-feature-carousel');
   assert.equal(swapCarousel.dataset.activeIndex, '1', 'active slide index should persist across mode toggle');
   assert.match(featureCarousel.innerHTML, /href="\/adventure\.html\?mode=swap"/);
-  assert.match(featureCarousel.querySelectorAll('.party-feature-meta')[1].textContent, /2–4 人/);
+  assert.match(featureCarousel.querySelectorAll('.party-feature-meta')[1].textContent, /2–8 人/);
 
   // Switch back to couple mode
   coupleBtn.click();

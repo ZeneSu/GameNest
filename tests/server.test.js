@@ -3,11 +3,11 @@ const assert = require('node:assert/strict');
 const { LAUNCHED_GAMES } = require('../games/lib/launch');
 const adventure = require('../games/adventure');
 
-test('adventure is registered for 2–4 player rooms', () => {
+test('adventure is registered for 2–8 player rooms', () => {
   assert.equal(adventure.name, 'adventure');
   assert.ok(LAUNCHED_GAMES.has(adventure.name));
   assert.equal(adventure.minPlayers, 2);
-  assert.equal(adventure.maxPlayers, 4);
+  assert.equal(adventure.maxPlayers, 8);
   for (const method of ['createState', 'initGame', 'handleMove', 'playerView']) {
     assert.equal(typeof adventure[method], 'function');
   }
@@ -64,7 +64,23 @@ test('adventure resumes a valid seat and rejects removed tokens without reservin
   const stale = await connect();
   await request(stale, 'join_room', data, 'error');
   await request(stale, 'join_room', { roomId, resumeToken: 'expired', invite: true }, 'error');
-  const replacement = await request(await connect(), 'join_room', { roomId }, 'room_joined');
+  const second = await connect();
+  const replacement = await request(second, 'join_room', { roomId }, 'room_joined');
   assert.equal(replacement.players.length, 2);
   assert.equal(replacement.playerIndex, playerIndex);
+
+  // The party mode seats up to eight players in one room.
+  await request(host, 'set_option', { key: 'play', value: 'party' }, 'room_update');
+  await request(host, 'set_option', { key: 'count', value: 8 }, 'room_update');
+  const guests = [second];
+  while (guests.length < 7) {
+    const ws = await connect();
+    await request(ws, 'join_room', { roomId }, 'room_joined');
+    guests.push(ws);
+  }
+  await request(await connect(), 'join_room', { roomId }, 'error');
+  for (const ws of guests) await request(ws, 'player_ready', {}, 'room_update');
+  const started = await request(host, 'start_game', {}, 'game_started');
+  assert.equal(started.state.play, 'party');
+  assert.equal(started.state.players.length, 8);
 });

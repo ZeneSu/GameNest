@@ -303,9 +303,13 @@ app.get('/network-info', (req, res) => {
 
 // 调试接口默认关闭：/api/debug/room/:id 会 dump 原始 state（绕过 playerView，
 // 暴露所有玩家手牌），forceWin 还能直接改判胜负。本地排查用 GAMENEST_DEBUG=1 node server.js 开启。
-const DEBUG_API = process.env.GAMENEST_DEBUG === '1';
+// 只接受本机直连请求；生产环境一律关闭。
+const DEBUG_API = process.env.GAMENEST_DEBUG === '1' && process.env.NODE_ENV !== 'production';
 app.use('/api/debug', (req, res, next) => {
-  if (!DEBUG_API) return res.status(404).json({ error: 'not found' });
+  const peer = req.socket.remoteAddress || '';
+  const loopback = peer === '::1' || /^(::ffff:)?127\./.test(peer);
+  const proxied = req.headers['x-forwarded-for'] || req.headers.forwarded || req.headers['x-real-ip'];
+  if (!DEBUG_API || !loopback || proxied) return res.status(404).json({ error: 'not found' });
   next();
 });
 
