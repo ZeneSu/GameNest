@@ -29,7 +29,7 @@ function initGame(state, count) {
     deck: activeCards.filter(card => card.level === level),
     players: roleLabels.map((role, seat) => ({ role, seat, score: 0, points: 0 }))
   });
-  enter(state, 'consent');
+  deal(state);
 }
 
 function enter(state, phase) {
@@ -110,13 +110,7 @@ function submit(state, actor, move) {
   const player = state.players[actor];
   if (player.submitted) return false;
   const entry = state.privateBySeat[actor];
-  if (state.phase === 'consent') {
-    if (move.action === 'skip') {
-      finish(state, '未达成全员同意，本局结束');
-      return true;
-    }
-    if (move.action !== 'agree') return false;
-  } else if (move.action === 'skip') {
+  if (move.action === 'skip') {
     if (state.phase === 'draft') entry.skipped = true;
     else entry.skippedVote = true;
   } else if (state.phase === 'draft') {
@@ -133,7 +127,6 @@ function submit(state, actor, move) {
   player.submitted = true;
   state.currentPlayer = state.players.findIndex(p => !p.submitted);
   if (state.currentPlayer >= 0) state.handoff = state.shared;
-  else if (state.phase === 'consent') deal(state);
   else if (state.phase === 'draft') publish(state);
   else settle(state);
   return true;
@@ -180,7 +173,6 @@ function playerView(state, seat) {
     seat, score, points, ...(revealed ? { role } : {}), ...(viewer && seat === actor ? { submitted } : {})
   }));
   let mine = null;
-  if (visible && phase === 'consent') mine = { role: viewer.role };
   if (visible && (phase === 'draft' || phase === 'vote')) {
     mine = { roleSecret: state.privateBySeat[actor].roleSecret,
       text: state.card.text, hint: state.card.hint,

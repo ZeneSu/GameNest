@@ -133,13 +133,9 @@ const Adventure = (() => {
     } else if (state.phase === 'setup') {
       if (move.action === 'level' && seat === 0 && state.level === null && [1, 2, 3].includes(move.level)) {
         state.level = move.level;
-      } else if (move.action === 'agree' && state.level && !player.agreed &&
-          move.adult === true && move.willing === true && move.canSkip === true) {
-        player.agreed = true;
-        if (state.players.every(p => p.agreed)) {
-          state.phase = 'playing';
-          state.step = 'roll';
-        }
+        for (const p of state.players) p.agreed = true;
+        state.phase = 'playing';
+        state.step = 'roll';
       } else return invalid;
     } else if (state.step === 'card' && state.card.type === '事件' && move.action === 'skip') {
       resolve(state, player, false);

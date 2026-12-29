@@ -37,21 +37,10 @@
   }
 
   function setup() {
-    const player = view.players[seat];
-    if (!view.level) {
-      if (seat !== 0) return '<section>等待 1 号选择强度等级</section>';
-      return `<section><h1>选择强度等级</h1><p>所有人确认后开始，仅抽取所选等级的卡牌。</p>
-        <label>强度<select id="level">${levels.map((title, i) => `<option value="${i + 1}">L${i + 1} · ${title}</option>`).join('')}</select></label>
-        ${button('level', '确认等级')}</section>`;
-    }
-    const ready = view.players.filter(p => p.agreed).length;
-    const info = `<p>L${view.level} · ${levels[view.level - 1]} · 已确认 ${ready} / ${view.players.length}</p>`;
-    if (!player || player.agreed) return `<section>${info}等待其他玩家确认</section>`;
-    return `<section><h1>${local ? '请传给 ' : ''}${seat + 1} 号 · ${player.role}</h1>${info}
-      <label><input type="checkbox" id="adult">我已满 18 岁</label>
-      <label><input type="checkbox" id="willing">我了解角色设定，自愿参与</label>
-      <label><input type="checkbox" id="canSkip">我知道可以随时跳过或暂停</label>
-      ${button('agree', '本人确认')}</section>`;
+    if (seat !== 0) return '<section>等待 1 号选择强度等级</section>';
+    return `<section><h1>选择强度等级</h1><p>选定等级后直接开局，仅抽取所选等级的卡牌。</p>
+      <label>强度<select id="level">${levels.map((title, i) => `<option value="${i + 1}">L${i + 1} · ${title}</option>`).join('')}</select></label>
+      ${button('level', '确认等级并开始')}</section>`;
   }
 
   function lane(p, index) {
@@ -114,8 +103,6 @@
   function render() {
     freeze.hidden = !['setup', 'playing'].includes(view.phase) || seat < 0;
     const frozen = view.frozenBy != null;
-    const draft = room && view.phase === 'setup' && !frozen
-      ? [...root.querySelectorAll('input:checked')].map(input => input.id) : [];
     freeze.disabled = frozen && view.frozenBy !== seat;
     freeze.textContent = frozen ? '继续游戏' : '暂停一下';
     if (frozen) {
@@ -126,10 +113,6 @@
       if (count) count.value = targetCount;
     } else if (view.phase === 'setup') {
       root.innerHTML = setup();
-      for (const id of draft) {
-        const input = document.getElementById(id);
-        if (input) input.checked = true;
-      }
     } else {
       root.innerHTML = `<section>${view.notice ? '<p>' + view.notice + '</p>' : ''}${turn()}</section>
         ${view.players.map(lane).join('')}
@@ -143,7 +126,7 @@
 
   function updateLocal() {
     if (local.frozenBy !== null) seat = local.frozenBy;
-    else if (local.phase === 'setup') seat = local.players.findIndex(p => !p.agreed);
+    else if (local.phase === 'setup') seat = 0;
     else seat = local.currentPlayer;
     view = Adventure.playerView(local, seat);
     revealed = false;
@@ -183,17 +166,6 @@
     if (room && action === 'start' && !PartyUI.begin('正在开局')) return;
     if (action === 'start') return send('start_game');
     if (action === 'level') return move(action, { level: Number(document.getElementById('level').value) });
-    if (action === 'agree') {
-      const consent = {};
-      for (const id of ['adult', 'willing', 'canSkip']) {
-        consent[id] = document.getElementById(id).checked;
-        if (!consent[id]) {
-          status.textContent = '请由本人逐项确认后继续。';
-          return;
-        }
-      }
-      return move(action, consent);
-    }
     if (action === 'reveal') {
       revealed = true;
       return render();

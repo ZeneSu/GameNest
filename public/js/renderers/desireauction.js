@@ -11,10 +11,10 @@
   let view = DesireAuction.createState();
   let socket;
   let rounds = 10;
+  let lobbyLevel = 3;
+  let disabledTags = new Set();
   let concealed = false;
   let offlineSeat = null;
-  let consentDraft = new Set();
-  let consentLevel = 1;
 
   function select(id, label, values, selected) {
     return `<label>${label}<select id="${id}">${values.map(([value, text]) =>
@@ -30,10 +30,16 @@
     return !!local || !!roster.find(p => p.index === seat)?.isHost;
   }
 
+  function tagCheck(tag) {
+    return `<label><input type="checkbox" id="tag-${tag}" ${disabledTags.has(tag) ? 'checked' : ''}>${tag}</label>`;
+  }
+
   function lobby() {
     const roundsSelect = select('rounds', '轮数', [5, 10, 15].map(n => [n, n]), rounds);
-    if (local) return `<section><h1>同屏传机</h1><p>18+ · 每人 100 欲望币，轮流竞拍私密任务。</p>
-      ${select('count', '人数', [2, 3, 4].map(n => [n, n]), 2)}${roundsSelect}${button('setup', '分配角色')}</section>`;
+    const levelSelect = select('level', '尺度上限', levels.map((name, i) => [i + 1, name]), lobbyLevel);
+    const tagsField = `<fieldset><legend>禁用标签（可选）</legend>${DesireAuction.tags.map(tagCheck).join('')}</fieldset>`;
+    if (local) return `<section><h1>同屏传机</h1><p>每人 100 欲望币，轮流竞拍私密任务。</p>
+      ${select('count', '人数', [2, 3, 4].map(n => [n, n]), 2)}${roundsSelect}${levelSelect}${tagsField}${button('setup', '开始拍卖')}</section>`;
     const me = roster.find(p => p.index === seat);
     const list = roster.map(p => {
       const label = p.isHost ? '房主' : p.ready ? '已准备' : '待准备';
@@ -42,25 +48,9 @@
       return `<p>${PartyUI.avatar(p.index, p.name, roster)} ${p.index + 1} 号 · ${label}${p === me ? ' · 我' : ''}${p.connected ? '' : ' · 离线'} ${remove}</p>`;
     }).join('');
     const canStart = roster.length >= 2 && roster.length <= 4 && roster.every(p => p.connected && (p.ready || p.isHost));
-    const controls = isHost() ? roundsSelect + button('start', '分配角色', !canStart)
-      : `<p>本局 ${rounds} 轮</p>` + button('ready', me?.ready ? '取消准备' : '准备', !me);
-    return `<section><h1>房间 ${room} · ${PartyUI.range('desireauction')}</h1><p>在大厅输入房号加入 · 仅限 18+</p>${list}${controls}</section>`;
-  }
-
-  function check(id, text) {
-    return `<label><input type="checkbox" id="${id}" ${consentDraft.has(id) ? 'checked' : ''}>${text}</label>`;
-  }
-
-  function consent() {
-    const player = view.players[seat];
-    const confirmed = view.players.filter(p => p.agreed).length;
-    const progress = `<p>已确认 ${confirmed} / ${view.players.length}</p>`;
-    if (!player || player.agreed) return `<section><h1>等待全员确认</h1>${progress}</section>`;
-    return `<section><h1>${local ? '请传给 ' : ''}${player.role}本人确认</h1>${progress}
-      ${check('adult', '我已满 18 岁')}${check('willing', '我自愿参与，知道可以跳过或暂停')}
-      ${select('level', '尺度上限', levels.map((name, i) => [i + 1, name]), consentLevel)}
-      <fieldset><legend>禁用标签</legend>${DesireAuction.tags.map(tag => check('tag-' + tag, tag)).join('')}</fieldset>
-      <p>任一人禁用的标签均会排除。尺度采用全员最低上限。</p>${button('agree', '本人确认')}</section>`;
+    const controls = isHost() ? roundsSelect + levelSelect + tagsField + button('start', '开始拍卖', !canStart)
+      : `<p>本局 ${rounds} 轮 · 尺度上限 ${levels[lobbyLevel - 1]}${disabledTags.size ? ' · 禁用 ' + [...disabledTags].join('、') : ''}</p>` + button('ready', me?.ready ? '取消准备' : '准备', !me);
+    return `<section><h1>房间 ${room} · ${PartyUI.range('desireauction')}</h1><p>在大厅输入房号加入</p>${list}${controls}</section>`;
   }
 
   function bidding() {
@@ -126,7 +116,7 @@
       ? `<section>${button('restart', local ? '再玩一局' : '返回房间', false, true)}</section>` : '';
     const content = frozen
       ? `<section><h1>已暂停</h1><p>拍品已隐藏。</p>${canResolve ? button('end', '和平结束', false, true) : ''}</section>`
-      : view.phase === 'lobby' ? lobby() : view.phase === 'consent' ? consent() : play();
+      : view.phase === 'lobby' ? lobby() : play();
     root.innerHTML = content + seatDecision + again;
   }
 
@@ -163,10 +153,14 @@
     if (target.id === 'rounds') {
       rounds = Number(target.value);
       if (room) send('set_option', { key: 'rounds', value: rounds });
-    } else if (target.id === 'level') consentLevel = Number(target.value);
-    else if (target.type === 'checkbox') {
-      if (target.checked) consentDraft.add(target.id);
-      else consentDraft.delete(target.id);
+    } else if (target.id === 'level') {
+      lobbyLevel = Number(target.value);
+      if (room) send('set_option', { key: 'level', value: lobbyLevel });
+    } else if (target.type === 'checkbox' && target.id.startsWith('tag-')) {
+      const tag = target.id.slice(4);
+      if (target.checked) disabledTags.add(tag);
+      else disabledTags.delete(tag);
+      if (room) send('set_option', { key: 'disabled', value: DesireAuction.tags.filter(t => disabledTags.has(t)) });
     }
   };
   root.onclick = ({ target }) => {
@@ -174,7 +168,8 @@
     if (!action) return;
     if (action === 'setup') {
       local._mode = activeMode;
-      DesireAuction.initGame(local, Number(document.getElementById('count').value), rounds, activeMode);
+      local._options = { rounds, level: lobbyLevel, disabled: DesireAuction.tags.filter(t => disabledTags.has(t)), mode: activeMode };
+      DesireAuction.initGame(local, Number(document.getElementById('count').value), rounds, activeMode, browserRandomInt);
       return updateLocal();
     }
     if (action === 'restart') {
@@ -189,21 +184,6 @@
     if (action === 'ready') return send('player_ready');
     if (room && action === 'start' && !PartyUI.begin('正在开局')) return;
     if (action === 'start') return send('start_game');
-    if (action === 'agree') {
-      const adult = consentDraft.has('adult');
-      const willing = consentDraft.has('willing');
-      if (!adult || !willing) {
-        status.textContent = '请由本人勾选全部确认项。';
-        return;
-      }
-      const disabled = DesireAuction.tags.filter(tag => consentDraft.has('tag-' + tag));
-      const level = consentLevel;
-      if (local) {
-        consentDraft.clear();
-        consentLevel = 1;
-      }
-      return move(action, { adult, willing, level, disabled });
-    }
     if (action === 'reveal' || action === 'unmask') concealed = false;
     if (action === 'unmask') return render();
     if (action.startsWith('bid-')) return move('bid', { amount: view.price + Number(action.slice(4)) });
@@ -263,8 +243,6 @@
       }
       if (msg.type === 'room_update' && msg.phase === 'lobby' && view.phase !== 'lobby') {
         view = DesireAuction.createState();
-        consentDraft.clear();
-        consentLevel = 1;
         offlineSeat = null;
       }
       if (msg.type === 'seat_waiting' && msg.reason === 'away' && Number.isInteger(msg.index) &&
@@ -272,15 +250,15 @@
       if (msg.type === 'seat_waiting_over' && msg.index === offlineSeat) offlineSeat = null;
       if (['room_joined', 'player_index_updated'].includes(msg.type)) seat = msg.playerIndex;
       if (msg.players) roster = msg.players;
-      if (msg.options) rounds = [5, 10, 15].includes(msg.options.rounds) ? msg.options.rounds : 10;
+      if (msg.options) {
+        rounds = [5, 10, 15].includes(msg.options.rounds) ? msg.options.rounds : 10;
+        lobbyLevel = [1, 2, 3].includes(msg.options.level) ? msg.options.level : 3;
+        disabledTags = new Set(Array.isArray(msg.options.disabled) ? msg.options.disabled : []);
+      }
       if (msg.type === 'host_changed') {
         roster = roster.map(p => ({ ...p, isHost: p.index === msg.hostIndex }));
       }
       if (['room_joined', 'game_started', 'game_state'].includes(msg.type)) {
-        if (msg.state?.phase === 'consent' && view.phase !== 'consent') {
-          consentDraft.clear();
-          consentLevel = 1;
-        }
         view = msg.state || DesireAuction.createState();
         status.textContent = '';
       }

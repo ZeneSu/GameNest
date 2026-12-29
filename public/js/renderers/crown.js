@@ -1,7 +1,7 @@
 (() => {
   const local = document.getElementById('royalLocal');
   const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
-  const consent = '<p class="royal-note">18+ · 仅限自愿成年人扮演虚构角色。互动前先征得同意，任何人都可跳过或暂停。</p>';
+  const consent = '<p class="royal-note">互动前先征得同意，任何人都可跳过或暂停。</p>';
   const art = '<img src="/assets/party/crown.webp" alt="">';
   const table = {};
   let root = local;
@@ -118,18 +118,29 @@
     if (freezeBtn) freezeBtn.hidden = true;
     const initialCount = savedCount || 2;
     const initialCap = savedCap || 'light';
-    root.innerHTML = `<section class="royal royal-setup">
-      <header>${art}<h1>国王游戏</h1><strong>${isCouple ? '情侣模式 · 同屏传机' : '情侣 / 绿帽版 · 同屏传机'}</strong>
+    root.innerHTML = `<section class="royal royal-shell royal-setup">
+      <div class="royal-stage royal-card-panel">
+        <span class="royal-eyebrow">KING'S GAME · 烛光小聚</span>
+        <div class="royal-emblem">${art}</div>
+        <h1>国王游戏</h1>
+        <strong class="royal-edition">${isCouple ? '情侣模式 · 同屏传机' : '情侣 / 绿帽版 · 同屏传机'}</strong>
         <p>每人一枚暗号，另抽一位国王。<br>国王盲点两个号码，也可能点到自己。</p>
-      </header>
-      <div>
+        <div class="royal-steps">
+          <span class="royal-step-pill"><b>01</b>秘密抽签</span>
+          <span class="royal-step-pill"><b>02</b>国王盲点</span>
+          <span class="royal-step-pill"><b>03</b>揭晓互动</span>
+        </div>
+        ${consent}
+      </div>
+      <aside class="royal-config royal-card-panel">
+        <h2 class="royal-panel-title">对局配置<span>SETUP</span></h2>
         <label>参与人数<select id="royalCount"><option value="2"${initialCount === 2 ? ' selected' : ''}>2 人${isCouple ? '' : ' · 情侣'}</option>
           <option value="3"${initialCount === 3 ? ' selected' : ''}>3 人${isCouple ? '' : ' · 绿帽'}</option><option value="4"${initialCount === 4 ? ' selected' : ''}>4 人${isCouple ? '' : ' · 绿帽'}</option></select></label>
         <div id="royalNames"></div>
         <label>全员上限<select id="royalCap"><option value="light"${initialCap === 'light' ? ' selected' : ''}>轻松 · 隔空</option>
           <option value="medium"${initialCap === 'medium' ? ' selected' : ''}>进阶 · 轻触</option><option value="heavy"${initialCap === 'heavy' ? ' selected' : ''}>挑战 · 拥吻</option></select></label>
-        ${consent}<button class="royal-gold">全员同意，开始抽签</button>
-      </div></section>`;
+        <button class="royal-gold">全员同意，开始抽签</button>
+      </aside></section>`;
     const count = root.querySelector('#royalCount');
     const capSelect = root.querySelector('#royalCap');
     if (savedCount) count.value = String(savedCount);
@@ -212,9 +223,9 @@
     return `<h2>国王下令</h2><p>你的号码也在其中，揭晓前保密。</p>
       <div class="royal-pair"><label>甲<select id="royalA">${options(0)}</select></label>
         <label>乙<select id="royalB">${options(1)}</select></label></div>
-      ${Crown.templates(view.roles.length, view.cap, currentMode()).map(card =>
+      <div class="royal-orders">${Crown.templates(view.roles.length, view.cap, currentMode()).map(card =>
         `<button class="royal-order" data-action="issue" data-id="${card.id}">
-          <b>${levels[card.level]}</b>${card.text.replace('{A}', '甲').replace('{B}', '乙')}</button>`).join('')}`;
+          <b>${levels[card.level]}</b><span>${card.text.replace('{A}', '甲').replace('{B}', '乙')}</span></button>`).join('')}</div>`;
   }
 
   function seatFor(number) {
@@ -237,12 +248,20 @@
         : called
           ? '<p class="royal-note">双方当面确认后，任一被点中者点击即可结束本轮。</p>'
           : '<p class="royal-note">等待被点中的双方当面确认完成，或任意玩家跳过本轮。</p>';
-      return `<h2>揭晓时刻</h2><div class="royal-card">${text}</div><p>${reveal}</p>${confirmHint}
+      return `<h2>揭晓时刻</h2><div class="royal-card">${text}</div><p class="royal-reveal-list">${reveal}</p>${confirmHint}
         ${called ? '<button class="royal-gold" data-action="complete">确认本轮完成</button>' : ''}`;
     }
     const title = { skipped: '本轮已跳过', cancelled: '边界已下调，命令已取消', done: '本轮已完成', stopped: '有人离席，本局已停止' };
     return `<h2>${title[view.phase]}</h2>${view.phase === 'stopped' ? '' :
       '<button class="royal-gold" data-action="next">下一轮 · 重新抽签</button>'}`;
+  }
+
+  function phaseLabel() {
+    if (view.phase === 'command') {
+      if (local) return cursor < names.length ? '秘密抽签' : '国王下令';
+      return view.mine?.crowned ? '国王下令' : '等待下令';
+    }
+    return { execute: '揭晓互动', done: '本轮结算', skipped: '已跳过', cancelled: '已取消', stopped: '已停止' }[view.phase] || '进行中';
   }
 
   function render() {
@@ -258,13 +277,29 @@
     }
     const mode = currentMode();
     const editionLabel = mode === 'couple' ? '情侣模式' : (view.roles.length === 2 ? '情侣' : '绿帽') + '版';
-    root.innerHTML = `<section class="royal">
-      ${art}<small>第 ${view.round} 轮 · ${editionLabel} · ${levels[view.cap]}上限</small>
-      ${active ? '<button class="royal-skip" data-action="skip">跳过本轮</button>' : ''}
-      ${stage()}
-      ${view.skippedRounds.length ? `<details><summary>跳过日志</summary>
-        ${view.skippedRounds.map(round => `<p>第 ${round} 轮已跳过</p>`).join('')}</details>` : ''}
-      ${consent}</section>`;
+    root.innerHTML = `<section class="royal royal-shell royal-play">
+      <div class="royal-stage royal-card-panel">
+        <div class="royal-stage-top">
+          <span class="royal-meta-pill">第 ${view.round} 轮</span>
+          <span class="royal-meta-pill">${phaseLabel()}</span>
+        </div>
+        <div class="royal-emblem is-compact">${art}</div>
+        ${stage()}
+      </div>
+      <aside class="royal-config royal-card-panel">
+        <h2 class="royal-panel-title">本局配置<span>TABLE</span></h2>
+        <small class="royal-summary-line">第 ${view.round} 轮 · ${editionLabel} · ${levels[view.cap]}上限</small>
+        <div class="royal-info-grid">
+          <div class="royal-info-item"><span>当前模式</span><strong>${editionLabel}</strong></div>
+          <div class="royal-info-item"><span>尺度上限</span><strong>${levels[view.cap]}</strong></div>
+          <div class="royal-info-item"><span>参与人数</span><strong>${view.roles.length} 人</strong></div>
+          <div class="royal-info-item"><span>当前阶段</span><strong>${phaseLabel()}</strong></div>
+        </div>
+        ${active ? '<button class="royal-skip" data-action="skip">跳过本轮</button>' : ''}
+        ${view.skippedRounds.length ? `<details class="royal-log"><summary>跳过日志</summary>
+          ${view.skippedRounds.map(round => `<p>第 ${round} 轮已跳过</p>`).join('')}</details>` : ''}
+        ${consent}
+      </aside></section>`;
     root.querySelectorAll('[data-action]').forEach(button => {
       button.onclick = () => {
         if (!frozen && button.isConnected) act(button.dataset);

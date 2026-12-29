@@ -735,3 +735,94 @@ test('partyludo die final face matches rolled pips, stays stable across turns, b
   assert.match(html, /data-face="4"/);
   assert.equal(html.match(/<i style="grid-area:/g).length, 4);
 });
+
+test('partyludo match board provides return-to-lobby button in both local and online modes', async () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const renderer = fs.readFileSync(require.resolve('../public/js/renderers/partyludo'), 'utf8');
+  const pageHtml = fs.readFileSync(require.resolve('../public/party-ludo.html'), 'utf8');
+  const PartyMode = require('../public/js/party-mode');
+
+  assert.match(pageHtml, /id="localPauseLobby"\s+href="\/">返回大厅<\/a>/);
+
+  // 1. Local match: renders <a id="backLobby" ... href="/?mode=couple">返回大厅</a> alongside #stopFlight
+  const active = start(2);
+  const storage = JSON.stringify({ count: 2, seats: active.players.map(p => p.config), edits: [], state: active });
+  let localHtml = '';
+  let localCleared = 0;
+  const localControls = new Map();
+  const localRoot = {
+    classList: { add() {} },
+    set innerHTML(v) {
+      localHtml = v;
+      localControls.clear();
+      for (const [, id] of v.matchAll(/id="([^"]+)"/g)) {
+        localControls.set('#' + id, { classList: { add() {}, remove() {} } });
+      }
+    },
+    get innerHTML() { return localHtml; },
+    querySelector: sel => sel === '.pl-board, .pl-setup' ? localRoot : localControls.get(sel),
+    querySelectorAll: () => [],
+    append() {},
+  };
+  vm.runInNewContext(renderer, {
+    PartyUI: { avatar: () => '' },
+    PartyLudo: rules,
+    PartyMode: { ...PartyMode, readMode: () => 'couple' },
+    window: {},
+    document: {
+      getElementById: () => localRoot,
+      createElement: () => ({ show() {}, addEventListener() {}, querySelector: () => ({}) }),
+    },
+    localStorage: { getItem: () => storage, setItem() {} },
+    fetch: async () => ({ json: async () => structuredClone(themes) }),
+    clearTimeout() { localCleared++; },
+    setTimeout() {},
+  });
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.match(localHtml, /<a id="backLobby" class="pl-back-lobby" href="\/\?mode=couple">返回大厅<\/a>/);
+  assert.match(localHtml, /id="stopFlight"[^>]*>返回配置<\/button>/);
+  const beforeClicks = localCleared;
+  localControls.get('#backLobby').onclick();
+  assert.ok(localCleared > beforeClicks);
+
+  // 2. Online match: renders <button ... id="backLobby" ...>返回大厅</button> and triggers window.doLeaveRoom()
+  let onlineHtml = '';
+  let leftRoomCount = 0;
+  const onlineControls = new Map();
+  const onlineWin = {
+    roomCommon: { mode: 'swap', seats: [{ index: 0, nickname: '玩家A' }, { index: 1, nickname: '玩家B' }] },
+    doLeaveRoom() { leftRoomCount++; },
+  };
+  const onlineRoot = {
+    classList: { add() {} },
+    set innerHTML(v) {
+      onlineHtml = v;
+      onlineControls.clear();
+      for (const [, id] of v.matchAll(/id="([^"]+)"/g)) {
+        onlineControls.set('#' + id, { classList: { add() {}, remove() {} } });
+      }
+    },
+    get innerHTML() { return onlineHtml; },
+    querySelector: sel => onlineControls.get(sel) || ({}),
+    querySelectorAll: () => [],
+  };
+  vm.runInNewContext(renderer, {
+    PartyUI: { avatar: () => '' },
+    PartyLudo: rules,
+    PartyMode,
+    window: onlineWin,
+    document: { getElementById: () => null },
+    fetch: async () => ({ json: async () => structuredClone(themes) }),
+    clearTimeout() {},
+    setTimeout() {},
+  });
+  onlineWin.gameRenderers.get('partyludo').render(active, onlineRoot, 0);
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.match(onlineHtml, /<button type="button" id="backLobby" class="pl-back-lobby">返回大厅<\/button>/);
+  assert.doesNotMatch(onlineHtml, /id="stopFlight"/);
+  onlineControls.get('#backLobby').onclick();
+  assert.equal(leftRoomCount, 1);
+});

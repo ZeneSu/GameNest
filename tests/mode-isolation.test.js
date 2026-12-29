@@ -265,7 +265,6 @@ test('couple mode yields zero blacklisted terms across all 20 games decks, tasks
     laGame.initGame(la, 4);
     assert.ok(la.pool.length >= 12);
     assertClean(la.pool, `ledgeraffair L${level} pool`);
-    for (const p of la.players) assert.equal(laGame.handleMove({ action: 'agree', revision: la.revision }, la, p.seat), null);
     for (let round = 1; round <= 6; round++) {
       for (const p of la.players) {
         const mine = laGame.playerView(la, p.seat).mine;
@@ -296,8 +295,6 @@ test('couple mode yields zero blacklisted terms across all 20 games decks, tasks
   const ghGame = require('../games/greenhat');
   const gh = ghGame.createState(false, 'couple');
   assert.equal(ghGame.handleMove({ session: gh.session, revision: gh.revision, action: 'configure', level: 3, blocked: [] }, gh, 0, true), null);
-  assert.equal(ghGame.handleMove({ session: gh.session, revision: gh.revision, action: 'agree', level: 3, blocked: [], adult: true, voluntary: true }, gh, 0, true), null);
-  assert.equal(ghGame.handleMove({ session: gh.session, revision: gh.revision, action: 'agree', level: 3, blocked: [], adult: true, voluntary: true }, gh, 1, false), null);
   assert.equal(gh.phase, 'desire');
   assert.equal(gh.decks.scenes.pool.length, 36);
   assert.equal(gh.decks.tasks.pool.length, 23);

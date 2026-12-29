@@ -146,7 +146,6 @@ test('3. light/dark theme toggle persists selection and defines exact light pale
 });
 
 test('4a. adventure level 2 never draws level 1 cards (and level 3 draws only level 3)', () => {
-  const consent = { adult: true, willing: true, canSkip: true };
   for (const mode of ['couple', 'swap']) {
     for (const targetLevel of [1, 2, 3]) {
       for (const [die, expectedType] of [[2, '真心'], [3, '挑战'], [4, '事件']]) {
@@ -154,8 +153,6 @@ test('4a. adventure level 2 never draws level 1 cards (and level 3 draws only le
           const state = Adventure.createState();
           Adventure.initGame(state, 2, mode);
           assert.equal(Adventure.handleMove({ revision: state.revision, action: 'level', level: targetLevel }, state, 0), null);
-          assert.equal(Adventure.handleMove({ revision: state.revision, action: 'agree', ...consent }, state, 0), null);
-          assert.equal(Adventure.handleMove({ revision: state.revision, action: 'agree', ...consent }, state, 1), null);
           const err = Adventure.handleMove(
             { revision: state.revision, action: 'roll' },
             state,
@@ -302,7 +299,7 @@ test('5. ledgeraffair scoring explanation clearly distinguishes 明账/暗账, �
     assert.match(guide, /余额.*不影响名次/);
 
     // Advance to BLIND_CALL and REVEAL_SETTLE to verify inline prompts & settlement reasons
-    for (const action of ['accept', 'agree', 'accept', 'agree', 'accept', 'open', 'accept', 'open', 'accept']) {
+    for (const action of ['accept', 'open', 'accept', 'open', 'accept']) {
       assert.equal(ledgerGame.handleMove({ action, revision: state.revision }, state, 0), null);
       push();
     }

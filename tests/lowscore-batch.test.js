@@ -331,10 +331,8 @@ test('4. greenhat reduces confirmation steps in lobby, direct reply, 1-tap rende
   const send = (action, extra = {}) => greenhat.handleMove(
     { session: s.session, revision: s.revision, action, ...extra }, s, 0, true, true
   );
-  // Lobby: 2 actions total (host configure+consent -> player2 agree auto-starts), zero handoff masks
-  assert.equal(send('configure', { level: 2, blocked: [], adult: true, voluntary: true }), null);
-  assert.equal(s.handoff, false);
-  assert.equal(send('agree', { level: 2, blocked: [], adult: true, voluntary: true }), null);
+  // Lobby: single host configure starts directly with zero per-player 18+ confirmation pages
+  assert.equal(send('configure', { level: 2, blocked: [] }), null);
   assert.equal(s.phase, 'desire');
   assert.equal(s.round, 1);
   assert.equal(s.handoff, true); // privacy kept for desire
@@ -357,10 +355,10 @@ test('4. greenhat reduces confirmation steps in lobby, direct reply, 1-tap rende
   assert.equal(send('done'), null);
   assert.equal(s.round, 2);
 
-  // Verify renderer submits wish/reply/react directly without calling PartyUI.dialog
+  // Verify renderer submits wish/reply/react directly without calling PartyUI.dialog or per-player 18+ checkbox
   const rendererSrc = fs.readFileSync(require.resolve('../public/js/renderers/greenhat'), 'utf8');
   assert.doesNotMatch(rendererSrc, /PartyUI\.dialog\(/);
   assert.doesNotMatch(rendererSrc, /已读，选择回复/);
-  assert.match(rendererSrc, /id="consentBoth"/);
+  assert.doesNotMatch(rendererSrc, /id="consentBoth"/);
   assert.match(rendererSrc, /已完成 · 下一轮/);
 });

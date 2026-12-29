@@ -349,6 +349,7 @@
       ? (isSwapRoll ? '换位' : (roll.bonus ? `${face}+${roll.bonus} 点` : `${face} 点`))
       : '';
     const buttonText = roll ? `${faceLabel} · ${winner !== null ? '已到达' : action}` : (canAct ? action : '等待掷骰');
+    const backHref = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', currentMode()) : '/';
     lastRoll = roll?.number ?? 0;
     root.innerHTML = `<section class="pl-board">
       <div class="pl-track">${track(active)}${players.map((player, i) => player.left ? '' :
@@ -356,8 +357,14 @@
           style="--seat:${colors[i]};${place(rules.paths[i][animate && i === roll.seat ? roll.from : player.step])}">${i+1}</b>`).join('')}</div>
       <aside class="pl-tower">
         <div class="pl-dock">
-          <strong class="party-handoff" aria-live="polite">${PartyUI.avatar(turnSeat, turnName)}<span>${turn}</span></strong>
-          ${local ? '<button id="stopFlight">返回配置</button>' : ''}
+          <div class="pl-dock-meta">
+            <strong class="party-handoff" aria-live="polite">${PartyUI.avatar(turnSeat, turnName)}<span>${turn}</span></strong>
+            <div class="pl-nav-actions">
+              ${local
+                ? `<a id="backLobby" class="pl-back-lobby" href="${backHref}">返回大厅</a><button type="button" id="stopFlight">返回配置</button>`
+                : '<button type="button" id="backLobby" class="pl-back-lobby">返回大厅</button>'}
+            </div>
+          </div>
           <button id="rollFlight" class="pl-roll-btn" aria-label="${action}${roll ? ' · ' + faceLabel : ''}" ${(card ? animate : !canAct || winner !== null) ? 'disabled' : ''}>
             <span class="pl-die" data-face="${displayFace}" aria-hidden="true" style="--roll-duration:${rollDuration}ms">${pips[displayFace - 1].map(pos =>
               `<i style="grid-area:${Math.ceil(pos / 3)}/${(pos - 1) % 3 + 1}"></i>`).join('')}</span><span class="pl-roll-label">${buttonText}</span></button>
@@ -367,6 +374,15 @@
           `<span class="pl-score${i === active ? ' pl-active' : ''}" data-score-seat="${i}" style="--seat:${colors[i]}"><b>${i+1}</b><span>${name(i)}</span><small>${animate && i === roll.seat ? roll.from : p.step}/52</small></span>`).join('')}</footer>
       </aside>
     </section>`;
+    const backLobby = root.querySelector('#backLobby');
+    if (backLobby) backLobby.onclick = () => {
+      clearTimeout(animation);
+      armedItem = null;
+      if (!local) {
+        if (typeof window.doLeaveRoom === 'function') window.doLeaveRoom();
+        else if (typeof location !== 'undefined') location.href = backHref;
+      }
+    };
     if (local) root.querySelector('#stopFlight').onclick = () => {
       clearTimeout(animation);
       armedItem = null;
