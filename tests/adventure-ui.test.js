@@ -245,3 +245,22 @@ test('pass-and-play voting hands each voter their own turn', () => {
   assert.match(h.board.innerHTML, /投票结果：妻子 \+2 格/);
   assert.match(h.board.innerHTML, /data-action="roll"/);
 });
+
+test('map picker starts each map on its own board', () => {
+  for (const map of Adventure.maps) {
+    const h = createHarness([3]);
+    h.clickAction('setup');
+    assert.equal((h.board.innerHTML.match(/data-action="pick-map"/g) || []).length, Adventure.maps.length);
+    h.clickAction('pick-map', { data: { map: map.id } });
+    assert.match(h.board.innerHTML, new RegExp('进入' + map.name));
+    h.clickAction('level');
+    h.clickAction('agree');
+    h.clickAction('agree');
+    const hidden = map.homes ? 6 : 0;
+    assert.equal((h.board.innerHTML.match(/<div class="adv-cell/g) || []).length, map.cells.length - hidden);
+    if (map.layout === 'free') assert.match(h.board.innerHTML, new RegExp(`data-map="${map.id}"`));
+    assert.doesNotMatch(h.board.innerHTML, /undefined|NaN/);
+    h.clickAction('roll');
+    assert.doesNotMatch(h.board.innerHTML, /undefined|NaN/);
+  }
+});

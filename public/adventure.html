@@ -21,19 +21,8 @@
     <strong class="adv-nav-title">冒险棋 · 绿帽/情侣版</strong>
     <details class="adv-nav-rules" data-rules>
       <summary>规则</summary>
-      <div class="adv-rules-body">
-        <p>顺时针走外圈，经过岔路可选择转入同色虚线相连的内圈快道或险道。走完外圈即抵达中央王冠。每回合都有一位牵连对象。</p>
-        <ul>
-          <li><strong>♥ 真心 / 岔路</strong>：完成你 +1 格，对象同进 +1 格。</li>
-          <li><strong>⚔ 挑战</strong>：完成你 +1 格，对手 −1 格。</li>
-          <li><strong>◎ 追击</strong>：锁定前方对手；完成你 +2 格，对方 −2 格 −1 分。</li>
-          <li><strong>⚭ 结盟</strong>：两轮内同盟互相带动，陷阱分担。</li>
-          <li><strong>✧ 事件</strong>：全员完成后投票助推一人 +2 格。</li>
-          <li><strong>▣ 投票</strong>：全员投票拦截一人 −2 格，投中者 +1 分。2 人局改为默契暗选。</li>
-          <li><strong>» 捷径</strong>：你 +2 格，带对象 +1 格。<strong>⚠ 陷阱</strong>：你 −2 格，连累对象 −1 格。</li>
-          <li><strong>同格相遇</strong>：交锋格对方 −2 分，其余格对方 +1 分。内圈完成任务多走 1 格，陷阱退 3 格。</li>
-          <li><strong>借力</strong>：花 4 分多走 1 步，最近对手或盟友得 1 分。任务可随时跳过，自己 −1 分、对象 +1 分。</li>
-        </ul>
+      <div class="adv-rules-body" id="map-rules">
+        <p>开局时选择双圈竞速、时空穿越、追捕围猎或秘境寻宝。每回合都有一位牵连对象，任务随时可以跳过。</p>
       </div>
     </details>
     <button id="freeze" hidden>暂停</button>
@@ -41,6 +30,7 @@
   <div id="status" role="status"></div>
   <main id="board"></main>
   <script src="/js/adventure-data.js"></script>
+  <script src="/js/adventure-maps.js"></script>
   <script src="/js/adventure.js"></script>
   <script src="/js/renderers/adventure.js"></script>
 </body>

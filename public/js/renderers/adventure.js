@@ -10,19 +10,8 @@
   const TILE_KIND = {
     真心: 'truth', 挑战: 'dare', 事件: 'event', 捷径: 'shortcut', 陷阱: 'trap',
     追击: 'chase', 结盟: 'ally', 投票: 'vote', 岔路: 'fork', 终点: 'goal',
+    点名: 'call', 传送: 'portal', 换位: 'swap', 宝箱: 'chest', 决斗: 'duel', 入口: 'entry', 抓捕: 'chase',
   };
-
-  // Clockwise coordinates around the 7 × 9 outer ring.
-  const OUTER_COORDS = [];
-  for (let c = 1; c <= 7; c++) OUTER_COORDS.push([1, c]);
-  for (let r = 2; r < 9; r++) OUTER_COORDS.push([r, 7]);
-  for (let c = 7; c >= 1; c--) OUTER_COORDS.push([9, c]);
-  for (let r = 8; r >= 2; r--) OUTER_COORDS.push([r, 1]);
-  // Inner shortcuts run clockwise around a 4 × 4 frame beside the stretch of outer ring they bypass.
-  const INNER_COORDS = [
-    [1, 2], [1, 3], [1, 4], [2, 4], [3, 4], [4, 4],
-    [4, 3], [4, 2], [4, 1], [3, 1], [2, 1], [1, 1],
-  ];
 
   function icon(d) { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`; }
 
@@ -36,8 +25,15 @@
     结盟: icon('<circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/>'),
     投票: icon('<rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V4h8v7M10.5 7.5l1.2 1.2 2.3-2.4"/>'),
     岔路: icon('<path d="M12 21v-8L6 6M12 13l6-7M6 10V6h4M14 6h4v4"/>'),
+    点名: icon('<path d="M9 11V5a1.5 1.5 0 013 0v5l5.2 1.1a2 2 0 011.6 2.3L17.8 19a2 2 0 01-2 1.6H11a2 2 0 01-1.6-.8L6 15.4a1.5 1.5 0 012.2-2L9 14"/>'),
+    传送: icon('<ellipse cx="12" cy="12" rx="6" ry="9"/><path d="M12 7c-1.6 1.2-2.2 2.8-2.2 5s.6 3.8 2.2 5"/>'),
+    换位: icon('<path d="M4 8h15l-4-4M20 16H5l4 4"/>'),
+    宝箱: icon('<rect x="3" y="9" width="18" height="11" rx="2"/><path d="M3 13h18M5 9a7 5 0 0114 0"/><rect x="10.5" y="11.5" width="3" height="3.5"/>'),
+    决斗: icon('<path d="M4 4l11 11M20 4L9 15M6 18l-2 2M18 18l2 2M5 15l4 4M19 15l-4 4"/>'),
+    入口: icon('<path d="M5 21V5a2 2 0 012-2h10a2 2 0 012 2v16M3 21h18M12 8v8M9 11l3-3 3 3"/>'),
     终点: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v2H3v-2zm0-2l2-10 5 4 2-6 2 6 5-4 2 10H3z"/></svg>',
   };
+  TILE_ICONS['抓捕'] = TILE_ICONS['追击'];
 
   const DIE_ICON = '<svg class="adv-roll-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.4" fill="currentColor" stroke="none"/></svg>';
 
@@ -61,6 +57,9 @@
   let targetCount = 2;
   let consentDraft = new Set();
   let levelDraft = 1;
+  let mapDraft = Adventure.DEFAULT_MAP;
+  let M = Adventure.mapOf(null);
+  let rulesFor = null;
   let retryTimer = null;
   let hasJoinedOnce = false;
   let lastRevision = null;
@@ -120,7 +119,7 @@
     if (local) {
       return `<section class="adv-card">
         <h1>同屏冒险棋</h1>
-        <p>18+ · 内外双圈，可换路线。组队、追击、投票，每回合都会牵连他人。</p>
+        <p>18+ · 四张地图，四种玩法。竞速、穿越、围猎、寻宝，每回合都会牵连他人。</p>
         ${counts}
         ${button('setup', '分配角色')}
       </section>`;
@@ -143,21 +142,49 @@
     </section>`;
   }
 
+  function centerOf(id, map = M) {
+    const cell = map.cellAt(id);
+    if (map.layout === 'ring') {
+      if (cell.ring === 'outer') return [(cell.col - 0.5) * 100, (cell.row - 0.5) * 100];
+      if (cell.ring === 'goal') return [350, 450];
+      return [120 + (cell.col - 0.5) * 115, 120 + (cell.row - 0.5) * 165];
+    }
+    const [x, y, w, h] = cell.box;
+    return [x + w / 2, y + h / 2];
+  }
+
+  function miniMap(map) {
+    const dots = map.cells.map(cell => {
+      const [x, y] = centerOf(cell.id, map);
+      const w = cell.box ? cell.box[2] - 22 : cell.ring === 'goal' ? 160 : 78;
+      const h = cell.box ? cell.box[3] - 22 : w;
+      const tone = cell.ring === 'goal' ? 'goal' : cell.type === '传送' || cell.vaultDoor ? 'mark' : cell.home != null && map.homes ? 'h' + cell.home : cell.ring === 'inner' ? 'l' + (cell.lane === 3 ? 1 : cell.lane) : 'o';
+      return `<rect class="mini-${tone}" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="18"/>`;
+    }).join('');
+    return `<svg class="adv-mini" viewBox="0 0 700 900" aria-hidden="true">${dots}</svg>`;
+  }
+
   function setup() {
     const player = view.players[seat];
     if (!view.level) {
-      if (seat !== 0) return '<section class="adv-card"><h2>等待开局</h2><p>等待 1 号玩家选择强度等级…</p></section>';
-      return `<section class="adv-card">
-        <h1>选择强度等级</h1>
-        <p>所有人确认后开始，仅抽取所选等级的卡牌。</p>
+      if (seat !== 0) return '<section class="adv-card"><h2>等待开局</h2><p>等待 1 号玩家选择地图和强度…</p></section>';
+      const chosen = Adventure.maps.find(m => m.id === mapDraft) || Adventure.maps[0];
+      const picks = Adventure.maps.map(m => `<button type="button" class="adv-map-pick secondary${m.id === chosen.id ? ' is-picked' : ''}" data-action="pick-map" data-map="${m.id}" aria-pressed="${m.id === chosen.id}">
+          ${miniMap(m)}<span class="adv-map-copy"><b>${m.name}</b><small>${m.tagline}</small></span>
+        </button>`).join('');
+      return `<section class="adv-card adv-setup">
+        <h1>选择地图和强度</h1>
+        <div class="adv-map-picks" role="group" aria-label="地图">${picks}</div>
+        <p class="adv-map-blurb">${chosen.blurb}</p>
         <label class="adv-field"><span>强度</span><select id="level">${levels.map((title, i) =>
           `<option value="${i + 1}"${levelDraft === i + 1 ? ' selected' : ''}>L${i + 1} · ${title}</option>`
         ).join('')}</select></label>
-        ${button('level', '确认等级')}
+        ${button('level', '进入' + chosen.name)}
+        <p class="adv-setup-hint">所有人确认后开始，仅抽取所选等级的卡牌。</p>
       </section>`;
     }
     const ready = view.players.filter(p => p.agreed).length;
-    const info = `<p>L${view.level} · ${levels[view.level - 1]} · 已确认 ${ready} / ${view.players.length}</p>`;
+    const info = `<p>${M.name} · L${view.level} · ${levels[view.level - 1]} · 已确认 ${ready} / ${view.players.length}</p>`;
     if (!player || player.agreed) return `<section class="adv-card"><h2>已确认</h2>${info}<p>等待其他玩家确认…</p></section>`;
     return `<section class="adv-card">
       <h1>${local ? '请传给 ' : ''}${seat + 1} 号 · ${escape(player.role)}</h1>
@@ -169,27 +196,45 @@
     </section>`;
   }
 
-  const cellOf = id => Adventure.board[id - 1];
-  const progressLabel = id => id === Adventure.GOAL ? '终点' : String(Math.floor(Adventure.progressOf(id)));
+  const cellOf = id => M.cellAt(id);
+  const winnerName = () => {
+    const winner = view.players[view.winner];
+    if (!winner) return '';
+    const partner = view.partner != null ? view.players[view.partner] : null;
+    return escape(winner.role) + (partner ? ' &amp; ' + escape(partner.role) : '');
+  };
 
-  function chipButton(action, seatIndex, attrs) {
+  function statOf(p, compact) {
+    if (p.position === M.goal) return '终点';
+    if (M.coins) return compact ? `${p.coins}币` : `${p.coins}/${M.solo}币`;
+    if (M.homes) {
+      const cell = cellOf(p.position);
+      const where = cell?.ring === 'inner' ? '通道' + cell.depth : Math.min(p.distance, M.loop) + (compact ? '格' : '/' + M.loop);
+      return compact ? where : `${where}·${p.marks}印`;
+    }
+    return Math.floor(M.progressOf(p.position)) + (compact ? '格' : '/' + M.length);
+  }
+
+  function chipButton(action, seatIndex, attrs, note = false) {
     const p = view.players[seatIndex];
-    return `<button type="button" class="adv-pick" data-action="${action}" ${attrs}>${badge(seatIndex, false, p.role)}<span>${escape(p.role)}</span></button>`;
+    const detail = note ? `<small class="adv-pick-note">${statOf(p, false)}</small>` : '';
+    return `<button type="button" class="adv-pick" data-action="${action}" ${attrs}>${badge(seatIndex, false, p.role)}<span>${escape(p.role)}</span>${detail}</button>`;
   }
 
   function renderHud() {
     const count = view.players.length;
     const chips = view.players.map((p, index) => {
       const active = view.phase === 'playing' && view.currentPlayer === index;
-      const isWinner = view.phase === 'finished' && view.winner === index;
+      const isWinner = view.phase === 'finished' && (view.winner === index || view.partner === index);
       const meTag = room && seat === index ? '·我' : '';
       const allyTag = p.ally != null ? `盟${p.ally + 1}` : '';
+      const ready = view.phase === 'playing' && !!M.coins && Adventure.doorOpen(view, index);
       const linked = view.phase === 'playing' && view.link === index && view.step === 'card' && view.tile !== '事件';
-      return `<div class="adv-player-chip${active || isWinner ? ' is-active' : ''}${linked ? ' is-linked' : ''}" data-seat="${index}">
-        ${p.ally != null ? `<span class="adv-ally-tag" title="盟友 ${p.ally + 1} 号">${allyTag}</span>` : ''}${badge(index, active || isWinner, p.role)}
+      return `<div class="adv-player-chip${active || isWinner ? ' is-active' : ''}${linked ? ' is-linked' : ''}${ready ? ' is-ready' : ''}" data-seat="${index}">
+        ${p.ally != null ? `<span class="adv-ally-tag" title="盟友 ${p.ally + 1} 号">${allyTag}</span>` : ''}${M.homes && count >= 3 && p.marks ? `<span class="adv-ally-tag adv-mark-tag" title="猎印">印${p.marks}</span>` : ''}${badge(index, active || isWinner, p.role)}
         <div class="adv-player-meta">
           <span class="adv-player-name">${escape(p.role)}${meTag}</span>
-          <span class="adv-player-stats">${progressLabel(p.position)}${count >= 3 ? '格·' : '/' + Adventure.outer.length + ' · '}${p.score}分</span>
+          <span class="adv-player-stats">${statOf(p, count >= 3)}·${p.score}分</span>
         </div>
       </div>`;
     }).join('');
@@ -206,46 +251,97 @@
     return view.phase === 'playing' && view.step === 'choice' && view.choice?.kind === 'route' ? view.choice.options : [];
   }
 
-  function renderCell(cell, coord, byPos) {
-    const [row, col] = coord;
+  function ownerOf(cell) {
+    if (!M.homes || cell.home == null) return null;
+    return view.players.findIndex(p => p.home === cell.home);
+  }
+
+  const pct = (v, total) => (v / total * 100).toFixed(3) + '%';
+  const fx = v => 8 + v * 684 / 700;
+  const fy = v => 8 + v * 884 / 900;
+  const spot = ([x, y, w, h], pad = 3) => `left:${pct(fx(x) + pad, 700)};top:${pct(fy(y) + pad, 900)};width:${pct(fx(x + w) - fx(x) - pad * 2, 700)};height:${pct(fy(y + h) - fy(y) - pad * 2, 900)}`;
+
+  function renderCell(cell, byPos) {
     const pos = cell.id;
     const type = cell.type;
     const kind = TILE_KIND[type];
     const occupants = byPos.get(pos) || [];
     const activePos = view.phase === 'playing' ? view.players[view.currentPlayer]?.position : null;
     const route = seat === view.currentPlayer ? routeOptions().find(o => o.landing === pos) : null;
+    const owner = ownerOf(cell);
     const tokensHtml = occupants.length
       ? `<span class="adv-cell-tokens${occupants.length > 1 ? ' is-multi' : ''}">${occupants.map(({ p, index }) =>
           badge(index, view.phase === 'playing' && view.currentPlayer === index, p.role, 'adv-token' + (p.ally != null ? ' is-allied' : ''))
         ).join('')}</span>`
       : '';
-    const cls = ['adv-cell', occupants.length ? 'has-tokens' : '', activePos === pos ? 'is-current-cell' : '', route ? 'is-landing' : ''].filter(Boolean).join(' ');
+    const cls = ['adv-cell', occupants.length ? 'has-tokens' : '', activePos === pos ? 'is-current-cell' : '', route ? 'is-landing' : '', owner === -1 ? 'is-idle-lane' : ''].filter(Boolean).join(' ');
     const pick = route ? ` data-action="choose" data-option="${route.id}" data-route="${route.id}" role="button" tabindex="0"` : '';
-    const area = cell.ring === 'outer' ? '外圈' : '内圈';
-    return `<div class="${cls}" data-pos="${pos}" data-kind="${kind}" data-ring="${cell.ring}"${cell.lane ? ` data-lane="${cell.lane}"` : ''} style="grid-area:${row}/${col}${cell.ring === 'inner' ? ';--dir:' + headingOf(pos) + 'deg' : ''}" title="${area} ${cell.label} 号格 · ${type}" aria-label="${area}第 ${cell.label} 格 ${type}"${pick}>
-      <span class="adv-cell-num">${cell.label}</span>
+    const area = M.layout === 'ring' ? (cell.ring === 'outer' ? '外圈' : '内圈') : M.name;
+    const home = owner != null && owner >= 0 ? ` data-owner="${owner}"` : '';
+    const key = cell.portalKey || cell.exitKey;
+    const portal = key ? ` data-portal="${key}"${cell.exitKey ? ' data-exit="1"' : ''}` : '';
+    const door = cell.vaultDoor ? ' data-door="1"' : '';
+    let num = cell.label;
+    let title = `${area} ${cell.label} 号格 · ${type}`;
+    if (cell.portalKey) { num = cell.portalKey; title = `传送入口 ${cell.portalKey}`; }
+    if (cell.exitKey) { num = cell.exitKey; title += ` · 传送出口 ${cell.exitKey}`; }
+    if (type === '入口' && owner >= 0) { num = owner + 1; title = (owner + 1) + ' 号的入口'; }
+    if (cell.vaultDoor) title += ' · 库门';
+    const dir = M.layout === 'free' || cell.ring === 'inner' ? ';--dir:' + headingOf(pos) + 'deg' : '';
+    const arrow = M.layout === 'free' && (pos === 1 || pos % 3 === 0) && !key && cell.next !== M.goal ? ' is-arrow' : '';
+    const body = `<span class="adv-cell-num">${num}</span>
       <span class="adv-cell-icon" aria-hidden="true">${TILE_ICONS[type]}</span>
-      ${tokensHtml}
+      ${tokensHtml}`;
+    return `<div class="${cls}${arrow}" data-pos="${pos}" data-kind="${kind}" data-ring="${cell.ring}"${cell.lane ? ` data-lane="${cell.lane}"` : ''}${home}${portal}${door} style="${cell.box ? spot(cell.box) : `grid-area:${cell.row}/${cell.col}`}${dir}" title="${title}" aria-label="${title}"${pick}>
+      ${body}
     </div>`;
   }
 
-  // Board space is 700 × 900; the inner frame fills 100,100 to 600,800.
-  function centerOf(id) {
-    const cell = cellOf(id);
-    if (cell.ring === 'outer') {
-      const [r, c] = OUTER_COORDS[id - 1];
-      return [(c - 0.5) * 100, (r - 0.5) * 100];
-    }
-    const [r, c] = INNER_COORDS[id - 1 - Adventure.outer.length];
-    return [120 + (c - 0.5) * 115, 120 + (r - 0.5) * 165];
-  }
   function renderLinks() {
-    const lines = Adventure.branches.map((br, i) => [[br.gate, br.entry], [br.last, br.exit]].map(([from, to]) => {
-      const [x1, y1] = centerOf(from);
-      const [x2, y2] = centerOf(to);
-      return `<line class="adv-bridge" data-lane="${i + 1}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
-    }).join('')).join('');
+    let lines = '';
+    if (M.layout === 'ring') {
+      lines = M.branches.map((br, i) => [[br.gate, br.entry], [br.last, br.exit]].map(([from, to]) => {
+        const [x1, y1] = centerOf(from);
+        const [x2, y2] = centerOf(to);
+        return `<line class="adv-bridge" data-lane="${i + 1}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+      }).join('')).join('');
+    }
     return `<svg class="adv-links" viewBox="0 0 700 900" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>`;
+  }
+
+  // The route drawn behind the cells so turns and side roads read at a glance.
+  function renderTrack() {
+    const seg = [];
+    const line = (a, b, cls = '', extra = '') => {
+      const [x1, y1] = centerOf(a);
+      const [x2, y2] = centerOf(b);
+      seg.push(`<line class="adv-track ${cls}" ${extra} x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+    };
+    for (const c of M.cells) {
+      if (c.ring === 'goal') continue;
+      const owner = c.ring === 'inner' ? ownerOf(c) : null;
+      if (owner === -1) continue;
+      if (c.next !== M.goal || !M.coins) {
+        line(c.id, c.next, c.next === M.goal ? 'is-end' : '', owner != null ? `data-owner="${owner}"` : c.ring === 'inner' ? `data-lane="${c.lane}"` : '');
+      }
+      if (c.fork) line(c.id, c.fork);
+      if (c.vaultDoor) line(c.id, M.goal, 'is-door');
+      if (c.type === '入口') {
+        const home = M.homes[c.home];
+        const owner = ownerOf(c);
+        if (owner >= 0) line(c.id, home.entry, 'is-home', `data-owner="${owner}"`);
+      }
+    }
+    return `<svg class="adv-links" viewBox="0 0 700 900" preserveAspectRatio="none" aria-hidden="true">${seg.join('')}</svg>`;
+  }
+
+  function renderPortalTrace() {
+    if (!M.links.length || view.phase !== 'playing') return '';
+    const here = cellOf(view.players[view.currentPlayer]?.position);
+    if (!here?.portalKey) return '';
+    const [x1, y1] = centerOf(here.id);
+    const [x2, y2] = centerOf(here.portal);
+    return `<svg class="adv-links adv-trace" viewBox="0 0 700 900" preserveAspectRatio="none" aria-hidden="true"><line class="adv-bridge" data-portal="${here.portalKey}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/></svg>`;
   }
 
   function renderBoard() {
@@ -258,9 +354,7 @@
         byPos.get(p.position).push({ p, index });
       }
     });
-    const outerCells = Adventure.board.filter(c => c.ring === 'outer').map((c, i) => renderCell(c, OUTER_COORDS[i], byPos)).join('');
-    const innerCells = Adventure.board.filter(c => c.ring === 'inner').map((c, i) => renderCell(c, INNER_COORDS[i], byPos)).join('');
-    const goal = cellOf(Adventure.GOAL);
+    const goal = cellOf(M.goal);
     const crowned = byPos.get(goal.id) || [];
     const startDock = atStart.length
       ? `<div class="adv-start-dock" aria-label="起点等待区"><span class="adv-start-label">起点</span>${atStart.map(({ p, index }) =>
@@ -268,11 +362,22 @@
         ).join('')}</div>`
       : '';
     const route = seat === view.currentPlayer ? routeOptions().find(o => o.landing === goal.id) : null;
-    const core = `<div class="adv-cell adv-crown${route ? ' is-landing' : ''}" data-pos="${goal.id}" data-kind="goal" data-ring="goal" style="grid-area:2/2/4/4" title="王冠终点" aria-label="王冠终点"${route ? ` data-action="choose" data-option="${route.id}" data-route="${route.id}" role="button" tabindex="0"` : ''}>
+    const area = goal.box ? spot(goal.box) : 'grid-area:2/2/4/4';
+    const sub = `${M.solo} 金币开库`;
+    const label = M.coins ? M.goalName : '终点';
+    const core = `<div class="adv-cell adv-crown${route ? ' is-landing' : ''}${goal.box && goal.box[3] < 160 ? ' is-wide' : ''}" data-pos="${goal.id}" data-kind="goal" data-ring="goal" style="${area}" title="${label}" aria-label="${label}"${route ? ` data-action="choose" data-option="${route.id}" data-route="${route.id}" role="button" tabindex="0"` : ''}>
       <span class="adv-cell-icon" aria-hidden="true">${TILE_ICONS['终点']}</span>
-      <span class="adv-crown-label">终点</span>
+      <span class="adv-crown-label">${label}</span>
+      ${M.coins && !startDock ? `<span class="adv-crown-sub">${sub}<br>结伴 ${M.pair}</span>` : ''}
       ${crowned.length ? `<span class="adv-crown-tokens">${crowned.map(({ p, index }) => badge(index, true, p.role, 'adv-token')).join('')}</span>` : startDock}
     </div>`;
+    if (M.layout === 'free') {
+      const decor = M.decor.map(d => `<div class="adv-decor" data-zone="${d.zone || 0}" style="${spot(d.box)}" aria-hidden="true">${d.text}</div>`).join('');
+      const cells = M.cells.filter(c => c.ring !== 'goal' && !(c.ring === 'inner' && ownerOf(c) === -1)).map(c => renderCell(c, byPos)).join('');
+      return `<div class="adv-stage"><div class="adv-board is-free" data-map="${M.id}" role="region" aria-label="${M.name}棋盘">${renderTrack()}${decor}${cells}${core}${renderPortalTrace()}</div></div>`;
+    }
+    const outerCells = M.cells.filter(c => c.ring === 'outer').map(c => renderCell(c, byPos)).join('');
+    const innerCells = M.cells.filter(c => c.ring === 'inner').map(c => renderCell(c, byPos)).join('');
     return `<div class="adv-stage"><div class="adv-board" role="region" aria-label="冒险棋棋盘">${outerCells}<div class="adv-inner">${innerCells}${core}</div>${renderLinks()}</div></div>`;
   }
 
@@ -281,10 +386,10 @@
     const actorIndex = view.phase === 'finished' ? view.winner : view.currentPlayer;
     const canRoll = view.phase === 'playing' && view.step === 'roll' && seat === view.currentPlayer;
     const turnText = view.phase === 'finished'
-      ? (actor ? `${escape(actor.role)} 获胜` : '本局结束')
+      ? (actor ? `${winnerName()} 获胜` : '本局结束')
       : (actor ? `轮到 · ${escape(actor.role)}` : '进行中');
-    const levelLabel = view.level ? `L${view.level}·${levels[view.level - 1]}` : '';
-    const noticeText = view.notice ? escape(view.notice) : (canRoll ? '点击下方金色按钮投掷骰子' : '等待当前玩家行动');
+    const levelLabel = view.level ? `${M.name}·L${view.level}` : '';
+    const noticeText = view.notice ? escape(view.notice) : (canRoll ? M.tagline + ' · 点下方按钮掷骰' : '等待当前玩家行动');
     return `<section class="adv-center">
       <div class="adv-dice-tray${canRoll ? ' is-clickable' : ''}"${canRoll ? ' data-action="roll" role="button" tabindex="0" aria-label="投掷骰子"' : ''}>${renderDie(lastDieFace, rollingDie)}</div>
       <div class="adv-center-body">
@@ -301,16 +406,16 @@
     if (view.phase !== 'playing') return false;
     if (view.step === 'card') return !!view.card || (!room && true);
     if (view.step === 'vote') return !!view.vote;
-    return view.step === 'choice' && view.choice?.kind === 'ally' && seat === view.currentPlayer;
+    return view.step === 'choice' && ['ally', 'target'].includes(view.choice?.kind) && seat === view.currentPlayer;
   }
 
   function renderDock() {
     if (view.phase === 'finished') {
       const winner = view.players[view.winner];
       if (local) {
-        return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" data-action="replay">${DIE_ICON}<span>${winner ? escape(winner.role) + ' 获胜 · 再来一局' : '本局结束 · 再来一局'}</span></button></footer>`;
+        return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" data-action="replay">${DIE_ICON}<span>${winner ? winnerName() + ' 获胜 · 再来一局' : '本局结束 · 再来一局'}</span></button></footer>`;
       }
-      return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" disabled><span>${winner ? escape(winner.role) + ' 率先抵达终点' : '本局结束'}</span></button></footer>`;
+      return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" disabled><span>${winner ? winnerName() + ' 获胜' : '本局结束'}</span></button></footer>`;
     }
     const actor = view.players[view.currentPlayer];
     const mine = seat === view.currentPlayer;
@@ -326,13 +431,13 @@
     if (mine && routeOptions().length) {
       const btns = routeOptions().map(o => {
         const land = cellOf(o.landing);
-        const title = o.id === 'inner' ? cellOf(o.to).lane === 1 ? '内圈快道' : '内圈险道' : '走外圈';
-        return `<button type="button" class="adv-roll-btn adv-route-btn" data-action="choose" data-option="${o.id}" data-route="${o.id}" data-lane="${cellOf(o.to).lane}"><span>${title}</span><small>落在${land.type}</small></button>`;
+        const lane = M.homes ? (o.id === 'inner' ? 1 : 2) : cellOf(o.to).lane;
+        return `<button type="button" class="adv-roll-btn adv-route-btn" data-action="choose" data-option="${o.id}" data-route="${o.id === 'outer' ? 'outer' : 'inner'}" data-lane="${lane}"><span>${escape(o.title)}</span><small>${o.hint ? escape(o.hint) : '落在' + land.type}</small></button>`;
       }).join('');
       return `<footer class="adv-dock">${btns}</footer>`;
     }
     if (hasPanel()) {
-      const label = view.step === 'vote' ? '查看投票' : view.step === 'choice' ? '选择盟友' : '查看当前任务';
+      const label = view.step === 'vote' ? '查看投票' : view.step === 'choice' ? (view.choice.title || '选择盟友') : '查看当前任务';
       return `<footer class="adv-dock"><button type="button" class="adv-roll-btn" data-action="open-task"><span>${label}</span></button></footer>`;
     }
     if (view.step === 'card' && seat === view.link) {
@@ -354,20 +459,32 @@
     </div>`;
   }
 
+  const hostileTile = tile => ['挑战', '追击', '决斗', '抓捕'].includes(tile);
+
   function stakeText() {
     const actor = view.players[view.currentPlayer];
     const link = view.players[view.link];
-    const inner = cellOf(actor.position)?.ring === 'inner' ? 1 : 0;
+    const inner = cellOf(actor.position)?.bonus || 0;
     const friend = actor.ally != null && actor.ally === view.link;
     const l = escape(link?.role || '');
-    if (view.tile === '事件') return '完成后全员 +2 分，并投票助推一人；跳过则全员 −1 分。';
-    if (view.tile === '挑战') return friend
+    const tile = view.tile;
+    if (tile === '事件') return `完成后全员 +2 分，并投票助推一人；跳过则全员 −1 分。`;
+    if (M.coins) {
+      if (hostileTile(tile) && !friend) {
+        const n = tile === '挑战' ? 1 : 2;
+        return `完成：你得 1 枚金币，再从${l}那里抢走 ${n} 枚。`;
+      }
+      return `完成：你和${l}各得 1 枚金币。`;
+    }
+    if (tile === '抓捕') return `完成：你得 1 枚猎印并 +1 格，${l} 退 2 格 −1 分。`;
+    if (tile === '挑战' || tile === '决斗') return friend
       ? `完成：你 +${1 + inner} 格，盟友${l} +1 格。`
       : `完成：你 +${1 + inner} 格，${l} −1 格。`;
-    if (view.tile === '追击') return friend
+    if (tile === '追击') return friend
       ? `完成：你 +${2 + inner} 格，盟友${l} +1 格。`
-      : `追击${l}：完成你 +${2 + inner} 格，对方 −2 格 −1 分。`;
-    return `完成：你 +${1 + inner} 格，带${l} 同进 +1 格${view.tile === '岔路' ? '。再出发时可选内外圈' : ''}。`;
+      : `追击${l}：完成你 +${2 + inner} 格${M.homes ? '和 1 枚猎印' : ''}，对方 −2 格 −1 分。`;
+    const fork = tile === '岔路' ? '。再出发时可选路线' : '';
+    return `完成：你 +${1 + inner} 格，带${l} 同进 +1 格${fork}。`;
   }
 
   function renderCard() {
@@ -378,7 +495,7 @@
     const skipBtn = seat >= 0 ? button('skip', isEvent ? '跳过 −1 分' : '跳过 −1 分', false, true) : '';
     const link = view.players[view.link];
     const pair = isEvent ? '<span class="adv-link-arrow">→ 全员</span>'
-      : `<span class="adv-link-arrow">${['挑战', '追击'].includes(view.tile) ? 'VS' : '→'}</span>${badge(view.link, false, link.role)}<span>${escape(link.role)}</span>`;
+      : `<span class="adv-link-arrow">${hostileTile(view.tile) ? 'VS' : '→'}</span>${badge(view.link, false, link.role)}<span>${escape(link.role)}</span>`;
     let body;
     let actions;
     if (local && !isEvent && !revealed) {
@@ -398,13 +515,25 @@
     const actor = view.players[view.currentPlayer];
     const picks = view.choice.options.map(o => chipButton('choose', o.id, `data-option="${o.id}"`)).join('');
     return modal('结盟', '结盟', `<div class="adv-modal-actor">${badge(view.currentPlayer, true, actor.role)}<span>${escape(actor.role)} 选一位盟友</span></div>
-      <p class="adv-stake">结盟时双方各 +1 格。之后两轮内，一方完成任务另一方跟着前进；踩到陷阱由盟友分担。</p>
+      <p class="adv-stake">${M.coins ? `结盟时双方各得 1 枚金币。三轮内一方完成任务另一方也得金币；合计 ${M.pair} 枚可结伴开库。` : '结盟时双方各 +1 格。之后两轮内，一方完成任务另一方跟着前进；踩到陷阱由盟友分担。'}</p>
+      <div class="adv-picks">${picks}</div>`);
+  }
+
+  function renderTarget() {
+    const actor = view.players[view.currentPlayer];
+    const choice = view.choice;
+    const picks = choice.options.map(o => o.id === 'pass'
+      ? '<button type="button" class="adv-pick adv-pick-pass" data-action="choose" data-option="pass"><span>不换位，拿 2 分</span></button>'
+      : chipButton('choose', o.id, `data-option="${o.id}"`, true)).join('');
+    return modal(view.tile, view.tile, `<div class="adv-modal-actor">${badge(view.currentPlayer, true, actor.role)}<span>${escape(actor.role)} · ${escape(choice.title)}</span></div>
+      <p class="adv-stake">${escape(choice.text)}</p>
       <div class="adv-picks">${picks}</div>`);
   }
 
   function renderVote() {
     const vote = view.vote;
     const duet = vote.kind === 'duet';
+    const unit = M.coins ? '金币' : '格';
     const total = view.players.length;
     const pending = vote.voted.length;
     const title = duet ? '双人默契' : vote.kind === 'boost' ? '投票 · 助推' : '投票 · 拦截';
@@ -413,12 +542,12 @@
       : `<p class="adv-privacy-hint">已收到 ${pending}/${total} 票，等待其他人…</p>`;
     let body;
     if (duet) {
-      body = `<p class="adv-stake">都选同心：各 +2 格 +1 分。一人抢跑：抢跑者 +2 格，同心者 +1 分。都抢跑：各 −1 格。</p>` +
+      body = `<p class="adv-stake">都选同心：各 +2 ${unit} +1 分。一人抢跑：抢跑者 +2 ${unit}，同心者 +1 分。都抢跑：各 −1 ${unit}。</p>` +
         (canVote ? `<div class="adv-modal-actions"><button type="button" class="adv-btn adv-btn-gold" data-action="vote" data-target="share">同心</button><button type="button" class="adv-btn secondary adv-btn-secondary" data-action="vote" data-target="solo">抢跑</button></div>` : '');
     } else {
-      const effect = vote.kind === 'boost' ? '得票最多的人 +2 格' : '得票最多的人 −2 格';
+      const effect = vote.kind === 'boost' ? `得票最多的人 +2 ${unit}` : `得票最多的人 −2 ${unit}`;
       const picks = canVote ? view.players.map((_, i) => i === seat ? '' : chipButton('vote', i, `data-target="${i}"`)).join('') : '';
-      body = `<p class="adv-stake">${effect}，平票各 ${vote.kind === 'boost' ? '+' : '−'}1 格。票数在投完后揭晓。</p>${picks ? `<div class="adv-picks">${picks}</div>` : ''}`;
+      body = `<p class="adv-stake">${effect}，平票各 ${vote.kind === 'boost' ? '+' : '−'}1 ${unit}。票数在投完后揭晓。</p>${picks ? `<div class="adv-picks">${picks}</div>` : ''}`;
     }
     const close = room && seat === view.currentPlayer && vote.mine != null
       ? `<div class="adv-modal-actions adv-after">${button('close-vote', '提前结算', false, true)}</div>` : '';
@@ -428,13 +557,13 @@
   function renderTaskModal() {
     if (!hasPanel() || taskMinimized) return '';
     if (view.step === 'vote') return renderVote();
-    if (view.step === 'choice') return renderAlly();
+    if (view.step === 'choice') return view.choice.kind === 'target' ? renderTarget() : renderAlly();
     return renderCard();
   }
 
   function animatePieces() {
     const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!reduced && typeof root.querySelector === 'function') {
+    if (!reduced && positions.length && typeof root.querySelector === 'function') {
       view.players.forEach((p, index) => {
         const before = positions[index] ?? 0;
         const after = p.position;
@@ -448,18 +577,22 @@
           path = [before, ...view.trail.slice(0, -1)];
         } else {
           path = [before];
-          const forward = Adventure.progressOf(after) > Adventure.progressOf(before);
-          let pos = before;
-          for (let i = 0; i < 8 && pos !== after; i++) {
-            pos = forward ? (pos ? cellOf(pos).next : 1) : cellOf(pos).prev;
-            if (pos === after || pos === 0) break;
-            path.push(pos);
-          }
-          if (pos !== after) path = [before];
+          const follow = dir => {
+            const steps = [before];
+            let pos = before;
+            for (let i = 0; i < 8; i++) {
+              pos = dir > 0 ? (pos ? cellOf(pos).next : 1) : cellOf(pos)?.prev;
+              if (pos === after) return steps;
+              if (!pos || pos === M.goal) break;
+              steps.push(pos);
+            }
+            return null;
+          };
+          path = follow(1) || (before && follow(-1)) || [before];
         }
         const frames = [];
         for (const pos of path) {
-          const el = root.querySelector(`.adv-cell[data-pos="${pos || Adventure.GOAL}"]`);
+          const el = root.querySelector(`.adv-cell[data-pos="${pos || M.goal}"]`);
           const rect = el?.getBoundingClientRect?.();
           if (!rect) continue;
           const dx = (rect.left + rect.width / 2) - (targetRect.left + targetRect.width / 2);
@@ -473,7 +606,27 @@
     positions = view.players.map(p => p.position);
   }
 
+  function syncRules() {
+    const box = document.getElementById('map-rules');
+    if (!box) return;
+    const active = view.phase === 'setup' && !view.level ? mapDraft : view.phase === 'lobby' ? mapDraft : M.id;
+    if (rulesFor === active) return;
+    rulesFor = active;
+    const map = Adventure.maps.find(m => m.id === active) || M;
+    const own = map.rules.map(([k, v]) => `<li><strong>${k}</strong>：${v}</li>`).join('');
+    const shared = map.coins ? [
+      ['事件 / 投票', '完成后全员 +2 分并投票送金币；投票格扣金币。'],
+    ] : [
+      ['任务', '真心或点名两人各 +1 格；挑战你 +1、对手 −1；自己挑对象追击，你 +2、对方 −2。'],
+      ['互动', (map.homes ? '' : '结盟互相带动；') + '事件和投票让全员选一人进退 2 格；捷径 +2，陷阱 −2。'],
+    ];
+    shared.push(['通用', `花 ${Adventure.BOOST_COST} 分借力多走 1 步。任务随时可跳过，自己 −1 分、对方 +1 分。`]);
+    box.innerHTML = `<p><strong>${map.name}</strong></p><ul>${own}${shared.map(([k, v]) => `<li><strong>${k}</strong>：${v}</li>`).join('')}</ul>`;
+  }
+
   function render() {
+    M = Adventure.mapOf(view);
+    syncRules();
     syncRollTracking();
     freeze.hidden = !['setup', 'playing'].includes(view.phase) || seat < 0;
     const frozen = view.frozenBy != null;
@@ -548,6 +701,10 @@
       Adventure.initGame(local, targetCount, activeMode);
       return updateLocal();
     }
+    if (action === 'pick-map') {
+      mapDraft = target.dataset.map;
+      return render();
+    }
     if (action === 'replay' && local) {
       Object.assign(local, Adventure.createState(), {
         level: null,
@@ -577,7 +734,7 @@
     if (action === 'ready') return send('player_ready');
     if (room && action === 'start' && !PartyUI.begin('正在开局')) return;
     if (action === 'start') return send('start_game');
-    if (action === 'level') return move(action, { level: Number(document.getElementById('level').value) });
+    if (action === 'level') return move(action, { level: Number(document.getElementById('level').value), map: mapDraft });
     if (action === 'agree') {
       const consent = {};
       for (const id of ['adult', 'willing', 'canSkip']) {

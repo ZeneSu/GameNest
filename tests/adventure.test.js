@@ -9,10 +9,10 @@ function act(state, seat, action, data = {}, die = 1) {
   return rules.handleMove(move, state, seat, n => n === 6 ? die - 1 : 0);
 }
 
-function start(count = 2) {
+function start(count = 2, map) {
   const state = game.createState();
   game.initGame(state, count);
-  assert.equal(act(state, 0, 'level', { level: 1 }), null);
+  assert.equal(act(state, 0, 'level', map ? { level: 1, map } : { level: 1 }), null);
   state.players.forEach((_, i) => assert.equal(act(state, i, 'agree', consent), null));
   assert.equal(state.phase, 'playing');
   return state;
@@ -103,8 +103,8 @@ test('岔路口可选内外圈，内圈完成后汇回外圈', () => {
   assert.ok(act(state, 0, 'choose', { option: 'up' }));
   assert.ok(act(state, 1, 'choose', { option: 'inner' }));
   act(state, 0, 'choose', { option: 'inner' });
-  assert.equal(state.players[0].position, br.entry + 1);
-  assert.equal(state.tile, '追击');
+  // The second cell of the sweet road is a shortcut that carries the actor two more cells.
+  assert.equal(state.players[0].position, br.entry + 3);
 
   const exit = start();
   exit.players[0].position = br.last;
@@ -212,26 +212,158 @@ test('陷阱连累对手，借力花费积分', () => {
   assert.equal(state.players[0].score, 1);
 });
 
-test('直接抵达、越过或奖励前进到王冠终点立即获胜', () => {
-  for (const die of [1, 2, 6]) {
-    const state = start();
-    state.players[0].position = 27;
-    act(state, 0, 'roll', {}, die);
-    if (die === 1) act(state, 0, 'complete');
-    assert.equal(state.players[0].position, rules.GOAL);
-    assert.equal(state.winner, 0);
-    assert.equal(state.phase, 'finished');
-    assert.ok(act(state, 0, 'roll'));
+test('竞速终点要点数刚好，弹回一次后直接冲线', () => {
+  const exact = start();
+  exact.players[0].position = 27;
+  act(exact, 0, 'roll', {}, 2);
+  assert.equal(exact.winner, 0);
+  assert.equal(exact.players[0].position, rules.GOAL);
+  assert.ok(act(exact, 0, 'roll'));
+
+  const over = start();
+  over.players[0].position = 27;
+  act(over, 0, 'roll', {}, 4);
+  assert.equal(over.phase, 'playing');
+  assert.equal(over.players[0].position, 26);
+  assert.ok(over.players[0].bounced);
+  act(over, 0, 'skip');
+  over.currentPlayer = 0;
+  act(over, 0, 'roll', {}, 6);
+  assert.equal(over.winner, 0);
+
+  const held = start();
+  held.players[0].position = 27;
+  act(held, 0, 'roll', {}, 1);
+  act(held, 0, 'complete');
+  assert.equal(held.phase, 'playing');
+  assert.equal(held.players[0].position, 28);
+});
+
+test('四人局追击由本人挑选对手', () => {
+  const state = start(4);
+  state.players[0].position = 6;
+  act(state, 0, 'roll', {}, 1);
+  assert.equal(state.choice.kind, 'target');
+  assert.deepEqual(state.choice.options.map(o => o.id), [1, 2, 3]);
+  act(state, 0, 'choose', { option: 3 });
+  assert.equal(state.link, 3);
+  assert.equal(state.step, 'card');
+});
+
+test('地图只能在开局时由 1 号选择已有地图', () => {
+  const state = game.createState();
+  game.initGame(state, 2);
+  assert.ok(act(state, 0, 'level', { level: 1, map: 'toString' }));
+  assert.ok(act(state, 0, 'level', { level: 1, map: 'nowhere' }));
+  assert.equal(act(state, 0, 'level', { level: 1, map: 'hunt' }), null);
+  assert.equal(game.playerView(state, 1).map, 'hunt');
+  assert.deepEqual(rules.maps.map(m => m.id), ['race', 'portal', 'hunt', 'treasure']);
+  for (const map of rules.maps) {
+    for (const cell of map.cells) {
+      assert.ok(map.cellAt(cell.next), map.id + ' next');
+      assert.ok(cell.prev === 0 || map.cellAt(cell.prev), map.id + ' prev');
+    }
   }
 });
 
-test('整局可以下完，且几乎每个回合都改变其他人的状态', () => {
-  for (const count of [2, 3, 4]) {
-    const state = start(count);
+test('时空穿越：传送门带人同向移动，换位可互换或放弃', () => {
+  const map = rules.mapOf({ map: 'portal' });
+  const state = start(3, 'portal');
+  const [gate] = map.links;
+  state.players[0].position = gate.from - 1;
+  state.players[1].position = 5;
+  state.players[2].position = 6;
+  act(state, 0, 'roll', {}, 1);
+  assert.equal(state.choice.purpose, 'portal');
+  act(state, 0, 'choose', { option: 2 });
+  assert.deepEqual(state.players.map(p => p.position), [gate.to, 5, 8]);
+
+  const swapCell = map.cells.find(c => c.type === '换位');
+  const swap = start(2, 'portal');
+  swap.players[0].position = swapCell.prev;
+  swap.players[1].position = 30;
+  act(swap, 0, 'roll', {}, 1);
+  act(swap, 0, 'choose', { option: 1 });
+  assert.deepEqual(swap.players.map(p => p.position), [30, swapCell.id]);
+
+  const pass = start(2, 'portal');
+  pass.players[0].position = swapCell.prev;
+  pass.players[1].position = 3;
+  act(pass, 0, 'roll', {}, 1);
+  act(pass, 0, 'choose', { option: 'pass' });
+  assert.deepEqual(pass.players.map(p => [p.position, p.score]), [[swapCell.id, 2], [3, -1]]);
+});
+
+test('追捕围猎：各自角落出发，越过对手抓捕，绕满一圈进自家通道', () => {
+  const map = rules.mapOf({ map: 'hunt' });
+  const state = start(2, 'hunt');
+  const [a, b] = state.players;
+  const home = map.homes[a.home];
+  assert.equal(a.position, home.gate);
+  assert.notEqual(a.position, b.position);
+  b.position = map.cellAt(a.position).next;
+  b.distance = 10;
+  act(state, 0, 'roll', {}, 3);
+  assert.equal(state.tile, '抓捕');
+  assert.equal(state.link, 1);
+  const preyAt = b.position;
+  act(state, 0, 'complete');
+  assert.equal(a.marks, 1);
+  assert.equal(b.position, map.cellAt(map.cellAt(preyAt).prev).prev);
+
+  state.currentPlayer = 0;
+  a.position = map.cellAt(home.gate).prev;
+  a.distance = map.loop - 1;
+  b.position = 10;
+  act(state, 0, 'roll', {}, 2);
+  assert.equal(state.choice.kind, 'route');
+  act(state, 0, 'choose', { option: 'inner' });
+  assert.equal(map.cellAt(a.position).home, a.home);
+  assert.equal(a.marks, 0);
+});
+
+test('秘境寻宝：金币积累、抢夺和结伴开库', () => {
+  const map = rules.mapOf({ map: 'treasure' });
+  const state = start(3, 'treasure');
+  const chest = map.cells.find(c => c.type === '宝箱' && c.ring === 'outer');
+  const [a, b, c] = state.players;
+  a.position = chest.prev;
+  b.position = 15;
+  act(state, 0, 'roll', {}, 1);
+  assert.equal(a.coins, 2);
+  assert.equal(b.coins + c.coins, 1);
+
+  state.currentPlayer = 0;
+  state.step = 'roll';
+  const dare = map.cells.find(x => x.type === '挑战' && x.ring === 'outer');
+  a.position = dare.prev;
+  b.position = 15; b.coins = 3; c.coins = 0; a.coins = 0;
+  act(state, 0, 'roll', {}, 1);
+  assert.equal(state.link, 1);
+  act(state, 0, 'complete');
+  assert.deepEqual([a.coins, b.coins], [2, 2]);
+
+  state.currentPlayer = 0;
+  a.ally = 1; b.ally = 0; a.allyLeft = b.allyLeft = 2;
+  a.coins = 9; b.coins = 9;
+  const door = map.cells.find(x => x.vaultDoor);
+  a.position = door.prev;
+  assert.ok(rules.doorOpen(state, 0));
+  act(state, 0, 'roll', {}, 2);
+  assert.equal(state.choice.options[0].id, 'pair');
+  act(state, 0, 'choose', { option: 'pair' });
+  assert.equal(state.winner, 0);
+  assert.equal(state.partner, 1);
+  assert.equal(b.position, map.goal);
+});
+
+test('每张地图整局可以下完，且几乎每个回合都改变其他人的状态', () => {
+  for (const map of rules.maps.map(m => m.id)) for (const count of [2, 3, 4]) {
+    const state = start(count, map);
     let seed = 11 + count;
     const rnd = n => { seed = (seed * 16807) % 2147483647; return seed % n; };
     let turns = 0, touched = 0;
-    const snap = () => state.players.map(p => [p.position, p.score, p.ally].join());
+    const snap = () => state.players.map(p => [p.position, p.score, p.ally, p.coins, p.marks].join());
     while (state.phase === 'playing') {
       assert.ok(turns++ < 300);
       const me = state.currentPlayer;
@@ -239,7 +371,7 @@ test('整局可以下完，且几乎每个回合都改变其他人的状态', ()
       const go = (seat, action, data = {}) => assert.equal(rules.handleMove({ revision: state.revision, action, ...data }, state, seat, rnd), null);
       go(me, 'roll');
       while (state.phase === 'playing' && state.step !== 'roll') {
-        if (state.step === 'choice') go(me, 'choose', { option: state.choice.options[rnd(state.choice.options.length)].id });
+        if (state.step === 'choice') go(me, 'choose', { option: (state.choice.options.find(o => o.id === 'solo' || o.id === 'pair') || state.choice.options[rnd(state.choice.options.length)]).id });
         else if (state.step === 'card') go(me, 'complete');
         else for (let i = 0; i < count; i++) go(i, 'vote', { voteId: state.vote.id, target: count === 2 ? 'share' : (i + 1) % count });
       }
