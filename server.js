@@ -70,7 +70,7 @@ const PartyMode = require('./public/js/party-mode');
 const PartyDeck = require('./public/js/party-deck');
 const common = require('./games/lib/common');
 const STANDALONE_BOARD_GAMES = new Set([
-  'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'greenhat',
+  'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'mooncourt', 'greenhat',
 ]);
 const gameRegistry = Object.create(null);
 const gamesDir = path.join(__dirname, 'games');
@@ -207,7 +207,7 @@ app.get('/api/rooms', (req, res) => {
   const now = Date.now();
   const filterMode = PartyMode.isValid(req.query?.mode) ? req.query.mode : null;
   for (const [roomId, room] of rooms) {
-    if (room.isPrivate) continue;
+    if (room.isPrivate || (room.game === 'mooncourt' && PartyMode.isCouple(room.mode))) continue;
     if (room.phase === 'playing') continue;
     if (filterMode && room.mode !== filterMode) continue;
     const botCount = room.bots ? room.bots.size : 0;
@@ -225,7 +225,7 @@ app.get('/api/rooms', (req, res) => {
       playerCount: totalOccupied,
       humanCount,
       maxPlayers: room.maxPlayers,
-      hostName: hostInfo ? hostInfo.name : 'Host',
+      hostName: hostInfo && room.game !== 'mooncourt' ? hostInfo.name : 'Host',
       phase: room.phase,
       createdAt: room.createdAt || now,
     });
@@ -496,11 +496,11 @@ function pickRandomGame({ candidates = null, excludeGame = null, minMaxPlayers =
     pool = pool.filter(id => {
       const mod = gameRegistry[id];
       const minP = mod?.minPlayers || 2;
-      const maxP = mod?.maxPlayers || 0;
+      const maxP = mod?.capacity?.(mode) ?? mod?.maxPlayers ?? 0;
       return requiredCount >= minP && requiredCount <= maxP;
     });
   } else if (Number.isInteger(minMaxPlayers) && minMaxPlayers > 0) {
-    pool = pool.filter(id => (gameRegistry[id]?.maxPlayers || 0) >= minMaxPlayers);
+    pool = pool.filter(id => (gameRegistry[id].capacity?.(mode) ?? gameRegistry[id].maxPlayers) >= minMaxPlayers);
   }
   if (excludeGame && pool.length > 1) {
     const others = pool.filter(id => id !== excludeGame);
@@ -537,7 +537,7 @@ function createRoom(ws, gameType, lang, mode = PartyMode.DEFAULT_MODE) {
     mode: roomMode,
     common: common.create(gameType, gameMod, roomMode),
     deckHistory,
-    maxPlayers: gameMod.maxPlayers,
+    maxPlayers: gameMod.capacity?.(roomMode) ?? gameMod.maxPlayers,
     _lang: lang || 'zh',
     players: new Map(),
     bots: new Map(),
@@ -744,7 +744,7 @@ function checkWaiting(room) {
   if (room._waitState !== room.state) { room._waitState = room.state; room._waitSince = new Map(); room._patient = new Set(); }
   const gameMod = gameRegistry[room.game];
   // A frozen player cannot move. Reset idle clocks while retaining disconnect handoff above.
-  const frozen = room.common.frozenBy || (['permission', 'ledgeraffair', 'redline', 'greenhat'].includes(room.game) && room.state?.frozenBy != null);
+  const frozen = room.common.frozenBy || (['permission', 'ledgeraffair', 'redline', 'mooncourt', 'greenhat'].includes(room.game) && room.state?.frozenBy != null);
   const waited = frozen ? [] : waitedSeats(room, gameMod);
   const since = room._waitSince;
   for (const i of since.keys()) if (!waited.some((w) => w.info.index === i)) since.delete(i);
@@ -894,7 +894,8 @@ function announceAbsentSeats(room) {
 // The state a given seat is allowed to see (hidden info filtered by the game module).
 function viewFor(room, index) {
   const gameMod = gameRegistry[room.game];
-  if (!room.state || !gameMod || index === undefined || index === null) return room.state;
+  if (index == null) return null;
+  if (!room.state || !gameMod) return room.state;
   syncAbsentSeats(room);
   if (gameMod.playerView) {
     // A throwing view (e.g. on a not-yet-initialised state) must not crash the whole server.
@@ -947,6 +948,19 @@ function swapMatchSeats(room) {
 }
 
 function broadcastGameView(room, msgType) {
+  if (room.game === 'mooncourt' && room.phase === 'playing') {
+    const { state } = room;
+    const { revision } = state;
+    const delay = gameRegistry.mooncourt.delay(state);
+    clearTimeout(room.stepTimer);
+    if (delay) {
+      room.stepTimer = setTimeout(() => {
+        if (rooms.get(room._roomId) !== room || room.state !== state || state.revision !== revision) return;
+        gameRegistry.mooncourt.advance(state);
+        broadcastGameView(room);
+      }, delay);
+    }
+  }
   const t = msgType || 'game_state';
   const gameMod = gameRegistry[room.game];
   const players = roomPlayersList(room);
@@ -1003,6 +1017,7 @@ function stateForBot(room, seat) {
 }
 
 function clearAllRoomTimers(room) {
+  clearTimeout(room.stepTimer);
   clearTimeout(room._botTimer);
   clearTimeout(room._phaseTimer);
   room._bsPlacing = false;
@@ -1679,7 +1694,7 @@ wss.on('connection', (ws) => {
     ws._lastSeen = Date.now();
     if (type === 'heartbeat') return ws.send(JSON.stringify({ type: 'heartbeat_ack' }));
 
-    const managedBoard = ['permission', 'ledgeraffair', 'redline', 'greenhat'].includes(currentRoom?.game);
+    const managedBoard = ['permission', 'ledgeraffair', 'redline', 'mooncourt', 'greenhat'].includes(currentRoom?.game);
     // Managed boards also release on the original leave_room message.
     if (type === 'leave_room' && (managedBoard || data?.release === true)) {
       leaveCurrentRoom();
@@ -1724,7 +1739,7 @@ wss.on('connection', (ws) => {
         return;
       }
       const targetMod = gameRegistry[targetGame];
-      const targetMax = targetMod.maxPlayers || 4;
+      const targetMax = targetMod.capacity?.(currentRoom.mode) ?? targetMod.maxPlayers ?? 4;
       if (playerCount > targetMax) {
         ws.send(JSON.stringify({
           type: 'error',
@@ -1734,10 +1749,6 @@ wss.on('connection', (ws) => {
       }
       const previousGame = currentRoom.game;
       clearAllRoomTimers(currentRoom);
-      if (currentRoom.stepTimer) {
-        clearTimeout(currentRoom.stepTimer);
-        currentRoom.stepTimer = null;
-      }
       if (currentRoom._ask) closeSeatAsk(currentRoom);
       if (currentRoom._waitSince) currentRoom._waitSince.clear();
       currentRoom._readyNudgeAt = 0;
@@ -1748,7 +1759,7 @@ wss.on('connection', (ws) => {
       const wasShared = !!currentRoom.options?.shared;
       if (wasShared || previousGame === 'couplemono') currentRoom.isPrivate = false;
       currentRoom.game = targetGame;
-      currentRoom.maxPlayers = targetMod.maxPlayers;
+      currentRoom.maxPlayers = targetMax;
       currentRoom.phase = 'lobby';
       currentRoom.readyPlayers = new Set();
       currentRoom.match = null;
@@ -1861,7 +1872,7 @@ wss.on('connection', (ws) => {
       if (cleanCreatorName.length > 0 && cleanCreatorName.length <= 12) creatorInfo.name = cleanCreatorName;
       const cleanCreatorAv = sanitizeText(data?.avatar);
       if (cleanCreatorAv && cleanCreatorAv.length <= 4) creatorInfo.avatar = cleanCreatorAv;
-      if (['permission', 'ledgeraffair', 'redline', 'greenhat'].includes(game) && data.shared === true) {
+      if (['permission', 'ledgeraffair', 'redline', 'mooncourt', 'greenhat'].includes(game) && data.shared === true) {
         currentRoom.isPrivate = true;
         currentRoom.options = { mode: roomMode, shared: true, count: 2 };
       }
@@ -2064,7 +2075,7 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'error', code: 'ROOM_NOT_FOUND', message: serverT(currentRoom, 'room_not_found') }));
         return;
       }
-      if (['couplemono', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'coupleundercover', 'greenhat'].includes(data.game) && room.game !== data.game) {
+      if (['couplemono', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'mooncourt', 'coupleundercover', 'greenhat'].includes(data.game) && room.game !== data.game) {
         return ws.send(JSON.stringify({ type: 'error', message: '原房间已失效。' }));
       }
       if (currentRoom && currentRoom !== room) leaveCurrentRoom();
@@ -2077,7 +2088,7 @@ wss.on('connection', (ws) => {
       const seated = hasToken && Array.from(room.players.entries())
         .find(([, info]) => info.resumeToken === resumeToken);
       // A stale reconnect in these games must never fall through to new-seat allocation.
-      if (['adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'coupleundercover', 'greenhat'].includes(room.game) && hasToken) {
+      if (['adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'mooncourt', 'coupleundercover', 'greenhat'].includes(room.game) && hasToken) {
         const gone = seated && seated[1].disconnectedAt;
         if (!seated || (gone && Date.now() - gone >= disconnectGraceMs(room))) {
           return ws.send(JSON.stringify({ type: 'error', message: '座位已失效，请回大厅重新加入。' }));
@@ -2098,7 +2109,7 @@ wss.on('connection', (ws) => {
       }
       if (resumable) {
         const oldWs = resumable[0];
-        if (['couplemono', 'permission', 'ledgeraffair', 'redline', 'coupleundercover', 'greenhat'].includes(room.game) && oldWs !== ws && oldWs.readyState === 1) {
+        if (['couplemono', 'permission', 'ledgeraffair', 'redline', 'mooncourt', 'coupleundercover', 'greenhat'].includes(room.game) && oldWs !== ws && oldWs.readyState === 1) {
           oldWs.send(JSON.stringify({ type: 'seat_replaced' }));
           oldWs.close();
         }
@@ -2116,11 +2127,13 @@ wss.on('connection', (ws) => {
         if (room.hostWS === oldWs || newHost) room.hostWS = ws;
         currentRoomId = roomId;
         currentRoom = room;
+        if (room.game === 'mooncourt') gameRegistry.mooncourt.conceal(room.state);
         if (room.game === 'couplemono') gameRegistry.couplemono.syncRoom(room);
         ws.send(JSON.stringify({ type: 'room_joined', roomId, game: room.game, mode: room.mode, maxPlayers: room.maxPlayers, minPlayers: minPlayersOf(room), botNightmare: hasNightmareBot(room),
           standalone: STANDALONE_BOARD_GAMES.has(room.game),
           common: common.publicSnapshot(room, info),
-          playerIndex: gameSeat(info), players: roomPlayersList(room), state: viewFor(room, gameSeat(info)), match: room.match || null, phase: room.phase,
+          playerIndex: gameSeat(info), players: roomPlayersList(room), state: room.game === 'mooncourt' && data.invite ? null : viewFor(room, gameSeat(info)),
+          match: room.match || null, phase: room.phase,
           spectator: !!info.spectator, spectators: roomSpectatorsList(room),
           options: room.options, isPrivate: !!room.isPrivate, resumeToken: info.resumeToken }));
         sendToRoom(room, {
@@ -2151,6 +2164,7 @@ wss.on('connection', (ws) => {
         info._left = false;
         currentRoomId = roomId;
         currentRoom = room;
+        if (room.game === 'mooncourt') gameRegistry.mooncourt.conceal(room.state);
         ws.send(JSON.stringify({
           type: 'room_joined',
           common: common.publicSnapshot(room, existing[1]),
@@ -2192,7 +2206,7 @@ wss.on('connection', (ws) => {
       if (['lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown'].includes(room.game) && room.phase === 'playing') {
         return ws.send(JSON.stringify({ type: 'error', message: serverT(room, 'game_started') }));
       }
-      if (['permission', 'ledgeraffair', 'redline', 'greenhat'].includes(room.game) && (room.options.shared || room.phase === 'playing')) {
+      if (['permission', 'ledgeraffair', 'redline', 'mooncourt', 'greenhat'].includes(room.game) && (room.options.shared || room.phase === 'playing')) {
         return ws.send(JSON.stringify({ type: 'error', message: '该房间当前无法加入。' }));
       }
       // Transfer host if the host is gone, not just away for a moment
@@ -2312,7 +2326,7 @@ wss.on('connection', (ws) => {
         return;
       }
       const gameMod = gameRegistry[currentRoom.game];
-      const totalPlayers = ['permission', 'ledgeraffair', 'redline'].includes(currentRoom.game) && currentRoom.options.shared
+      const totalPlayers = ['permission', 'ledgeraffair', 'redline', 'mooncourt'].includes(currentRoom.game) && currentRoom.options.shared
         ? currentRoom.options.count
         : currentRoom.players.size + (currentRoom.bots ? currentRoom.bots.size : 0);
       const minPlayers = (gameMod && gameMod.minPlayers) || 2;
@@ -2453,6 +2467,7 @@ wss.on('connection', (ws) => {
       if (['ledgeraffair', 'redline'].includes(currentRoom.game) && key === 'level' && value !== (currentRoom.options.level ?? 1)) {
         currentRoom.readyPlayers.clear();
       }
+      if (currentRoom.game === 'mooncourt' && value !== currentRoom.options[key]) currentRoom.readyPlayers.clear();
       currentRoom.options[key] = value;
       if (key === 'isPrivate') currentRoom.isPrivate = !!value;
       broadcastRoom(currentRoom, {

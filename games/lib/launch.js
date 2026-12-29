@@ -20,4 +20,5 @@ exports.LAUNCHED_GAMES = new Set([
   'heartcards',
   'partywheel',
   'redline',
+  'mooncourt',
 ]);

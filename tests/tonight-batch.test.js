@@ -13,14 +13,14 @@ const ledgerGame = require('../games/ledgeraffair');
 
 const rootDir = path.resolve(__dirname, '..');
 
-test('1. lobby preserves all 20 games in dual-module mode with requested front ordering', () => {
-  assert.equal(LAUNCHED_GAMES.size, 20);
+test('1. lobby preserves all 21 games in dual-module mode with requested front ordering', () => {
+  assert.equal(LAUNCHED_GAMES.size, 21);
   const html = fs.readFileSync(path.join(rootDir, 'public/index.html'), 'utf8');
   const match = html.match(/const __allGames = \[([\s\S]*?)\];/);
   assert.ok(match, '__allGames should exist in public/index.html');
   const ids = [...match[1].matchAll(/window\.gameCatalog\.byId\('([^']+)'\)/g)].map(m => m[1]);
-  assert.equal(ids.length, 20);
-  assert.equal(new Set(ids).size, 20);
+  assert.equal(ids.length, 21);
+  assert.equal(new Set(ids).size, 21);
   const expectedPrefix = [
     'partyludo',
     'adventure',

@@ -24,14 +24,14 @@ function table(count, shared = false) {
   return { state, move, reject };
 }
 
-test('20 launched games, 36 original templates and roles assigned for every player count', () => {
-  assert.equal(LAUNCHED_GAMES.size, 20);
+test('21 launched games, 36 original templates and roles assigned for every player count', () => {
+  assert.equal(LAUNCHED_GAMES.size, 21);
   const context = { window: {} };
   runInNewContext(readFileSync(require.resolve('../public/js/game-catalog'), 'utf8'), context);
   assert.equal(context.window.gameCatalog.byId('redline').name, '红线供词');
   const lobby = readFileSync(require.resolve('../public/index.html'), 'utf8');
   const catalog = lobby.match(/const __allGames = \[([\s\S]*?)\];/)[1];
-  assert.equal(catalog.match(/window\.gameCatalog\.byId\('[^']+'\)/g).length, 20);
+  assert.equal(catalog.match(/window\.gameCatalog\.byId\('[^']+'\)/g).length, 21);
   assert.equal(new Set(game.cards.map(card => card.text)).size, 36);
   for (const level of [1, 2, 3]) {
     assert.equal(game.cards.filter(card => card.level === level && card.hint && card.cover).length, 12);
