@@ -8,7 +8,12 @@ exports.createState = rules.createState;
 exports.initGame = rules.initGame;
 exports.handleMove = (move, state, seat, cap = 'heavy') => {
   const mode = state._mode || 'swap';
-  return rules.handleMove(move, state, seat, rules.allowedThemes(themes, cap, mode), Math.random, mode);
+  const error = rules.handleMove(move, state, seat, rules.allowedThemes(themes, cap, mode), Math.random, mode);
+  if (!error) {
+    state.deadline = 0;
+    exports.getPhaseDeadline(state);
+  }
+  return error;
 };
 
 exports.limit = (state, cap) => {
@@ -49,7 +54,21 @@ exports.getPendingActors = state => {
   return [state.card?.executor ?? state.currentPlayer];
 };
 
-// The other plane's owner decides a collision. GameNest holds the decision
-// through its reconnect grace period, then skips an abandoned seat.
+// Each decision has its own clock, including the occupant's collision task.
+// Room reconnects read the same snapshot without extending the deadline.
+exports.getPhaseDeadline = state => {
+  if (state.phase !== 'play' || state.winner !== null) return 0;
+  return state.deadline ||= Date.now() + 15000;
+};
+exports.onTimeout = state => {
+  if (!state.deadline || state.deadline > Date.now() || state.winner !== null) return;
+  // Skip without accepting a task or applying a rejection penalty.
+  if (state.card?.shielded) {
+    const items = state.players[state.card.executor].items;
+    items.shield = Math.min(2, items.shield + 1);
+  }
+  rules.advanceTurn(state);
+  exports.getPhaseDeadline(state);
+};
 exports.getCurrentActor = state => state.card?.executor ?? state.currentPlayer;
 exports.onPlayerLeft = rules.leave;

@@ -662,6 +662,18 @@ test('party flying chess synchronizes seat configuration, server roll, task, rec
     const next = await move(start.first, { action: 'accept' });
     assert.equal(next.currentPlayer, 1 - start.first);
     assert.equal(next.card, null);
+    const pending = await move(next.currentPlayer, { action: 'roll', preview: true });
+    assert.equal(pending.roll.pending, true);
+    assert.equal(pending.players[next.currentPlayer].step, 0);
+    assert.ok(pending.deadline > Date.now());
+    peers[1].ws.close();
+    peers[1] = await client();
+    peers[1].send({ type: 'join_room', data: { roomId: room.roomId, resumeToken: resumed.resumeToken } });
+    const restored = await waitForMessage(peers[1], 'room_joined');
+    assert.deepEqual(restored.state.roll, pending.roll);
+    assert.equal(restored.state.deadline, pending.deadline);
+    const landed = await move(next.currentPlayer, { action: 'fly', number: pending.roll.number });
+    assert.equal(landed.players[next.currentPlayer].step, pending.roll.face);
     peers.forEach(p => p.ws.close());
   });
 });
