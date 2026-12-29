@@ -8,7 +8,6 @@ const cards = require('../games/greenhat-cards');
 const PartyMode = require('../public/js/party-mode');
 
 const limits = { level: 3, blocked: [] };
-const consent = { ...limits, adult: true, voluntary: true };
 
 function packet(s, action, extra = {}) {
   return { session: s.session, revision: s.revision, action, ...extra };
@@ -24,11 +23,9 @@ function reject(s, seat, action, extra) {
   assert.equal(JSON.stringify(s), before);
 }
 
-function table(room = limits, first = consent, second = consent) {
+function table(room = limits) {
   const s = game.createState();
   move(s, 0, 'configure', room);
-  move(s, 0, 'agree', first);
-  move(s, 1, 'agree', second);
   assert.equal(s.phase, 'desire');
   return s;
 }
@@ -47,30 +44,21 @@ function resolve(s, reply, reaction) {
   move(s, 1 - tested, 'react', { choice: reaction });
 }
 
-test('房主设置、成年自愿与双人就绪自动开局校验', () => {
+test('房主设置强度与禁区后直接开局校验', () => {
   const s = game.createState();
   reject(s, 1, 'configure', limits);
   reject(s, 0, 'configure', { level: 4, blocked: [] });
   reject(s, 0, 'configure', { level: 1, blocked: ['未知'] });
-  reject(s, 0, 'configure', { ...limits, adult: false, voluntary: true });
-  move(s, 0, 'configure', limits);
-  reject(s, 0, 'agree', { ...consent, adult: false });
-  reject(s, 1, 'agree', { ...consent, voluntary: false });
-  move(s, 1, 'agree', consent);
-  reject(s, 0, 'start');
-  // When partner is offline (together=false), second agree waits in lobby until start is called.
-  assert.equal(game.handleMove(packet(s, 'agree', consent), s, 0, true, false), null);
+  // When partner is offline (together=false), configure waits in lobby until start is called.
+  assert.equal(game.handleMove(packet(s, 'configure', limits), s, 0, true, false), null);
   assert.equal(s.phase, 'lobby');
   reject(s, 1, 'start');
   assert.ok(game.handleMove(packet(s, 'start'), s, 0, true, false));
-  move(s, 0, 'configure', { ...limits, level: 1 });
-  assert.deepEqual(s.consent, [null, null]);
-  // Host configure with adult+voluntary records host consent immediately; second agree auto-starts.
-  move(s, 0, 'configure', { ...limits, adult: true, voluntary: true });
-  assert.deepEqual(s.consent.map(Boolean), [true, false]);
-  move(s, 1, 'agree', consent);
+  // When both are connected (together=true), configure starts round 1 immediately.
+  move(s, 0, 'configure', { ...limits, level: 2 });
   assert.equal(s.phase, 'desire');
   assert.equal(s.round, 1);
+  assert.equal(s.level, 2);
 });
 
 test('阶段与操作者、选项、心愿隐藏和重复提交', () => {
@@ -105,9 +93,8 @@ test('阶段与操作者、选项、心愿隐藏和重复提交', () => {
   reject(s, 0, 'reply', { choice: '明确拒绝' });
 });
 
-test('强度取最低值，禁区取并集，牌库用完前不重复', () => {
-  const s = table({ level: 3, blocked: ['独处'] }, { ...consent, level: 2, blocked: ['旧情'] },
-    { ...consent, blocked: ['昵称', '公开示好'] });
+test('强度上限与禁区过滤生效，牌库用完前不重复', () => {
+  const s = table({ level: 2, blocked: ['独处', '旧情', '昵称', '公开示好'] });
   assert.equal(s.level, 2);
   assert.equal(cards.scenes.length, 36);
   assert.equal(cards.tasks.length, 24);
@@ -182,10 +169,7 @@ test('安全词优先于跨阶段结算，清空记录和私密状态，不能�
 
 test('同屏仅私选心愿传机，公开阶段免传机且一键结算', () => {
   const s = game.createState(true);
-  move(s, 0, 'configure', { ...limits, adult: true, voluntary: true });
-  assert.equal(s.handoff, false);
-  assert.equal(s.currentPlayer, 1);
-  move(s, 0, 'agree', consent);
+  move(s, 0, 'configure', limits);
   assert.equal(s.phase, 'desire');
   assert.equal(s.handoff, true);
   reject(s, 0, 'wish', { choice: '主动放行' });

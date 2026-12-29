@@ -52,9 +52,10 @@ const CoupleMono = (() => {
       ? modeLib.coupleRoleLabel(index)
       : '玩家' + (index + 1);
     state.players.push({
-      index, name: defaultName, color, connected: true, ready: false,
+      index, name: defaultName, color, connected: true, ready: true,
       position: 0, chips: 1000, points: 0, focus: false, reviewed: false
     });
+    state.limits[index] = { level: 3, disabled: [] };
     state.players.sort((a, b) => a.index - b.index);
     state.phase = state.players.length >= 2 ? 'consent' : 'lobby';
     state.revision++;
@@ -295,17 +296,27 @@ const CoupleMono = (() => {
       else if (target.connected) state.host = target.index;
       else return false;
     } else if (lobby) {
-      if (action === 'consent' && !p.ready && move.adult === true && move.voluntary === true && validLimits(move)) {
+      if (action === 'consent' && validLimits(move)) {
         const name = typeof move.name === 'string' && move.name.trim();
         if (!name || name.length > 12 || !colors.includes(move.color)) return false;
         const other = state.players.find(q => q !== p && q.color === move.color);
-        if (other?.ready) return false;
         if (other) other.color = p.color;
         Object.assign(p, { name, color: move.color, ready: true });
         state.limits[p.index] = { level: move.level, disabled: move.disabled };
       } else if (host && action === 'lock') state.locked = !state.locked;
       else if (host && action === 'start' && rounds.includes(move.rounds) && state.phase === 'consent' &&
-          state.players.every(q => q.ready && q.connected)) {
+          state.players.every(q => q.connected)) {
+        if (move.level !== undefined || move.disabled !== undefined) {
+          const roomLimits = { level: move.level ?? 3, disabled: move.disabled ?? [] };
+          if (!validLimits(roomLimits)) return false;
+          for (const q of state.players) {
+            const cur = state.limits[q.index] || { level: 3, disabled: [] };
+            state.limits[q.index] = {
+              level: Math.min(cur.level, roomLimits.level),
+              disabled: [...new Set([...cur.disabled, ...roomLimits.disabled])]
+            };
+          }
+        }
         state.rounds = move.rounds;
         state.locked = true;
         nextTurn(state);
@@ -335,8 +346,8 @@ const CoupleMono = (() => {
   }
 
   const payloads = new Map([
-    ['consent', ['name', 'color', 'level', 'disabled', 'adult', 'voluntary']],
-    ['adjust', ['level', 'disabled']], ['start', ['rounds']],
+    ['consent', ['name', 'color', 'level', 'disabled']],
+    ['adjust', ['level', 'disabled']], ['start', ['rounds', 'level', 'disabled']],
     ['kick', ['target']], ['transfer', ['target']], ['cede', ['site']]
   ]);
 

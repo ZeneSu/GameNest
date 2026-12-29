@@ -167,29 +167,10 @@
   }
 
   function setup() {
-    const player = view.players[seat];
-    if (!view.level) {
-      if (seat !== 0) return '<section class="adv-card"><h2>等待开局</h2><p>等待 1 号玩家选择强度等级…</p></section>';
-      return `<section class="adv-card">
-        <h1>选择强度等级</h1>
-        <p>所有人确认后开始，仅抽取所选等级的卡牌。</p>
-        <label class="adv-field"><span>强度</span><select id="level">${levels.map((title, i) =>
-          `<option value="${i + 1}"${levelDraft === i + 1 ? ' selected' : ''}>L${i + 1} · ${title}</option>`
-        ).join('')}</select></label>
-        ${button('level', '确认等级')}
-      </section>`;
-    }
-    const ready = view.players.filter(p => p.agreed).length;
-    const info = `<p>L${view.level} · ${levels[view.level - 1]} · 已确认 ${ready} / ${view.players.length}</p>`;
-    if (!player || player.agreed) return `<section class="adv-card"><h2>已确认</h2>${info}<p>等待其他玩家确认…</p></section>`;
-    return `<section class="adv-card">
-      <h1>${local ? '请传给 ' : ''}${seat + 1} 号 · ${escape(player.role)}</h1>
-      ${info}
-      <label class="adv-check"><input type="checkbox" id="adult"${consentDraft.has('adult') ? ' checked' : ''}><span>我已满 18 岁</span></label>
-      <label class="adv-check"><input type="checkbox" id="willing"${consentDraft.has('willing') ? ' checked' : ''}><span>我了解角色设定，自愿参与</span></label>
-      <label class="adv-check"><input type="checkbox" id="canSkip"${consentDraft.has('canSkip') ? ' checked' : ''}><span>我知道可以随时跳过或暂停</span></label>
-      ${button('agree', '本人确认')}
-    </section>`;
+    if (seat !== 0) return '<section>等待 1 号选择强度等级</section>';
+    return `<section><h1>选择强度等级</h1><p>选定等级后直接开局，仅抽取所选等级的卡牌。</p>
+      <label>强度<select id="level">${levels.map((title, i) => `<option value="${i + 1}">L${i + 1} · ${title}</option>`).join('')}</select></label>
+      ${button('level', '确认等级并开始')}</section>`;
   }
 
   function renderHud() {
@@ -383,7 +364,6 @@
     syncRollTracking();
     freeze.hidden = !['setup', 'playing'].includes(view.phase) || seat < 0;
     const frozen = view.frozenBy != null;
-    if (view.phase !== 'setup') consentDraft.clear();
     freeze.disabled = frozen && view.frozenBy !== seat;
     freeze.textContent = frozen ? '继续' : '暂停';
     const inGame = !frozen && ['playing', 'finished'].includes(view.phase);
@@ -406,7 +386,7 @@
 
   function updateLocal() {
     if (local.frozenBy !== null) seat = local.frozenBy;
-    else if (local.phase === 'setup') seat = local.players.findIndex(p => !p.agreed);
+    else if (local.phase === 'setup') seat = 0;
     else seat = local.currentPlayer;
     view = Adventure.playerView(local, seat);
     revealed = false;
@@ -477,18 +457,6 @@
     if (room && action === 'start' && !PartyUI.begin('正在开局')) return;
     if (action === 'start') return send('start_game');
     if (action === 'level') return move(action, { level: Number(document.getElementById('level').value) });
-    if (action === 'agree') {
-      const consent = {};
-      for (const id of ['adult', 'willing', 'canSkip']) {
-        consent[id] = document.getElementById(id).checked;
-        if (!consent[id]) {
-          status.textContent = '请由本人逐项确认后继续。';
-          return;
-        }
-      }
-      if (local) consentDraft.clear();
-      return move(action, consent);
-    }
     if (action === 'reveal') {
       revealed = true;
       return render();

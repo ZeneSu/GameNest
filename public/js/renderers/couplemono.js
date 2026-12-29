@@ -112,25 +112,22 @@
   }
 
   function boundaries(p, setup) {
-    const values = draft || view.mine || { level: 1, disabled: game.switches };
+    const values = draft || view.mine || { level: 3, disabled: [] };
     const names = activeMode === 'couple'
       ? { 吃醋: '语言吃醋 / 嫉妒', 接触: '轻度肢体接触', 代入: '虚拟角色扮演' }
       : { 吃醋: '语言吃醋 / 嫉妒', 接触: '轻度肢体接触', 代入: '第三方 / 虚拟角色代入' };
     return `<section id="limits">
-      ${setup ? `<h2>请 ${escape(p.name)} 本人设置</h2>
+      ${setup ? `<h2>${escape(p.name)} · 个人设置</h2>
         <div class="row"><label>昵称 / 代称<input id="nickname" maxlength="12" value="${escape(values.name ?? p.name)}"></label>
         <label>棋子<select id="color">${game.colors.map(color => {
-          const taken = view.players.some(q => q.index !== seat && q.ready && q.color === color);
-          return `<option ${taken ? 'disabled' : color === (values.color || p.color) ? 'selected' : ''}>${color}</option>`;
+          return `<option ${color === (values.color || p.color) ? 'selected' : ''}>${color}</option>`;
         }).join('')}</select></label></div>` : '<h2>调整我的边界</h2>'}
       <label>个人强度上限<select id="level">${['破冰轻暧昧', '情绪升温', '高张力幻想'].map((title, i) =>
         `<option value="${i + 1}" ${values.level === i + 1 ? 'selected' : ''}>L${i + 1} · ${title}</option>`).join('')}</select></label>
       <p>仅勾选愿意接受的内容。未选标签全桌禁用，强度取全桌最低值。</p>
       ${game.tags.map(tag => `<label class="check"><input type="checkbox" data-tag="${tag}"
         ${values.disabled.includes(tag) ? '' : 'checked'}>${names[tag] || tag}</label>`).join('')}
-      ${setup ? `<hr><label class="check"><input type="checkbox" id="adult" ${values.adult ? 'checked' : ''}>我已满 18 岁</label>
-        <label class="check"><input type="checkbox" id="willing" ${values.voluntary ? 'checked' : ''}>我知情并自愿参与，可随时跳过或暂停</label>
-        ${button('consent', '确认我的设置')}` : button('adjust', '保存并结束回合')}
+      ${setup ? button('consent', '保存我的设置') : button('adjust', '保存并结束回合')}
     </section>`;
   }
 
@@ -138,8 +135,6 @@
     return {
       name: root.querySelector('#nickname')?.value.trim(),
       color: root.querySelector('#color')?.value,
-      adult: root.querySelector('#adult')?.checked,
-      voluntary: root.querySelector('#willing')?.checked,
       level: +root.querySelector('#level').value,
       disabled: Array.from(root.querySelectorAll('[data-tag]:not(:checked)'), input => input.dataset.tag)
     };
@@ -147,17 +142,17 @@
 
   function lobby() {
     const me = game.player(view, seat);
-    const ready = view.players.length >= 2 && view.players.every(p => p.ready && p.connected);
+    const ready = view.players.length >= 2 && view.players.every(p => p.connected);
     return `<section><h1>${roomId ? '房间 ' + escape(roomId) + ' · ' + PartyUI.range('couplemono') : '同屏传机'}</h1>
       ${roomId ? `<div class="row">${button('invite', '复制邀请链接')}
         ${seat === view.host ? button('lock', view.locked ? '解锁房间' : '锁定房间') : ''}</div>` : ''}
       <p>每人 1000 筹码，绕行起点 +200。同组集齐三处，心动 +30，租金翻倍。互动先征得同意。</p>
       ${roster()}</section>
-      ${!me.ready ? boundaries(me, true) : ''}
+      <details><summary>自定义昵称与边界（可选）</summary>${boundaries(me, true)}</details>
       ${seat === view.host ? `<section><label>轮数<select id="rounds">${game.rounds.map(n =>
         `<option ${selectedRounds === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-        ${button('start', ready ? '开始本局' : '等待至少两人到齐并全员确认', !ready)}</section>` :
-        me.ready ? '<p>等待房主开局</p>' : ''}`;
+        ${button('start', ready ? '开始本局' : '等待至少两人到齐', !ready)}</section>` :
+        '<p>等待房主开局</p>'}`;
   }
 
   let selectedTile = null;
@@ -382,7 +377,16 @@
       table = game.createState();
       table._mode = activeMode;
       const count = +root.querySelector('#count').value;
+      const roundsVal = +root.querySelector('#setupRounds')?.value || selectedRounds;
+      const levelVal = +root.querySelector('#setupLevel')?.value || 3;
+      const disabled = Array.from(root.querySelectorAll('[data-setup-tag]:not(:checked)'), input => input.dataset.setupTag);
+      selectedRounds = roundsVal;
       for (let i = 0; i < count; i++) game.addSeat(table, i);
+      const started = game.handleMove(table, 0, {
+        action: 'start', revision: table.revision, freezeEpoch: table.freezeEpoch,
+        rounds: roundsVal, level: levelVal, disabled
+      }, random);
+      if (started) table = started;
       return localRender();
     }
     if (action === 'invite') return copyInvite();
@@ -393,8 +397,8 @@
     }
     if (action === 'consent' || action === 'adjust') {
       const values = readLimits();
-      if (action === 'consent' && (!values.name || !values.adult || !values.voluntary)) {
-        status.textContent = '请填写代称并由本人确认年龄和参与意愿。';
+      if (action === 'consent' && !values.name) {
+        status.textContent = '请填写代称。';
         return;
       }
       if (action === 'adjust') return send(action, { level: values.level, disabled: values.disabled });
@@ -502,8 +506,13 @@
 
   syncTitle();
   if (roomId) connect();
-  else root.innerHTML = `<section><h1>${gameTitle()} · 同屏轮玩</h1>
-    <p>18+ · 每位玩家依次设置自己的边界。仅限自愿参与，任何互动都可以跳过。</p>
+  else root.innerHTML = `<section><h1>同屏轮玩</h1>
+    <p>每人 1000 筹码，绕行起点 +200。同组集齐三处，心动 +30，租金翻倍。任何互动均可跳过。</p>
     <label>人数<select id="count"><option>2</option><option>3</option><option>4</option></select></label>
-    ${button('setup', '依次确认')}</section>`;
+    <label>轮数<select id="setupRounds">${game.rounds.map(n =>
+      `<option ${selectedRounds === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label>强度上限<select id="setupLevel">${['破冰轻暧昧', '情绪升温', '高张力幻想'].map((title, i) =>
+      `<option value="${i + 1}" ${i === 2 ? 'selected' : ''}>L${i + 1} · ${title}</option>`).join('')}</select></label>
+    ${game.tags.map(tag => `<label class="check"><input type="checkbox" data-setup-tag="${tag}" checked>${tag}</label>`).join('')}
+    ${button('setup', '开始本局')}</section>`;
 })();

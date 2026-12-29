@@ -129,33 +129,24 @@
     </div>`).join('')}</div>`;
   }
 
-  function lobby(host, actor) {
-    const { configured, settings, shared, ready } = view;
+  function lobby(host) {
+    const { configured, settings, shared } = view;
     const title = shared ? '同屏传机' : '房号 ' + room + ' ' + button('copy', '复制房号');
     const heading = gameHeading();
     const desc = isCouple()
-      ? '邀约消息由系统虚构，所有回复仅在游戏内生效。仅限成年情侣自愿参与，可随时跳过或停止。'
-      : '第三人由系统虚构，所有回复仅在游戏内生效。仅限成年参与者自愿参与，可随时跳过或停止。';
-    let html = `<div class="gh-banner"><span class="gh-banner-sub">10 轮互动桌游</span><h1>${heading}</h1></div><p>${title} · 2 人 · 10 轮</p>
+      ? '邀约消息由系统虚构，所有回复仅在游戏内生效。任何互动均可随时跳过或停止。'
+      : '第三人由系统虚构，所有回复仅在游戏内生效。任何互动均可随时跳过或停止。';
+    const together = shared || (roster.length === 2 && roster.every(p => p.connected));
+    let html = `<h1>${heading}</h1><p>${title} · 2 人 · 10 轮</p>
       <p>${desc}</p>${seats()}`;
-    if (!configured) {
-      return html + (host
-        ? `<h2>${playerName(0)} · 房间边界与准备</h2>` +
-          limits(settings) +
-          `<label><input type="checkbox" id="consentBoth">本人已满 18 岁且自愿参与</label>` +
-          `<div>${button('configure', '确认设置并准备')}</div>`
-        : '等待房主设置强度和禁区');
+    if (!host) {
+      return html + (configured
+        ? `<p>房间上限 · ${levels[settings.level - 1]}，禁区 · ${settings.blocked.join('、') || '无'}</p>等待房主开局`
+        : '等待房主设置强度和禁区并开局');
     }
-    html += `<p>房间上限 · ${levels[settings.level - 1]}，禁区 · ${settings.blocked.join('、') || '无'}</p>`;
-    if (ready.every(Boolean)) {
-      const together = shared || (roster.length === 2 && roster.every(p => p.connected));
-      return html + (host ? button('start', together ? '开始游戏' : '等待对方重连', !together) : '等待房主开局');
-    }
-    if (ready[actor]) return html + '等待对方确认';
-    const finalConfirm = ready.filter(Boolean).length === 1;
-    return html + `<h2>${playerName(actor)} · 个人边界</h2><p>取双方最低强度，合并全部禁区。确认后自动开局。</p>
-      ${limits(settings)}<label><input type="checkbox" id="consentBoth">本人已满 18 岁且自愿参与</label>
-      <div>${button('agree', finalConfirm ? '确认边界并开局' : '确认边界并准备')}</div>`;
+    return html + `<h2>${playerName(0)} · 房间设置</h2>` +
+      limits(settings) +
+      `<div>${button('configure', together ? '开始游戏' : '等待对方加入', !together)}</div>`;
   }
 
   function values(numbers, delta = false) {
@@ -205,7 +196,7 @@
       return '<h1>已安全暂停</h1>' + (view.canResume ? button('resume', '确认安全，继续') : '等待发起者继续');
     }
     if (phase === 'ending') {
-      return `<div class="gh-banner"><span class="gh-banner-sub">${gameHeading()}</span><h1>${outcome}</h1></div>${host ? button('restart', '重开并重新确认') : '等待房主重开'}
+      return `<div class="gh-banner"><span class="gh-banner-sub">${gameHeading()}</span><h1>${outcome}</h1></div>${host ? button('restart', '再来一局') : '等待房主重开'}
         ${round ? meterCards(scores) + view.history.map(record).join('') : ''}`;
     }
     const skip = !['lobby', 'settle'].includes(phase) ? button('skip', '跳过本轮 · 不计分') : '';
@@ -230,17 +221,18 @@
     if (!view || !me || leaving || pendingStop) return;
     freeze.hidden = ['frozen', 'ending'].includes(view.phase);
     stop.hidden = view.phase !== 'frozen';
-    if (!['lobby', 'frozen'].includes(view.phase) || (lobbyDraft && lobbyDraft.session !== view.session)) {
-      lobbyDraft = null;
-    }
+    // Keep an online host's unfinished form when the partner joins.
+    const form = board.querySelector('#level') && !view.shared && board.dataset.session === view.session &&
+      board.dataset.revision === String(view.revision);
+    const inputs = form ? [...board.querySelectorAll('input, select')] : [];
     board.innerHTML = '<section>' + content(me.isHost) + '</section>';
     board.dataset.session = view.session;
     board.dataset.revision = view.revision;
-    if (lobbyDraft && lobbyDraft.session === view.session && board.querySelector('#consentBoth')) {
-      const lvl = board.querySelector('#level');
-      if (lvl && lobbyDraft.level) lvl.value = String(lobbyDraft.level);
-      board.querySelectorAll('[name=blocked]').forEach(input => {
-        input.checked = lobbyDraft.blocked.includes(input.value);
+    if (form && board.querySelector('#level')) {
+      board.querySelectorAll('input, select').forEach((field, index) => {
+        if (!inputs[index]) return;
+        if (field.type === 'checkbox') field.checked = inputs[index].checked;
+        else field.value = inputs[index].value;
       });
       const consentBox = board.querySelector('#consentBoth');
       if (consentBox) consentBox.checked = !!lobbyDraft.consentBoth;
@@ -276,17 +268,10 @@
     if (action === 'copy') return copyRoom();
     concealed = false;
     if (action === 'show') return render();
-    if (action === 'configure' || action === 'agree') {
-      const agreed = !!document.getElementById('consentBoth')?.checked;
-      if (!agreed) {
-        error.textContent = '请先勾选已满 18 岁且自愿参与，或选择离开。';
-        return;
-      }
+    if (action === 'configure') {
       const data = {
         level: Number(document.getElementById('level').value),
         blocked: [...board.querySelectorAll('[name=blocked]:checked')].map(input => input.value),
-        adult: true,
-        voluntary: true,
       };
       lobbyDraft = null;
       return submit(action, data);

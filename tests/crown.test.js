@@ -347,3 +347,35 @@ test('crown local refresh restores round, progress, names and hides pause on res
     assert.equal(freezeBtn.hidden, true, 'crown should hide freeze on phase ' + phase);
   }
 });
+
+test('crown uses winkpark cream-peach-gold split stage/config UI and homepage-only 18+ confirmation', () => {
+  const css = fs.readFileSync('public/crown.css', 'utf8');
+  const renderer = fs.readFileSync('public/js/renderers/crown.js', 'utf8');
+  const lobbyHtml = fs.readFileSync('public/index.html', 'utf8');
+
+  // Cream-beige warm pink-orange palette, large rounded cards, serif headings, gold accents, left stage + right config
+  assert.match(css, /#faf3ea/i);
+  assert.match(css, /border-radius:\s*28px/);
+  assert.match(css, /Songti SC|Noto Serif CJK SC/);
+  assert.match(css, /#dfb460|#d4a14b|rgba\(212,\s*161,\s*75/i);
+  assert.match(css, /grid-template-columns:\s*minmax\(0,\s*1\.24fr\)\s*minmax\(300px,\s*0\.86fr\)/);
+  assert.match(renderer, /royal-shell/);
+  assert.match(renderer, /royal-stage/);
+  assert.match(renderer, /royal-config/);
+
+  // Homepage has the single 18+ confirmation gate; individual games have no per-player 18+ confirmation pages
+  assert.match(lobbyHtml, /id="adultGateOverlay"/);
+  assert.match(lobbyHtml, /gn_adult_confirmed_v1/);
+  for (const file of [
+    'public/js/renderers/adventure.js',
+    'public/js/renderers/couplemono.js',
+    'public/js/renderers/desireauction.js',
+    'public/js/renderers/greenhat.js',
+    'public/js/renderers/ledgeraffair.js',
+    'public/js/renderers/redline.js',
+    'public/js/renderers/crown.js',
+  ]) {
+    const src = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(src, /我已满 18 岁|年满 18 岁|consentBoth|本人同意参与/, file + ' must not render per-player 18+ confirmation');
+  }
+});

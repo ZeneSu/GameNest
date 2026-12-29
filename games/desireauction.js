@@ -6,7 +6,9 @@ module.exports = {
   minPlayers: 2,
   maxPlayers: 4,
   createState: rules.createState,
-  initGame: rules.initGame,
+  initGame(state, count) {
+    return rules.initGame(state, count, state._options?.rounds, state._mode || state._options?.mode || 'swap', randomInt);
+  },
   playerView: rules.playerView,
   handleMove(move, state, seat) {
     return rules.handleMove(move, state, seat, randomInt);
@@ -17,9 +19,7 @@ module.exports = {
   },
   getPendingActors(state) {
     if (state.frozenBy !== null) return [state.frozenBy];
-    if (state.phase === 'consent') {
-      return state.players.flatMap((player, index) => player.agreed ? [] : [index]);
-    }
+    if (state.phase === 'finished' || state.currentPlayer < 0) return [];
     return [state.currentPlayer];
   },
   onPlayerLeft(state) {

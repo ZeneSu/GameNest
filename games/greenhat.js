@@ -109,18 +109,13 @@ function settle(s, reaction) {
 
 function lobby(s, move, actor, host, together) {
   if (move.action === 'configure' && host && validLimits(move)) {
-    const hasConsent = move.adult !== undefined || move.voluntary !== undefined;
-    if (hasConsent && (move.adult !== true || move.voluntary !== true)) return invalid;
-    s.settings = { level: move.level, blocked: move.blocked };
+    const limit = { level: move.level, blocked: move.blocked };
+    s.settings = limit;
     s.configured = true;
-    s.consent = hasConsent ? [{ level: move.level, blocked: move.blocked }, null] : [null, null];
-    enter(s, 'lobby', hasConsent ? 1 : 0);
-  } else if (move.action === 'agree' && s.configured && !s.consent[actor] &&
-      move.adult === true && move.voluntary === true && validLimits(move)) {
-    s.consent[actor] = { level: move.level, blocked: move.blocked };
-    if (s.consent.every(Boolean) && together) start(s);
-    else enter(s, 'lobby', s.consent.indexOf(null));
-  } else if (move.action === 'start' && host && together && s.consent.every(Boolean)) {
+    s.consent = [limit, limit];
+    if (together) start(s);
+    else enter(s, 'lobby', 0);
+  } else if (move.action === 'start' && host && together && s.configured) {
     start(s);
   } else return invalid;
   return null;
@@ -164,7 +159,7 @@ function handleMove(move, s, seat, host = false, together = true) {
   if (![0, 1].includes(seat) || (s.shared && seat !== 0) || move?.session !== s.session) return invalid;
   const { action } = move;
   const fields = ['session', 'revision', 'action'];
-  if (['configure', 'agree'].includes(action)) fields.push('level', 'blocked', 'adult', 'voluntary');
+  if (action === 'configure') fields.push('level', 'blocked');
   if (['wish', 'reply', 'react'].includes(action)) fields.push('choice');
   if (Object.keys(move).some(key => !fields.includes(key))) return invalid;
   // A stop can cross a phase change, even a final settlement, but never a restart.

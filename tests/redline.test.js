@@ -39,18 +39,15 @@ test('20 launched games, 36 original templates and roles assigned for every play
   for (const roles of [
     ['守线者', '试探者'], ['核心伴侣', '掩护者', '质询者'], ['核心伴侣A', '核心伴侣B', '搅局者', '仲裁者']
   ]) {
-    const { state, move } = table(roles.length);
-    assert.equal(state.phase, 'consent');
-    assert.deepEqual(state.players.map(p => p.role), roles);
-    roles.forEach((_, seat) => move('agree', seat));
+    const { state } = table(roles.length);
     assert.equal(state.phase, 'draft');
+    assert.deepEqual(state.players.map(p => p.role), roles);
     assert.equal(state.totalRounds, 6);
   }
 });
 
 test('drafts and votes stay private, correct identification earns two points, Skip earns zero', () => {
   const { state, move, reject } = table(4);
-  state.players.forEach(p => move('agree', p.seat));
   const impostor = state.privateBySeat.findIndex(p => p.roleSecret === '伪装者');
   const others = state.players.filter(p => p.seat !== impostor).map(p => p.seat);
   assert.equal(game.playerView(state, impostor).mine.roleSecret, '伪装者');
@@ -82,8 +79,6 @@ test('drafts and votes stay private, correct identification earns two points, Sk
 
 test('six rounds end, including undetected disguise and all-skip rounds', () => {
   const { state, move } = table(2);
-  move('agree');
-  move('agree', 1);
   const impostor = state.privateBySeat.findIndex(p => p.roleSecret === '伪装者');
   move('submit', 0, { draft: '甲' });
   move('submit', 1, { draft: '乙' });
@@ -119,9 +114,6 @@ test('one global Freeze pauses and restores each active phase', () => {
     move('resume', 1);
     assert.equal(state.phase, phase);
   }
-  cycle('consent');
-  move('agree');
-  move('agree', 1);
   cycle('draft');
   move('submit', 0, { draft: '甲' });
   move('submit', 1, { draft: '乙' });
@@ -129,12 +121,6 @@ test('one global Freeze pauses and restores each active phase', () => {
   move('skip');
   move('skip', 1);
   cycle('settle');
-  const declined = table(2);
-  declined.move('skip', 1);
-  assert.equal(declined.state.phase, 'ended');
-  assert.equal(game.playerView(declined.state, 0).winner, -1);
-  assert.deepEqual(game.playerView(declined.state, 0).winners, []);
-  assert.ok(declined.state.players.every(p => p.score === 0));
 });
 
 test('server handoff and renderer hide private content until the next seat confirms', () => {
@@ -157,10 +143,8 @@ test('server handoff and renderer hide private content until the next seat confi
   }
   receive('room_joined');
   assert.doesNotMatch(elements.board.innerHTML.split('class="seats"')[1], /守线者|试探者|undefined/);
-  reject('agree');
+  reject('skip');
   reject('accept', 1);
-  for (const action of ['accept', 'agree', 'accept', 'agree']) move(action);
-  receive();
   const template = state.card.text;
   assert.ok(!elements.board.innerHTML.includes(template));
   move('accept');
@@ -245,14 +229,10 @@ test('six-digit rooms reject fifth seat and spectators, and send seat-filtered s
   assert.equal(state.players.length, 4);
   await request(extra, 'join_room', { roomId }, 'error');
   await request(host, 'common:freeze', {}, 'error');
-  const action = { action: 'agree', revision: state.revision };
-  await request(host, 'game_move', action, 'game_state', state.revision);
-  for (const { guest } of guests.slice(0, -1)) await request(guest, 'game_move', action, 'game_state', state.revision);
-  const { state: draft } = await request(guests.at(-1).guest, 'game_move', action, 'game_state', state.revision + 1);
-  assert.ok(draft.mine.text);
-  await request(host, 'game_move', { action: 'submit', revision: draft.revision, draft: '<b>密封甲</b>' }, 'game_state', draft.revision);
+  assert.ok(state.mine.text);
+  await request(host, 'game_move', { action: 'submit', revision: state.revision, draft: '<b>密封甲</b>' }, 'game_state', state.revision);
   const resumed = await request(extra, 'join_room', { roomId, resumeToken: guests.at(-1).token }, 'room_joined');
-  assert.deepEqual(resumed.state.mine, draft.mine);
+  assert.ok(resumed.state.mine.text);
   assert.ok(!JSON.stringify(resumed).includes('密封甲'));
   assert.ok(!JSON.stringify(resumed).includes('privateBySeat'));
   const local = await connect();

@@ -66,11 +66,7 @@
     }
     const waiting = '<p>已完成操作，请等待其他玩家。</p>';
     if (view.players[actor].submitted && view.phase !== 'vote') return waiting;
-    const skip = button('skip', view.phase === 'consent' ? '跳过并结束本局' : '跳过本回合', false, true);
-    if (view.phase === 'consent') {
-      return `<p>你的身份 · ${view.mine.role}。请本人确认已年满 18 岁，自愿参与虚构剧情，知道随时可跳过或暂停。</p>
-        <div class="row">${button('agree', '本人同意参与')}${skip}</div>`;
-    }
+    const skip = button('skip', '跳过本回合', false, true);
     if (view.phase === 'draft' && view.mine) {
       const { roleSecret, text, hint } = view.mine;
       const instruction = roleSecret === '伪装者' ? '按越界提示改动原意，让供词听起来自然。' : '换一种说法，保留原句中的约定。';
@@ -95,10 +91,9 @@
       return `<section><h1>已暂停 · 私密内容已遮蔽</h1><div class="row">${controls}</div></section>`;
     }
     const actor = view.shared ? view.currentPlayer : seat;
-    const title = { consent: '开局确认', draft: '改写供词', vote: '指认伪装者',
+    const title = { draft: '改写供词', vote: '指认伪装者',
       settle: '回合结算', ended: '终局成绩' }[view.phase];
     const scores = view.players.map(p => {
-      if (view.phase === 'consent') return `<article>${seatLabel(p.seat, true)}</article>`;
       const role = p.role ? ' · ' + p.role : '';
       const points = view.phase === 'settle' ? ' · 本轮 +' + p.points : '';
       const winner = view.phase === 'ended' && view.winners.includes(p.seat) ? ' · 第一名' : '';

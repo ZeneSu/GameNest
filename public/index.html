@@ -158,6 +158,19 @@
   <div class="toast" id="toast"></div>
   <button type="button" id="quickCreate" class="quick-create-btn">创建房间</button>
 
+  <div class="adult-gate-overlay" id="adultGateOverlay" role="dialog" aria-modal="true" aria-labelledby="adultGateTitle" hidden>
+    <div class="adult-gate-card">
+      <span class="adult-gate-badge">18+ · 仅限成年人</span>
+      <h2 id="adultGateTitle">进入前请确认年满 18 岁</h2>
+      <p id="adultGateBody">本站聚会游戏仅限年满 18 周岁的成年人自愿参与。所有角色与剧情均为虚构，互动前请先征得双方同意，任何环节均可随时跳过或暂停。</p>
+      <p class="adult-gate-note">确认一次即可直接进入全部游戏，无需每局重复勾选。</p>
+      <div class="adult-gate-actions">
+        <button type="button" class="adult-gate-confirm" id="adultGateConfirm">我已满 18 岁，自愿进入</button>
+        <button type="button" class="adult-gate-leave" id="adultGateLeave">未满 18 岁，离开</button>
+      </div>
+    </div>
+  </div>
+
 <script src="/js/session-store.js"></script>
 <script src="/js/haptics.js"></script>
 <script src="/js/ui/avatar.js"></script>
@@ -1683,6 +1696,33 @@ if (sessionStorage.getItem('_returnFromGame')) {
   renderLastGame();
   el = document.getElementById('resumeBtn');
   if (el) el.textContent = _t('resume_btn');
+})();
+
+(function initAdultGate() {
+  var KEY = 'gn_adult_confirmed_v1';
+  var overlay = document.getElementById('adultGateOverlay');
+  if (!overlay) return;
+  var confirmed = false;
+  try { confirmed = localStorage.getItem(KEY) === '1'; } catch (e) {}
+  if (confirmed) return;
+  overlay.hidden = false;
+  var confirmBtn = document.getElementById('adultGateConfirm');
+  var leaveBtn = document.getElementById('adultGateLeave');
+  var bodyEl = document.getElementById('adultGateBody');
+  if (confirmBtn) {
+    confirmBtn.addEventListener('click', function() {
+      try { localStorage.setItem(KEY, '1'); } catch (e) {}
+      overlay.hidden = true;
+    });
+  }
+  if (leaveBtn) {
+    leaveBtn.addEventListener('click', function() {
+      if (bodyEl) bodyEl.textContent = '本站仅限年满 18 周岁的成年人访问，请关闭当前页面。';
+      if (confirmBtn) confirmBtn.hidden = true;
+      leaveBtn.disabled = true;
+      leaveBtn.textContent = '已拒绝进入';
+    });
+  }
 })();
 </script>
 <!-- only needed once the profile button is tapped: kept out of the way of the first paint -->
