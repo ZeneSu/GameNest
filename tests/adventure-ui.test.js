@@ -153,7 +153,7 @@ function begin(h) {
   h.clickAction('agree');
 }
 
-test('renderer draws an outer ring, two inner shortcuts and the crown, with index + icon cells', () => {
+test('renderer draws an outer ring, two inner shortcuts and the crown, with labeled icon cells', () => {
   const h = createHarness([2, 5]);
   assert.equal(h.bodyClasses.has('adv-in-game'), false);
   h.clickAction('setup');
@@ -178,7 +178,10 @@ test('renderer draws an outer ring, two inner shortcuts and the crown, with inde
     const label = Adventure.board[pos - 1].label;
     assert.match(inner, /<span class="adv-cell-icon" aria-hidden="true"><svg /);
     const visibleText = inner.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').trim();
-    assert.equal(visibleText, String(label));
+    const type = Adventure.board[pos - 1].type;
+    assert.match(inner, new RegExp(`<span class="adv-cell-name" aria-hidden="true">${type}</span>`));
+    const hint = inner.match(/<span class="adv-cell-hint" aria-hidden="true">([^<]+)<\/span>/)[1];
+    assert.equal(visibleText.replace(/\s+/g, ''), `${label}${type}${hint}`.replace(/\s+/g, ''));
   });
   assert.match(h.board.innerHTML, new RegExp(`data-pos="${Adventure.GOAL}" data-kind="goal"`));
   assert.equal((h.board.innerHTML.match(/class="adv-bridge"/g) || []).length, 4);

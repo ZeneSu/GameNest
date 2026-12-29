@@ -152,7 +152,7 @@
     if (map.layout === 'ring') {
       if (cell.ring === 'outer') return [(cell.col - 0.5) * 100, (cell.row - 0.5) * 100];
       if (cell.ring === 'goal') return [350, 450];
-      return [120 + (cell.col - 0.5) * 115, 120 + (cell.row - 0.5) * 165];
+      return [112 + (cell.col - 0.5) * 119, 112 + (cell.row - 0.5) * 169];
     }
     const [x, y, w, h] = cell.box;
     return [x + w / 2, y + h / 2];
@@ -161,8 +161,8 @@
   function miniMap(map) {
     const dots = map.cells.map(cell => {
       const [x, y] = centerOf(cell.id, map);
-      const w = cell.box ? cell.box[2] - 22 : cell.ring === 'goal' ? 160 : 78;
-      const h = cell.box ? cell.box[3] - 22 : w;
+      const w = cell.box ? cell.box[2] - 22 : cell.ring === 'goal' ? 180 : cell.ring === 'inner' ? 100 : 80;
+      const h = cell.box ? cell.box[3] - 22 : cell.ring === 'goal' ? 260 : cell.ring === 'inner' ? 150 : w;
       const tone = cell.ring === 'goal' ? 'goal' : cell.type === '传送' || cell.vaultDoor ? 'mark' : cell.home != null && map.homes ? 'h' + cell.home : cell.ring === 'inner' ? 'l' + (cell.lane === 3 ? 1 : cell.lane) : 'o';
       return `<rect class="mini-${tone}" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="18"/>`;
     }).join('');
@@ -262,9 +262,30 @@
   }
 
   const pct = (v, total) => (v / total * 100).toFixed(3) + '%';
-  const fx = v => 8 + v * 684 / 700;
-  const fy = v => 8 + v * 884 / 900;
-  const spot = ([x, y, w, h], pad = 3) => `left:${pct(fx(x) + pad, 700)};top:${pct(fy(y) + pad, 900)};width:${pct(fx(x + w) - fx(x) - pad * 2, 700)};height:${pct(fy(y + h) - fy(y) - pad * 2, 900)}`;
+  const spot = ([x, y, w, h]) => `left:${pct(x, 700)};top:${pct(y, 900)};width:${pct(w, 700)};height:${pct(h, 900)}`;
+
+  function hintOf(cell) {
+    const t = cell.type, gain = 1 + (cell.bonus || 0);
+    if (cell.portal) return (cell.portal > cell.id ? '前跳' : '倒回') + cell.portalKey;
+    if (cell.vaultDoor) return '宝库门';
+    if (cell.fork) return M.coins ? '选险道' : '进内圈';
+    if (t === '入口') return '出发';
+    if (t === '事件') return '全员2分';
+    if (t === '投票') return '拦截';
+    if (t === '结盟') return '找搭档';
+    if (t === '换位') return '互换';
+    if (M.coins) {
+      if (t === '宝箱') return '+2币';
+      if (t === '陷阱') return '−1币';
+      if (t === '挑战') return '抢1币';
+      if (t === '追击' || t === '决斗') return '抢2币';
+      return '+1币';
+    }
+    if (t === '捷径') return '+2格';
+    if (t === '陷阱') return '−' + (cell.ring === 'inner' ? 3 : 2) + '格';
+    if (t === '追击') return '+' + (gain + 1) + '格';
+    return '+' + gain + '格';
+  }
 
   function renderCell(cell, byPos) {
     const pos = cell.id;
@@ -296,6 +317,8 @@
     const arrow = M.layout === 'free' && (pos === 1 || pos % 3 === 0) && !key && cell.next !== M.goal ? ' is-arrow' : '';
     const body = `<span class="adv-cell-num">${num}</span>
       <span class="adv-cell-icon" aria-hidden="true">${TILE_ICONS[type]}</span>
+      <span class="adv-cell-name" aria-hidden="true">${type}</span>
+      <span class="adv-cell-hint" aria-hidden="true">${hintOf(cell)}</span>
       ${tokensHtml}`;
     return `<div class="${cls}${arrow}" data-pos="${pos}" data-kind="${kind}" data-ring="${cell.ring}"${cell.lane ? ` data-lane="${cell.lane}"` : ''}${home}${portal}${door} style="${cell.box ? spot(cell.box) : `grid-area:${cell.row}/${cell.col}`}${dir}" title="${title}" aria-label="${title}"${pick}>
       ${body}
@@ -306,9 +329,16 @@
     let lines = '';
     if (M.layout === 'ring') {
       lines = M.branches.map((br, i) => [[br.gate, br.entry], [br.last, br.exit]].map(([from, to]) => {
-        const [x1, y1] = centerOf(from);
-        const [x2, y2] = centerOf(to);
-        return `<line class="adv-bridge" data-lane="${i + 1}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+        // A short bold arrow across the seam between the two rings.
+        const [ax, ay] = centerOf(from);
+        const [bx, by] = centerOf(to);
+        const len = Math.hypot(bx - ax, by - ay) || 1;
+        const ux = (bx - ax) / len, uy = (by - ay) / len;
+        const mx = (ax + bx) / 2, my = (ay + by) / 2;
+        const x1 = (mx - ux * 22).toFixed(1), y1 = (my - uy * 22).toFixed(1);
+        const x2 = (mx + ux * 22).toFixed(1), y2 = (my + uy * 22).toFixed(1);
+        const head = s => `${(x2 - ux * 14 - s * uy * 12).toFixed(1)} ${(y2 - uy * 14 + s * ux * 12).toFixed(1)}`;
+        return `<line class="adv-bridge" data-lane="${i + 1}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><path class="adv-bridge-core" data-lane="${i + 1}" d="M${x1} ${y1}L${x2} ${y2}M${head(1)}L${x2} ${y2}L${head(-1)}"/>`;
       }).join('')).join('');
     }
     return `<svg class="adv-links" viewBox="0 0 700 900" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>`;
@@ -349,6 +379,13 @@
     return `<svg class="adv-links adv-trace" viewBox="0 0 700 900" preserveAspectRatio="none" aria-hidden="true"><line class="adv-bridge" data-portal="${here.portalKey}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/></svg>`;
   }
 
+  function renderDecor(d) {
+    const title = d.title ? `<b class="adv-board-title">${d.title}</b>` : '';
+    const note = d.title === d.text ? '' : `<span>${d.text}</span>`;
+    const art = d.art || d.title ? `<i class="adv-art adv-art-${d.art || M.id}"></i>` : '';
+    return `<div class="adv-decor" data-zone="${d.zone || 0}" style="${spot(d.box)}" aria-hidden="true">${art}<em>${title}${note}</em></div>`;
+  }
+
   function renderBoard() {
     const byPos = new Map();
     const atStart = [];
@@ -369,15 +406,16 @@
     const route = seat === view.currentPlayer ? routeOptions().find(o => o.landing === goal.id) : null;
     const area = goal.box ? spot(goal.box) : 'grid-area:2/2/4/4';
     const sub = `${M.solo} 金币开库`;
-    const label = M.coins ? M.goalName : '终点';
+    const label = M.layout === 'ring' ? M.name : M.coins ? M.goalName : '终点';
     const core = `<div class="adv-cell adv-crown${route ? ' is-landing' : ''}${goal.box && goal.box[3] < 160 ? ' is-wide' : ''}" data-pos="${goal.id}" data-kind="goal" data-ring="goal" style="${area}" title="${label}" aria-label="${label}"${route ? ` data-action="choose" data-option="${route.id}" data-route="${route.id}" role="button" tabindex="0"` : ''}>
       <span class="adv-cell-icon" aria-hidden="true">${TILE_ICONS['终点']}</span>
       <span class="adv-crown-label">${label}</span>
+      ${M.layout === 'ring' && !startDock && !crowned.length ? '<span class="adv-crown-sub">终点 · 顺时针</span><span class="adv-legend"><i data-lane="1">蜜糖</i><i data-lane="2">荆棘</i></span>' : ''}
       ${M.coins && !startDock ? `<span class="adv-crown-sub">${sub}<br>结伴 ${M.pair}</span>` : ''}
       ${crowned.length ? `<span class="adv-crown-tokens">${crowned.map(({ p, index }) => badge(index, true, p.role, 'adv-token')).join('')}</span>` : startDock}
     </div>`;
     if (M.layout === 'free') {
-      const decor = M.decor.map(d => `<div class="adv-decor" data-zone="${d.zone || 0}" style="${spot(d.box)}" aria-hidden="true">${d.text}</div>`).join('');
+      const decor = M.decor.map(renderDecor).join('');
       const cells = M.cells.filter(c => c.ring !== 'goal' && !(c.ring === 'inner' && ownerOf(c) === -1)).map(c => renderCell(c, byPos)).join('');
       return `<div class="adv-stage"><div class="adv-board is-free" data-map="${M.id}" role="region" aria-label="${M.name}棋盘">${renderTrack()}${decor}${cells}${core}${renderPortalTrace()}</div></div>`;
     }
