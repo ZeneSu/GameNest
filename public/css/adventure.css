@@ -1569,3 +1569,17 @@ body.adv-in-game .adv-nav-link, body.adv-in-game .adv-nav-rules > summary, body.
 .adv-item-btn small { color: #e0c8ff; white-space: nowrap; }
 :root[data-theme="light"] .adv-item-btn { background: #6b2fb0; color: #fff; border-color: #6b2fb0; }
 :root[data-theme="light"] .adv-item-btn small { color: #f0e2ff; }
+:root .adv-stage .adv-board[data-map="maze"] .adv-cell[data-kind].adv-crown.is-wide { flex-direction: column; gap: 2px; }
+:root .adv-stage .adv-board[data-map="maze"] .adv-cell[data-kind].adv-crown.is-wide .adv-cell-icon { width: 34cqmin; height: 34cqmin; }
+.adv-board[data-map="maze"] .adv-crown.is-wide .adv-crown-label { font-size: clamp(11px, 24cqmin, 22px); }
+.adv-board[data-map="maze"] .adv-cell.is-landing { z-index: 4; outline: 4px solid #ff2d55; outline-offset: 1px; }
+.adv-route-left { position: absolute; left: 50%; bottom: 1%; transform: translateX(-50%); z-index: 5; background: #1f1a24; color: #ffe14d; font-weight: 800; font-size: clamp(11px, 3.4cqw, 16px); padding: 3px 10px; border-radius: 8px; pointer-events: none; white-space: nowrap; }
+.adv-route-left { bottom: auto; top: 1%; }
+.adv-notice { cursor: pointer; }
+body.adv-in-game .adv-notice.is-open { position: fixed; left: 8px; right: 8px; bottom: 64px; z-index: 30; display: block; padding: 10px 12px; border-radius: 10px; background: #1f0d14; border: 1px solid var(--adv-gold-line); color: #fff1dc; font-size: 14px; line-height: 1.5; box-shadow: 0 8px 24px rgba(0,0,0,.6); }
+body.adv-in-game .adv-dock:has(.adv-item-btn) .adv-roll-icon { display: none; }
+body.adv-in-game .adv-dock .adv-item-btn { max-width: 52%; padding: 2px 4px; }
+body.adv-in-game .adv-dock .adv-item-btn small { font-size: 9px; }
+.adv-route-left { top: 0; left: 0; right: 0; transform: none; height: 10.5%; display: grid; place-items: center; border-radius: 0; padding: 0; }
+:root .adv-picks.is-boxes .adv-pick-note { color: #fff; }
+.adv-wheel-pop .adv-wheel { background: #1f1a24; border-radius: 50%; }

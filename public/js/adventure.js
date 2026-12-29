@@ -484,10 +484,10 @@ const Adventure = (() => {
   }
 
   const ITEMS = {
-    dash: ['疾风', '多走 3 步'],
-    pick: ['定骰', '自选点数'],
-    frost: ['冰封', '定住领跑者'],
-    double: ['翻倍', '下次任务翻倍'],
+    dash: ['疾风', '+3 步'],
+    pick: ['定骰', '选点数'],
+    frost: ['冰封', '定对手'],
+    double: ['翻倍', '奖励+2'],
   };
 
   function useItem(state, player, random) {
@@ -700,6 +700,7 @@ const Adventure = (() => {
         return endTurn(state);
       }
       [player.position, link.position] = [link.position, player.position];
+      player.from = link.from = 0;
       player.score += 1;
       link.score -= 1;
       state.notice = player.role + ' 与 ' + link.role + ' 互换位置';
@@ -781,9 +782,14 @@ const Adventure = (() => {
     if (M.mode === 'realm' && player.demon && type !== '渡劫' && (['挑战', '追击', '结缘'].includes(type) || state.die % 2 === 0)) {
       return askTarget(state, 'duel-dice', foes.length ? foes : pool, '找谁斗法', '你已入魔，和选中的人比骰子。赢了就抢走 2 格并恢复清醒。', random);
     }
-    if (M.mode === 'flight' && onLoop(cell.id) && player.distance >= M.loop && type !== '飞跃') {
-      state.tile = '飞跃';
-      return special(state, '飞跃', cell, random);
+    if (M.mode === 'flight' && onLoop(cell.id) && player.distance >= M.loop) {
+      player.position = M.runway;
+      state.trail.push(M.runway);
+      const l = state.players[state.link];
+      l.score += 1;
+      player.score += 1;
+      state.notice += ' · 绕满一圈，自动进入跑道 · ' + l.role + ' +1 分';
+      return endTurn(state);
     }
     if (SPECIAL.has(type)) return special(state, type, cell, random);
     if (type === '传送') {
@@ -798,7 +804,7 @@ const Adventure = (() => {
     if (!fixed) {
       if (type === '追击') return askTarget(state, 'chase', foes.length ? foes : pool, '追击谁', chaseText(), random);
       if (type === '决斗') return askTarget(state, 'duel', foes.length ? foes : pool, '向谁决斗', '完成挑战就抢走对方 2 枚金币。', random);
-      if (type === '点名') return askTarget(state, 'call', pool, '点谁作伴', M.coins ? '完成真心话，你们各得 1 枚金币。' : '完成真心话，你们各前进 1 格。', random);
+      if (type === '点名') return askTarget(state, 'call', pool, '点谁作伴', M.coins ? '完成真心话，你们各得 1 枚金币。' : M.mode === 'maze' ? '完成真心话攒 1 枚宝印，对方 +1 分。' : '完成真心话，你们各前进 1 格。', random);
     }
 
     if (CARD_FOR[type]) {
@@ -1092,6 +1098,28 @@ const Adventure = (() => {
     const foe = leaderOf(state, seat);
     const friend = p.ally != null ? p.ally : nearestRival(state, seat);
     const head = p.role + ' 转到「' + label + '」';
+    if (M.mode === 'maze' && ['wind', 'share', 'flip', 'raid'].includes(id)) {
+      const o = state.players[foe];
+      if (id === 'wind') {
+        p.score += 3; p.marks += 1; state.players[friend].score += 1;
+        state.notice = head + ' · +3 分 +1 宝印，' + name(state, friend) + ' +1 分';
+      } else if (id === 'share') {
+        state.players.forEach(q => { q.score += 2; });
+        state.notice = head + ' · 全员 +2 分';
+      } else if (id === 'flip') {
+        [p.position, o.position] = [o.position, p.position];
+        p.from = o.from = 0;
+        o.score -= 1; p.score += 1;
+        state.notice = head + ' · 和' + o.role + '互换位置';
+      } else if (o.relics.length && !o.shield) {
+        p.relics.push(o.relics.pop()); o.score -= 1;
+        state.notice = head + ' · 抢走' + o.role + ' 1 件秘宝';
+      } else {
+        o.score -= 2; p.score += 2;
+        state.notice = head + ' · +2 分，' + o.role + ' −2 分';
+      }
+      return endTurn(state);
+    }
     if (id === 'wind') {
       shift(state, seat, 3); shift(state, friend, 1); state.players[friend].score += 1;
       state.notice = head + ' · +3 格，带' + name(state, friend) + ' +1 格';
@@ -1184,6 +1212,7 @@ const Adventure = (() => {
   }
 
   function chaseText() {
+    if (M.mode === 'maze') return '完成挑战攒 1 枚宝印，对方 −1 分。';
     if (M.coins) return '完成挑战就抢走对方 2 枚金币。';
     if (M.homes) return '完成挑战：你前进 2 格并得 1 枚猎印，对方退 2 格。';
     return '完成挑战：你前进 2 格，对方退 2 格 −1 分。';
@@ -1226,6 +1255,7 @@ const Adventure = (() => {
 
   // Votes move pieces on racing maps and coins on the treasure map.
   function push(state, seat, n) {
+    if (M.mode === 'maze') { state.players[seat].score += n; return; }
     if (!M.coins) return shift(state, seat, n);
     if (!coins(state, seat, n)) state.players[seat].score += Math.sign(n);
   }
@@ -1233,7 +1263,7 @@ const Adventure = (() => {
   function settleVote(state) {
     const vote = state.vote;
     if (vote.kind === 'rps') return settleRps(state);
-    const unit = M.coins ? ' 金币' : ' 格';
+    const unit = M.coins ? ' 金币' : M.mode === 'maze' ? ' 分' : ' 格';
     if (vote.kind === 'duet') {
       const [a, b] = [vote.ballots[0], vote.ballots[1]];
       const [p0, p1] = state.players;

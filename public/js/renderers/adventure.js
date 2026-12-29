@@ -85,6 +85,8 @@
   let lastDieFace = 6;
   let rollingDie = false;
   let taskMinimized = false;
+  let noticeOpen = false;
+  let showWheel = false;
   let lastRolls = null;
   let lastStep = null;
 
@@ -121,6 +123,8 @@
     if (lastRevision !== null && view.revision !== lastRevision) {
       const sameVote = view.step === 'vote' && lastStep === 'vote';
       if (!sameVote) taskMinimized = false;
+      noticeOpen = false;
+      showWheel = view.wheel != null;
       rollingDie = Number.isInteger(view.rolls) && lastRolls !== null && view.rolls > lastRolls;
     }
     if (Number.isInteger(view.lastDie)) lastDieFace = view.lastDie;
@@ -450,9 +454,9 @@
     if (M.layout === 'free') {
       const decor = M.decor.map(renderDecor).join('');
       const cells = M.cells.filter(c => c.ring !== 'goal' && !(c.ring === 'inner' && ownerOf(c) === -1)).map(c => renderCell(c, byPos)).join('');
-      const spun = view.wheel != null && view.phase === 'playing'
+      const spun = showWheel && view.wheel != null && view.phase === 'playing'
         ? `<div class="adv-wheel-pop" aria-hidden="true">${wheelArt(view.wheel)}<b>${Adventure.WHEEL[view.wheel][1]}</b></div>` : '';
-      return `<div class="adv-stage"><div class="adv-board is-free" data-map="${M.id}" role="region" aria-label="${M.name}棋盘">${renderTrack()}${decor}${cells}${core}${renderPortalTrace()}${spun}</div></div>`;
+      return `<div class="adv-stage"><div class="adv-board is-free" data-map="${M.id}" role="region" aria-label="${M.name}棋盘">${renderTrack()}${decor}${cells}${core}${renderPortalTrace()}${spun}${M.mode === 'maze' && seat === view.currentPlayer && routeOptions().length ? `<div class="adv-route-left">还剩 ${view.choice.remaining} 步 · 选方向</div>` : ''}</div></div>`;
     }
     const outerCells = M.cells.filter(c => c.ring === 'outer').map(c => renderCell(c, byPos)).join('');
     const innerCells = M.cells.filter(c => c.ring === 'inner').map(c => renderCell(c, byPos)).join('');
@@ -476,7 +480,7 @@
           <span class="adv-turn-pill">${actor ? badge(actorIndex, true, actor.role) : ''}<span>${turnText}</span></span>
           ${levelLabel ? `<span class="adv-level-tag">${levelLabel}</span>` : ''}
         </div>
-        <p class="adv-notice">${noticeText}</p>
+        <p class="adv-notice${noticeOpen ? ' is-open' : ''}" data-action="notice">${noticeText}</p>
       </div>
     </section>`;
   }
@@ -626,7 +630,7 @@
       const a0 = (i / n) * Math.PI * 2 - Math.PI / 2, a1 = ((i + 1) / n) * Math.PI * 2 - Math.PI / 2, am = (a0 + a1) / 2;
       const pt = (a, r) => `${(100 + Math.cos(a) * r).toFixed(1)} ${(100 + Math.sin(a) * r).toFixed(1)}`;
       const [tx, ty] = pt(am, 60).split(' ');
-      return `<path d="M100 100L${pt(a0, 96)}A96 96 0 0 1 ${pt(a1, 96)}Z" fill="${colors[i]}"${hit != null && hit !== i ? ' opacity="0.35"' : ''}/><text x="${tx}" y="${ty}">${label}</text>`;
+      return `<path d="M100 100L${pt(a0, 96)}A96 96 0 0 1 ${pt(a1, 96)}Z" fill="${hit != null && hit !== i ? '#d8cfc4' : colors[i]}"/><text x="${tx}" y="${ty}">${label}</text>`;
     }).join('');
     return `<svg class="adv-wheel" viewBox="0 0 200 200" aria-hidden="true">${slices}<circle cx="100" cy="100" r="14"/></svg>`;
   }
@@ -636,7 +640,7 @@
     const choice = view.choice;
     const picks = choice.options.map(o => `<button type="button" class="adv-pick adv-pick-opt" data-action="choose" data-option="${o.id}"><span>${escape(o.title)}</span><small class="adv-pick-note">${escape(o.hint || '')}</small></button>`).join('');
     const art = choice.purpose === 'wheel' ? `<div class="adv-wheel-box">${wheelArt(null)}</div>` : '';
-    return modal(view.tile, view.tile, `<div class="adv-modal-actor">${badge(view.currentPlayer, true, actor.role)}<span>${escape(actor.role)} · ${escape(choice.title)}</span></div>
+    return modal(view.tile, choice.purpose === 'face' ? '技能卡' : view.tile, `<div class="adv-modal-actor">${badge(view.currentPlayer, true, actor.role)}<span>${escape(actor.role)} · ${escape(choice.title)}</span></div>
       <p class="adv-stake">${escape(choice.text)}</p>${art}
       <div class="adv-picks${choice.purpose === 'box' ? ' is-boxes' : choice.purpose === 'face' ? ' is-faces' : ''}">${picks}</div>`);
   }
@@ -660,7 +664,7 @@
     const vote = view.vote;
     if (vote.kind === 'rps') return renderRps(vote);
     const duet = vote.kind === 'duet';
-    const unit = M.coins ? '金币' : '格';
+    const unit = M.coins ? '金币' : M.mode === 'maze' ? '分' : '格';
     const total = view.players.length;
     const pending = vote.voted.length;
     const title = duet ? '双人默契' : vote.kind === 'boost' ? '投票 · 助推' : '投票 · 拦截';
@@ -775,6 +779,7 @@
       root.innerHTML = renderHud() + renderBoard() + renderStatus() + renderDock() + renderTaskModal();
       animatePieces();
     }
+    showWheel = false;
     rollingDie = false;
   }
 
@@ -851,6 +856,10 @@
       taskMinimized = false;
       revealed = false;
       view = local;
+      return render();
+    }
+    if (action === 'notice') {
+      noticeOpen = !noticeOpen;
       return render();
     }
     if (action === 'minimize-task') {
