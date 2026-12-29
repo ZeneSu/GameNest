@@ -5,6 +5,7 @@ const { spawnSync } = require('child_process');
 const root = path.resolve(__dirname, '..');
 const targets = [
   'server.js',
+  'index.js',
   'android/main.js',
   'startup-port.js',
   'games',

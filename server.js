@@ -2992,9 +2992,7 @@ function startServer(port, attempt = 0) {
   server.listen(port, '0.0.0.0');
 }
 
-startServer(PORT);
+// index.js sets this when a serverless host dispatches requests itself.
+if (!process.env.GAMENEST_SERVERLESS) startServer(PORT);
 
-// Export the HTTP server itself so serverless hosts route requests and WebSocket upgrades to it.
-server.server = server;
-server.getActivePort = () => activePort;
-module.exports = server;
+module.exports = { server, app, wss, getActivePort: () => activePort };

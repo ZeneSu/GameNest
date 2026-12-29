@@ -3,7 +3,7 @@
   "framework": "express",
   "fluid": true,
   "functions": {
-    "server.js": {
+    "index.js": {
       "includeFiles": "{games,bots,lang,public}/**"
     }
   }
