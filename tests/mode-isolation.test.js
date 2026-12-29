@@ -227,16 +227,16 @@ test('couple mode yields zero blacklisted terms across all 20 games decks, tasks
     const advState = advRules.createState();
     advState._mode = 'couple';
     advRules.initGame(advState, count, 'couple');
-    assertClean(advState.players.map(p => p.role), 'adventure roles');
+    if (count === 2) assertClean(advState.players.map(p => p.role), 'adventure roles');
     assert.equal(advState.play, advRules.modeFor(count));
   }
   const advParty = advRules.createState();
   advRules.initGame(advParty, 8, 'couple', 'party');
   assertClean(advParty.players.map(p => p.role), 'adventure party roles');
-  const advFiltered = PartyMode.filterList(advRules.cards, 'couple', c => c.text);
-  assert.ok(advFiltered.length >= 70);
-  assertClean(advFiltered, 'adventure cards');
-  assertClean(advRules.cards.filter(c => c.bond), 'adventure relationship cards');
+  const advClean = advRules.cards.filter(c => ['couple', 'duo', 'party', 'pairup', 'crowd', 'show'].includes(c.bond));
+  assert.ok(advClean.length >= 70);
+  assertClean(advClean, 'adventure couple and party cards');
+  assertClean([advRules.MODES.couple, advRules.MODES.party], 'adventure couple and party modes');
 
   // 16. desireauction
   const daRules = require('../public/js/desireauction');

@@ -233,11 +233,11 @@ test('pass-and-play voting hands each voter their own turn', () => {
   h.clickAction('complete');
   assert.match(h.board.innerHTML, /投票 · 助推/);
   h.clickAction('vote', { data: { target: '1' } });
-  assert.match(h.board.innerHTML, /月亮 投票/);
+  assert.match(h.board.innerHTML, /绿帽夫 投票/);
   h.clickAction('vote', { data: { target: '2' } });
-  assert.match(h.board.innerHTML, /月老 投票/);
+  assert.match(h.board.innerHTML, /单男 投票/);
   h.clickAction('vote', { data: { target: '1' } });
-  assert.match(h.board.innerHTML, /投票结果：月亮 \+2 格/);
+  assert.match(h.board.innerHTML, /投票结果：绿帽夫 \+2 格/);
   assert.match(h.board.innerHTML, /data-action="roll"/);
 });
 
@@ -262,7 +262,7 @@ test('lobby offers four play modes and party mode lets the host pick up to eight
   const h = createHarness([2]);
   for (const name of ['情侣', '情侣+单', '2对情侣', '聚会玩法']) assert.ok(h.board.innerHTML.includes(name), name);
   h.board.onchange({ target: { id: 'count', value: '4' } });
-  assert.match(h.board.innerHTML, /晚霞/);
+  assert.match(h.board.innerHTML, /蓝妻/);
   h.board.onchange({ target: { id: 'count', value: 'party' } });
   assert.match(h.board.innerHTML, /id="party-count"/);
   h.board.onchange({ target: { id: 'party-count', value: '8' } });
@@ -271,4 +271,17 @@ test('lobby offers four play modes and party mode lets the host pick up to eight
   assert.match(h.board.innerHTML, /adv-hud is-compact is-crowd/);
   h.clickAction('roll');
   assert.doesNotMatch(h.board.innerHTML, /undefined|NaN/);
+});
+
+test('pass-and-play lets the linked player decline a task', () => {
+  const h = createHarness([2]);
+  h.board.onchange({ target: { id: 'count', value: '3' } });
+  begin(h);
+  h.clickAction('roll');
+  h.clickAction('reveal');
+  assert.match(h.board.innerHTML, /偷情时刻/);
+  assert.match(h.board.innerHTML, /单男婉拒/);
+  assert.match(h.board.innerHTML, /绿帽夫婉拒/);
+  h.clickAction('decline', { data: { seat: '1' } });
+  assert.match(h.board.innerHTML, /绿帽夫 婉拒了这张卡/);
 });

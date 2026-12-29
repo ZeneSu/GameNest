@@ -11,28 +11,28 @@ const Adventure = (() => {
   const bind = state => { M = mapOf(state); return M; };
   const cellAt = id => M.cellAt(id);
 
-  // Each seat: [role, kind, partner seat].
+  // Each seat: [role, kind, partner seat, teammate seat, task companion seat].
   const MODES = {
     couple: {
-      name: '情侣', count: 2, seats: [['星辰', 'lead', 1], ['月亮', 'echo', 0]],
-      blurb: '一对情侣同场竞速。星辰主动出击，月亮温柔回应，两人各抽自己的专属任务。',
-      rules: '星辰和月亮是一对情侣。任务只牵连彼此，星辰抽主动型任务，月亮抽回应型任务。',
+      name: '情侣', count: 2, seats: [['星辰', 'lead', 1, null, 1], ['月亮', 'echo', 0, null, 0]],
+      blurb: '一对情侣同场竞速。星辰主动出击，月亮热情回应，从调情一路升温到亲密无间。',
+      rules: '星辰和月亮是一对情侣。星辰抽主动型任务，月亮抽回应型任务。在双圈竞速、时空穿越和幸运转盘上停到对方所在的格子，会把对方挤退 1 格。',
     },
     trio: {
-      name: '情侣+单', count: 3, seats: [['星辰', 'lead', 1], ['月亮', 'echo', 0], ['月老', 'single', null]],
-      blurb: '1、2 号是情侣，3 号是单身的月老。情侣互相照应、共同获胜，月老负责考验他们，独自取胜。',
-      rules: '星辰和月亮是情侣，一人获胜两人同胜。真心话找伴侣，追击等对抗找月老。月老掷骰和完成任务都有加成，并能临时拉一位情侣成员结盟。',
+      name: '情侣+单', count: 3, seats: [['娇妻', 'wife', 1, 2, 2], ['绿帽夫', 'cuck', 0, null, 0], ['单男', 'bull', null, 0, 0]],
+      blurb: '1 号是娇妻，2 号是绿帽夫，3 号是单男。娇妻和单男亲密同行，绿帽夫在一旁观战，伺机撞破他们。',
+      rules: '娇妻和单男是一队，一人获胜两人同胜。两人的任务大多彼此互动，绿帽夫在旁观看或打下手。绿帽夫独自作战，掷骰和完成任务都有加成。在双圈竞速、时空穿越和幸运转盘上，绿帽夫和另外两人停在同一格就比骰子，输的一方退 3 格。并驾齐驱中，两位男士完成挑战或抢先闯关都能拿到王座碎片，碎片多的一方在终局加冕。',
     },
     quad: {
-      name: '2对情侣', count: 4, seats: [['星辰', 'lead', 2], ['晨曦', 'lead', 3], ['月亮', 'echo', 0], ['晚霞', 'echo', 1]],
-      blurb: '1、3 号是一对，2、4 号是一对。情侣互相扶持，两对情侣正面较量，一人获胜两人同胜。',
-      rules: '星辰和月亮一对，晨曦和晚霞一对。真心话和结盟找自己的伴侣，对抗找另一对情侣。一人获胜，伴侣同胜。',
+      name: '2对情侣', count: 4, seats: [['红夫', 'husband', 2, 2, 3], ['蓝夫', 'husband', 3, 3, 2], ['红妻', 'spouse', 0, 0, 1], ['蓝妻', 'spouse', 1, 1, 0]],
+      blurb: '1、3 号是红队夫妻，2、4 号是蓝队夫妻。两对夫妻各自组队竞速，任务却要和对方的伴侣交换着完成。',
+      rules: '红夫和红妻一队，蓝夫和蓝妻一队，一人获胜队友同胜。红夫的交换搭档是蓝妻，蓝夫的交换搭档是红妻，大多数任务都和交换搭档完成。停在结盟格会和交换搭档来一轮换伴互动。最先走过半程的人获得一次快车特权。',
     },
     party: {
       name: '聚会玩法', min: 3, max: 8,
       roles: ['麦霸', '舞王', '酒仙', '段子手', '气氛组', '捧场王', '调酒师', 'DJ'],
-      blurb: '3 到 8 人自由组局。点名、配对、全场事件和投票轮番登场，谁先到终点谁就是今晚的主角。',
-      rules: '聚会玩法各自为战。挑战会点名一位玩家，结盟会把两人配成搭档，部分真心话变成全场事件。人数越多，每次掷骰走得越远。',
+      blurb: '3 到 8 人的成人聚会。每人开局配一位搭子，点名、配对、表演和全场事件轮番登场。',
+      rules: '聚会玩法各自为战，每人开局配一位搭子，真心话常和搭子一起完成。挑战会点名一位玩家，掷出 5 点时变成全场表演，完成后大家投票。结盟会把两人配成搭档，部分真心话变成全场事件。人数越多，每次掷骰走得越远。',
     },
   };
   const modeFor = (count, play) => {
@@ -62,7 +62,7 @@ const Adventure = (() => {
     const def = MODES[id];
     if (id === 'party') {
       if (count < def.min || count > def.max) throw new RangeError('聚会玩法人数应为 3 至 8');
-      return def.roles.slice(0, count).map(role => [role, 'guest', null]);
+      return def.roles.slice(0, count).map((role, i) => [role, 'guest', null, null, i % 2 ? i - 1 : (i + 1 < count ? i + 1 : 0)]);
     }
     return def.seats;
   }
@@ -74,9 +74,9 @@ const Adventure = (() => {
       phase: 'setup', level: null, currentPlayer: 0, step: null, frozenBy: null,
       card: null, winner: null, partner: null, die: null, lastDie: null, rolls: 0, boosted: false, helper: null, notice: '', revision: state.revision + 1,
       link: null, tile: null, choice: null, vote: null, voteCount: 0, trail: [], turn: 0, caught: null,
-      again: false, wheel: null, teams: false, stakes: {}, first: null, prize: null, winners: null,
-      players: seats.map(([role, kind, lover]) => ({
-        role, kind, lover, position: 0, score: 0, ally: null, allyLeft: 0, agreed: false, coins: 0, marks: 0, distance: 0, home: 0, bounced: false,
+      again: false, swapped: false, showing: false, pairWith: null, halfway: null, gates: [], wheel: null, teams: false, stakes: {}, first: null, prize: null, winners: null,
+      players: seats.map(([role, kind, lover, mate, pal]) => ({
+        role, kind, lover, mate, pal, shards: 0, position: 0, score: 0, ally: null, allyLeft: 0, agreed: false, coins: 0, marks: 0, distance: 0, home: 0, bounced: false,
         shield: 0, stun: 0, demon: false, tries: 0, relics: [], from: 0, team: null, landed: false, bond: 0, hearts: 0, rush: 0,
       }))
     });
@@ -84,7 +84,7 @@ const Adventure = (() => {
 
   // Which side each seat plays on when a map splits into two camps.
   function sideOf(state, i) {
-    if (state.play === 'trio') return i === 2 ? 1 : 0;
+    if (state.play === 'trio') return i === 1 ? 1 : 0;
     if (state.play === 'quad') return i % 2;
     return i % 2;
   }
@@ -114,7 +114,7 @@ const Adventure = (() => {
       let runners = 0, hunters = 0;
       const hearts = ESCAPE_HEARTS[n] || 4;
       state.players.forEach((p, i) => {
-        p.team = state.play === 'trio' ? 1 - sideOf(state, i) : sideOf(state, i);
+        p.team = sideOf(state, i);
         p.position = p.team ? M.loop - 1 - 2 * hunters++ : 3 + 2 * runners++;
         p.distance = 0;
         if (!p.team) p.hearts = hearts;
@@ -172,14 +172,14 @@ const Adventure = (() => {
     const p = state.players[a];
     if (p.ally === b) return true;
     if (state.teams) return p.team === state.players[b].team;
-    return state.players.length > 2 && p.lover === b;
+    return state.players.length > 2 && p.mate === b;
   }
   // The partner or teammate this seat looks after.
   function friendOf(state, seat) {
     const p = state.players[seat];
     if (p.ally != null) return p.ally;
     if (state.players.length === 2) return null;
-    if (p.lover != null && allied(state, seat, p.lover)) return p.lover;
+    if (p.mate != null && allied(state, seat, p.mate)) return p.mate;
     if (state.teams) {
       const mates = others(state, seat).filter(i => allied(state, seat, i) && !state.players[i].landed);
       if (mates.length) return mates.sort((x, y) => standing(state, x) - standing(state, y))[0];
@@ -271,14 +271,24 @@ const Adventure = (() => {
     return pool.sort((a, b) => gap(a) - gap(b) || order(a) - order(b))[0];
   }
 
-  const PRIZES = ['今晚的宵夜由你点', '指定一人给你捶背一分钟', '指定一人夸你三句', '下一局由你先手', '指定一人唱两句歌', '免做一次家务'];
+  const PRIZES = {
+    couple: ['今晚的亲密安排由你做主', '请对方为你按摩五分钟', '由你挑选今晚的第一个姿势', '对方要满足你一个小愿望'],
+    trio: ['今晚的主角由赢家决定', '赢家可以指定下一轮谁陪娇妻', '赢家获得一次指定亲密任务的机会', '赢家可以决定今晚的收尾方式'],
+    quad: ['赢家成为今晚的指令长', '指令长可以给另一对指定一个任务', '指令长决定接下来谁和谁搭档', '指令长可以挑选今晚的收尾玩法'],
+    party: ['今晚的主角由你担任', '指定一人陪你喝一杯', '指定一人给你按摩一分钟', '由你决定下一轮的玩法'],
+  };
 
   function finish(state, seat, partner = null) {
     state.phase = 'finished';
-    state.prize = PRIZES[(state.turn + seat + (state.rolls || 0)) % PRIZES.length];
+    const prizes = PRIZES[state.play] || PRIZES.couple;
+    state.prize = prizes[(state.turn + seat + (state.rolls || 0)) % prizes.length];
+    if (state.play === 'trio' && M.mode === 'lanes') {
+      const [, cuck, bull] = state.players;
+      if (cuck.shards !== bull.shards) state.prize = (cuck.shards > bull.shards ? cuck.role : bull.role) + '凭王座碎片加冕 · ' + state.prize;
+    }
     state.winner = seat;
-    const lover = state.players[seat].lover;
-    if (partner == null && !state.winners && lover != null && state.players.length > 2) partner = lover;
+    const mate = state.players[seat].mate;
+    if (partner == null && !state.winners && mate != null && state.players.length > 2) partner = mate;
     state.partner = partner;
     state.players[seat].position = M.goal;
     if (partner != null) state.players[partner].position = M.goal;
@@ -296,7 +306,7 @@ const Adventure = (() => {
 
   const vaultMate = (state, seat) => {
     const p = state.players[seat];
-    return p.ally != null ? p.ally : state.players.length > 2 ? p.lover ?? null : null;
+    return p.ally != null ? p.ally : state.players.length > 2 ? p.mate ?? null : null;
   };
   const soloOf = state => M.solo - Math.max(0, state.players.length - 4);
   function vaultWays(state, seat) {
@@ -413,6 +423,7 @@ const Adventure = (() => {
     state.caught = null;
     state.ambush = null;
     state.pairWith = null;
+    state.swapped = false;
     state.step = 'roll';
     state.turn += 1;
     if (again) {
@@ -462,6 +473,7 @@ const Adventure = (() => {
 
   function endTurn(state) {
     const actor = state.players[state.currentPlayer];
+
     if (actor.position === M.goal && !actor.landed) return arrive(state, state.currentPlayer);
     if (M.mode === 'maze') {
       const crowned = state.players.findIndex(p => p.relics.length >= M.need && M.towers.includes(p.position));
@@ -469,6 +481,10 @@ const Adventure = (() => {
         state.notice = name(state, crowned) + ' 带着 ' + M.need + ' 件秘宝登上王座';
         return finish(state, crowned);
       }
+    }
+    if (state.showing) {
+      state.showing = false;
+      return startVote(state, 'boost');
     }
     next(state);
   }
@@ -683,7 +699,7 @@ const Adventure = (() => {
     if (M.mode === 'realm') return base;
     return base + (M.mode === 'swamp' ? n - 2 : n - 4);
   }
-  const rewardOf = state => (M.reward || 0) + (state.players[state.currentPlayer].kind === 'single' && !state.teams ? (M.single || 1) : 0);
+  const rewardOf = state => (M.reward || 0) + (state.players[state.currentPlayer].kind === 'cuck' && !state.teams ? (M.single || 1) : 0);
 
   function roll(state, player, move, random) {
     state.die = move.face || random(6) + 1;
@@ -729,9 +745,13 @@ const Adventure = (() => {
         state.pace += ' · ' + (player.team === 0 ? '逃者' : '追者') + ' +' + extra + ' 步';
       }
     }
-    if (player.kind === 'single' && !state.teams && !M.coins && M.mode !== 'maze') {
+    if (player.kind === 'cuck' && !state.teams && !M.coins && M.mode !== 'maze') {
       steps += 1;
-      state.pace += ' · 月老 +1 步';
+      state.pace += ' · 绿帽夫 +1 步';
+    }
+    if (player.kind === 'cuck' && M.mode === 'escape') {
+      steps += 1;
+      state.pace += ' · 绿帽夫追击 +1 步';
     }
     if (state.teams && n % 2 === 1 && M.mode !== 'escape') {
       const mine = matesOf(state, seat).length + 1;
@@ -796,16 +816,38 @@ const Adventure = (() => {
     walk(state, steps, random);
   }
 
-  const deck = modeLib ? cards.filter(c => !modeLib.hasBlacklistedWord(c.text)) : cards;
+  const CLEAN = new Set(['couple', 'duo', 'party', 'pairup', 'crowd', 'show']);
+  const deck = modeLib ? cards.filter(c => !CLEAN.has(c.bond) || !modeLib.hasBlacklistedWord(c.text)) : cards;
   const EVENTS = { couple: 'duo', trio: 'trio', quad: 'quad', party: 'crowd' };
+  const TRIO_BONDS = { cuck: { wife: 'watch', bull: 'yield' }, wife: { cuck: 'tease', bull: 'affair' }, bull: { cuck: 'rivalry', wife: 'affair' } };
 
   function bondOf(state, type) {
     const me = state.players[state.currentPlayer];
+    const other = state.players[state.link];
     if (type === '事件') return EVENTS[state.play];
-    if (state.play === 'party') return state.pairWith != null ? 'pairup' : 'party';
-    if (me.lover === state.link) return 'couple';
-    if (me.kind === 'single') return 'guest';
-    return state.players[state.link].kind === 'single' ? 'host' : 'rival';
+    if (state.play === 'party') {
+      if (state.pairWith != null) return 'pairup';
+      return state.tile === '挑战' && state.die === 5 ? 'show' : 'party';
+    }
+    if (state.play === 'trio') return TRIO_BONDS[me.kind][other.kind];
+    if (state.play === 'quad') {
+      if (me.pal === state.link) return 'swap';
+      return me.lover === state.link ? 'home' : 'same';
+    }
+    return 'couple';
+  }
+
+  // The player this seat most often shares a task with in the current mode.
+  function companionOf(state, seat, type) {
+    const me = state.players[seat];
+    const beat = (state.turn + seat) % 4;
+    if (state.play === 'trio') {
+      if (me.kind === 'cuck') return beat === 3 ? 2 : 0;
+      return beat === 3 ? 1 : me.pal;
+    }
+    if (state.play === 'quad') return beat === 3 ? me.lover : me.pal;
+    if (state.play === 'party' && type === '真心' && beat % 2 === 0 && me.ally == null && !state.teams) return me.pal;
+    return null;
   }
 
   function drawCard(state, type, random) {
@@ -814,16 +856,11 @@ const Adventure = (() => {
     const icebreaker = deckLib && deckLib.isIcebreakerRound(state, round);
     const level = icebreaker ? 1 : state.level;
     const bond = bondOf(state, type);
-    const own = deck.filter(c => c.bond === bond && c.type === type && c.level === level && (!c.role || c.role === player.kind));
-    const shared = deck.filter(c => !c.bond && c.type === type && c.level === level);
-    // Couple and group moments mix in the classic cards; cross-relationship moments stay on their own deck.
-    const mixed = bond === 'couple' || bond === 'party' || type === '事件';
-    const useOwn = own.length && (!mixed || random(3) !== 2);
-    const pool = useOwn ? own : shared;
+    const pool = deck.filter(c => c.bond === bond && c.type === type && c.level === level && (!c.role || c.role === player.kind));
     const card = deckLib
       ? deckLib.pick(pool, {
           state,
-          namespace: 'adventure:' + (useOwn ? bond + (player.kind || '') : '') + type,
+          namespace: 'adventure:' + bond + (player.kind || '') + type,
           keyOf: c => c.id || c.text,
           tierOf: c => c.level,
           round,
@@ -837,8 +874,11 @@ const Adventure = (() => {
       if (seat !== state.currentPlayer && seat !== state.link) also.push(seat);
       return name(state, seat);
     };
+    const third = state.play === 'trio' ? [0, 1, 2].find(i => i !== state.currentPlayer && i !== state.link) : null;
     const text = card.text.replaceAll('{角色}', player.role).replaceAll('{对象}', target.role)
       .replaceAll('{对方伴侣}', fill('{对方伴侣}', target.lover)).replaceAll('{伴侣}', fill('{伴侣}', player.lover))
+      .replaceAll('{旁观}', fill('{旁观}', third)).replaceAll('{换伴}', fill('{换伴}', player.pal))
+      .replaceAll('{对方换伴}', fill('{对方换伴}', target.pal))
       .replaceAll('{搭档}', fill('{搭档}', state.pairWith));
     state.card = { ...card, text, relation: bond, ...(also.length ? { also } : {}) };
     state.choice = null;
@@ -962,7 +1002,8 @@ const Adventure = (() => {
 
   const bondable = (state, a, b) => {
     const p = state.players[a];
-    return state.players.length === 2 || p.lover == null || p.lover === b;
+    if (state.play === 'trio') return p.mate === b;
+    return state.players.length === 2 || p.mate == null || p.mate === b;
   };
   const friendsIn = (state, seat, pool) => {
     const f = pool.filter(i => allied(state, seat, i));
@@ -1014,6 +1055,13 @@ const Adventure = (() => {
       lead += ' · 付给' + name(state, owner) + ' ' + taken + ' 金币过路费';
     }
 
+    const openRoad = ['race', 'portal', 'spiral'].includes(M.id);
+    if (state.play === 'trio' && openRoad && bumped != null && !allied(state, seat, bumped) && CARD_FOR[type] && type !== '事件') {
+      state.tile = '斗法';
+      state.notice = lead;
+      diceDuel(state, bumped, random, true);
+      return;
+    }
     if (type === '撞机' || type === '斗法' || (type === '猜拳' && bumped != null && !allied(state, seat, bumped)) || (type === '结缘' && bumped != null && bondable(state, seat, bumped))) {
       state.link = bumped;
       state.notice = lead;
@@ -1030,10 +1078,10 @@ const Adventure = (() => {
       fixed = true;
     } else if (bumped != null && hostile && type !== '挑战' && state.players.length > 2 && allied(state, seat, bumped)) {
       state.link = nearestRival(state, seat, true);
-    } else if (bumped != null && state.play !== 'party' && state.players.length > 2 && !hostile && !allied(state, seat, bumped) && friendOf(state, seat) != null) {
+    } else if (bumped != null && (state.play === 'trio' || state.play === 'quad') && CARD_FOR[type] && !['追击', '决斗', '抓捕'].includes(type)) {
       state.players[bumped].score += 1;
       lead += ' · 偶遇' + name(state, bumped) + '，对方 +1 分';
-      state.link = friendOf(state, seat);
+      state.link = companionOf(state, seat, type);
     } else if (bumped != null) {
       state.link = bumped;
       fixed = true;
@@ -1044,6 +1092,10 @@ const Adventure = (() => {
         lead += ' · 与盟友' + name(state, bumped) + '会合各 +1 ' + (M.coins ? '金币' : '分');
       } else if (type === '决斗' && M.coins) {
         lead += ' · 撞上' + name(state, bumped);
+      } else if (state.play === 'couple' && openRoad && CARD_FOR[type] && type !== '事件') {
+        shift(state, bumped, -1);
+        player.score += 1;
+        lead += ' · 把' + name(state, bumped) + '挤退 1 格';
       } else if (hostile) {
         state.players[bumped].score -= 2;
         player.score += 1;
@@ -1052,18 +1104,24 @@ const Adventure = (() => {
         state.players[bumped].score += 1;
         lead += ' · 偶遇' + name(state, bumped) + '，对方 +1 分';
       }
+    } else if (CARD_FOR[type] && !['追击', '决斗', '抓捕'].includes(type) && companionOf(state, seat, type) != null) {
+      state.link = companionOf(state, seat, type);
     } else if (hostile) {
-      const friend = friendOf(state, seat);
-      // Half of the plain dares are played with one's own partner.
-      const together = type === '挑战' && friend != null && state.play !== 'party' && M.mode !== 'escape' && (state.turn + seat) % 2 === 0;
-      state.link = together ? friend : nearestRival(state, seat, true);
+      state.link = nearestRival(state, seat, true);
     } else {
       state.link = friendOf(state, seat) ?? nearestRival(state, seat);
     }
     if (M.mode === 'escape') {
       const friend = friendOf(state, seat);
-      if (!hostile && friend != null && type !== '搜捕' && type !== '藏身') state.link = friend;
+      const pal = (state.play === 'trio' || state.play === 'quad') && CARD_FOR[type] && !['追击', '决斗'].includes(type) ? companionOf(state, seat, type) : null;
+      if (pal != null) state.link = pal;
+      else if (!hostile && friend != null && type !== '搜捕' && type !== '藏身') state.link = friend;
       else state.link = player.team === 0 ? nearestRival(state, seat, true) : runnerFor(state, seat);
+    }
+    if (state.play === 'quad' && state.halfway == null && !M.coins && !M.loop && M.mode !== 'maze' && M.mode !== 'clash' && progressFor(player) >= M.length / 2) {
+      state.halfway = seat;
+      player.rush = 2;
+      lead += ' · 率先过半，获得快车特权';
     }
     state.notice = lead;
 
@@ -1096,8 +1154,10 @@ const Adventure = (() => {
       return askTarget(state, 'call', foes.length ? foes : pool, '点谁挑战', '点一位玩家和你一起完成挑战。', random);
     }
     if (!fixed) {
-      if (type === '追击') return askTarget(state, 'chase', foes.length ? foes : pool, '追击谁', chaseText(), random);
-      if (type === '决斗') return askTarget(state, 'duel', foes.length ? foes : pool, '向谁决斗', '完成挑战就抢走对方 2 枚金币。', random);
+      const mark = state.play === 'quad' && foes.includes(player.pal) ? [player.pal] : foes.length ? foes : pool;
+      if (type === '追击') return askTarget(state, 'chase', mark, '追击谁', chaseText(), random);
+      if (type === '决斗') return askTarget(state, 'duel', mark, '向谁决斗', '完成挑战就抢走对方 2 枚金币。', random);
+      if (type === '点名' && (state.play === 'trio' || state.play === 'quad')) return askTarget(state, 'call', [player.pal], '点谁作伴', '', random);
       if (type === '点名') return askTarget(state, 'call', pool, '点谁作伴', M.coins ? '完成真心话，你们各得 1 枚金币。' : M.mode === 'maze' ? '完成真心话攒 1 枚宝印，对方 +1 分。' : '完成真心话，你们各前进 1 格。', random);
     }
 
@@ -1109,7 +1169,14 @@ const Adventure = (() => {
       if (state.play === 'party' && state.die % 2 === 1) {
         return askTarget(state, 'pairup', pool, '给谁配对', '选一位玩家，再随机配上一位搭档，请两人一起完成挑战。', random);
       }
-      if (player.lover != null && state.players.length > 2 && pool.includes(player.lover)) return formAlly(state, player.lover);
+      if (state.play === 'quad' && pool.includes(player.pal)) {
+        state.link = player.pal;
+        state.swapped = true;
+        state.notice += ' · 和' + name(state, player.pal) + '换伴互动';
+        return drawCard(state, '挑战', random);
+      }
+      if (player.mate != null && state.players.length > 2 && pool.includes(player.mate)) return formAlly(state, player.mate);
+      if (state.play === 'trio') return formAlly(state, pool.includes(player.lover) ? player.lover : pool[0]);
       if (pool.length === 1) return formAlly(state, pool[0]);
       state.choice = { kind: 'ally', options: pool.map(i => ({ id: i, to: i })) };
       state.step = 'choice';
@@ -1231,17 +1298,28 @@ const Adventure = (() => {
     const link = state.players[state.link];
     if (type === '渡劫') return tribulation(state, random);
     if (type === '干扰') return askTarget(state, 'jam', foes, '干扰谁', '选中的人在自己的赛道上后退 2 格，你前进 1 格。', random);
+    if (type === '相会' && state.play !== 'couple') return askTarget(state, 'meet', [player.pal], '和谁相会', '', random);
     if (type === '相会') return askTarget(state, 'meet', friendsIn(state, seat, others(state, seat)), '和谁相会', '一起完成真心话，两人各前进 1 格。', random);
     if (type === '突袭') return askTarget(state, 'raid', foes, '突袭谁', '完成挑战后，把对方打退 3 格。', random);
     if (type === '关卡') {
       const face = random(6) + 1;
       const foe = leaderOf(state, seat);
       if (face >= 3) {
+        const gate = cellAt(player.position);
         player.position = ahead(player, player.position);
         state.trail.push(player.position);
         player.score += 2;
         state.players[foe].score -= 1;
         state.notice += ' · 掷出 ' + face + ' 闯关成功 · ' + name(state, foe) + ' −1 分';
+        if (state.play === 'trio' && player.kind !== 'wife') {
+          const row = gate.box[1];
+          if (!state.gates.includes(row)) {
+            state.gates.push(row);
+            player.shards += 1;
+            shift(state, seat, 1);
+            state.notice += ' · 夺得王座碎片 +1 格';
+          }
+        }
       } else {
         player.tries = 1;
         player.score -= 1;
@@ -1367,7 +1445,8 @@ const Adventure = (() => {
       return endTurn(state);
     }
     if (type === '云梯') {
-      state.notice += ' · 牵连 ' + link.role;
+      if (state.play === 'trio' || state.play === 'quad') state.link = player.pal;
+      state.notice += ' · 牵连 ' + name(state, state.link);
       return drawCard(state, '挑战', random);
     }
     if (type === '秘宝') {
@@ -1447,7 +1526,7 @@ const Adventure = (() => {
     endTurn(state);
   }
 
-  function diceDuel(state, target, random) {
+  function diceDuel(state, target, random, caught = false) {
     const seat = state.currentPlayer;
     const a = state.players[seat], b = state.players[target];
     state.choice = null;
@@ -1456,6 +1535,12 @@ const Adventure = (() => {
     const win = x >= y ? seat : target;
     const lose = win === seat ? target : seat;
     const W = state.players[win], L = state.players[lose];
+    if (caught) {
+      W.score += 2;
+      hurt(state, lose, 3);
+      state.notice = '撞破现场 · ' + a.role + ' ' + x + ' 点对 ' + b.role + ' ' + y + ' 点 · ' + L.role + '退 3 格';
+      return endTurn(state);
+    }
     W.score += 2;
     L.score -= 1;
     shift(state, win, 2);
@@ -1611,7 +1696,11 @@ const Adventure = (() => {
     state.choice = null;
     switch (choice.purpose) {
       case 'leap':
-        if (option.id === 'leap') { state.tile = '飞跃'; return drawCard(state, '挑战', random); }
+        if (option.id === 'leap') {
+          state.tile = '飞跃';
+          if (state.play === 'trio' || state.play === 'quad') state.link = p.pal;
+          return drawCard(state, '挑战', random);
+        }
         shift(state, seat, 1); shift(state, state.link, 1); link.score += 1;
         state.notice = p.role + ' 继续绕场 · 和' + link.role + '各 +1 格';
         return endTurn(state);
@@ -1621,7 +1710,7 @@ const Adventure = (() => {
         return drawCard(state, '挑战', random);
       case 'hex':
         state.hex = option.id;
-        if (option.id === 'face') state.link = friendOf(state, seat) ?? state.link;
+        if (option.id === 'face') state.link = state.play === 'trio' || state.play === 'quad' ? p.pal : friendOf(state, seat) ?? state.link;
         state.tile = '心魔';
         return drawCard(state, '真心', random);
       case 'face':
@@ -1764,9 +1853,9 @@ const Adventure = (() => {
     if (player.ally != null && player.ally !== linkSeat) {
       coins(state, player.ally, 1);
       state.notice += ' · 盟友' + name(state, player.ally) + ' +1';
-    } else if (player.kind === 'single') {
+    } else if (player.kind === 'cuck') {
       coins(state, seat, 3);
-      state.notice += ' · 月老加成 +3';
+      state.notice += ' · 绿帽夫加成 +3';
     }
     endTurn(state);
   }
@@ -1795,6 +1884,16 @@ const Adventure = (() => {
       player.score -= 1;
       link.score += 1;
       state.notice = player.role + ' 跳过 −1 分 · ' + link.role + ' +1 分';
+      return endTurn(state);
+    }
+    if (state.card?.relation === 'show') state.showing = true;
+    if (state.swapped && tile === '结盟') {
+      player.score += 2; link.score += 1;
+      const mate = player.mate;
+      state.players[mate].score += 1;
+      if (M.coins) { coins(state, seat, 2); coins(state, mate, 1); }
+      else { shift(state, seat, 1 + inner); shift(state, mate, 1); }
+      state.notice = player.role + ' 和' + link.role + '换伴成功 · 自己 +' + (M.coins ? '2 金币' : (1 + inner) + ' 格') + '，' + name(state, mate) + ' +1';
       return endTurn(state);
     }
     if (pairWith != null && tile === '结盟') {
@@ -1981,13 +2080,17 @@ const Adventure = (() => {
       shift(state, linkSeat, 1);
       state.notice = player.role + ' 完成 +' + gain + ' 格 · ' + link.role + ' 同进 +1 格';
     }
-    const helper = player.ally ?? (state.players.length > 2 && player.lover != null && allied(state, seat, player.lover) ? player.lover : null);
+    const helper = player.ally ?? (state.players.length > 2 && player.mate != null && allied(state, seat, player.mate) ? player.mate : null);
     if (helper != null && helper !== linkSeat) {
       shift(state, helper, 1);
-      state.notice += ' · ' + (player.ally != null ? '盟友' : '伴侣') + name(state, helper) + ' +1 格';
+      state.notice += ' · ' + (player.ally != null ? '盟友' : '队友') + name(state, helper) + ' +1 格';
     } else if (friend && (CARD_FOR[tile] === '真心')) {
       link.score += 1;
       state.notice += '（同盟 +1 分）';
+    }
+    if (state.play === 'trio' && M.mode === 'lanes' && player.kind !== 'wife' && CARD_FOR[tile] === '挑战' && player.shards < 3) {
+      player.shards += 1;
+      state.notice += ' · 王座碎片 +1';
     }
     if (state.gained) {
       state.notice += ' · 获得' + ITEMS[state.gained][0] + '卡';

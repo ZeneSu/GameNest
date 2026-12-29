@@ -6,7 +6,7 @@
   const room = standalone ? null : new URLSearchParams(location.search).get('room');
   let activeMode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   const local = room ? null : Adventure.createState();
-  const levels = ['破冰', '心动', '角色幻想'];
+  const levels = ['暧昧调情', '亲密升温', '尽兴放纵'];
 
   const TILE_KIND = {
     真心: 'truth', 挑战: 'dare', 事件: 'event', 捷径: 'shortcut', 陷阱: 'trap',
@@ -17,53 +17,109 @@
     干扰: 'jam', 关卡: 'gate', 相会: 'bond', 藏身: 'hide', 搜捕: 'chase', 转运: 'fork', 雷区: 'mine', 均富: 'chest', 快车: 'again', 突袭: 'duel', 追捕: 'chase',
   };
 
-  function icon(d) { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`; }
+  // One duotone family: a soft fill under a rounded stroke.
+  const F = 'fill="currentColor" fill-opacity=".28"';
+  const S = 'fill="currentColor" stroke="none"';
+  function icon(d) { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`; }
 
   const TILE_ICONS = {
-    真心: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.5l-1.35-1.23C5.4 14.54 2 11.46 2 7.75 2 4.72 4.38 2.5 7.3 2.5c1.66 0 3.25.78 4.2 2.02A5.36 5.36 0 0115.7 2.5c2.92 0 5.3 2.22 5.3 5.25 0 3.71-3.4 6.79-8.65 11.53L12 20.5z"/></svg>',
-    挑战: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 2.5L5 14h6l-1 7.5L19 10h-6l.5-7.5z"/></svg>',
-    事件: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.6 6.4L21 11l-6.4 2.6L12 20l-2.6-6.4L3 11l6.4-2.6L12 2z"/></svg>',
-    捷径: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7l5 5-5 5M13 7l5 5-5 5"/></svg>',
-    陷阱: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l9 16H3l9-16z"/><path d="M12 10v4.2"/><circle cx="12" cy="16.8" r="0.9" fill="currentColor" stroke="none"/></svg>',
-    追击: icon('<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>'),
-    结盟: icon('<circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/>'),
-    投票: icon('<rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V4h8v7M10.5 7.5l1.2 1.2 2.3-2.4"/>'),
-    岔路: icon('<path d="M12 21v-8L6 6M12 13l6-7M6 10V6h4M14 6h4v4"/>'),
-    点名: icon('<path d="M9 11V5a1.5 1.5 0 013 0v5l5.2 1.1a2 2 0 011.6 2.3L17.8 19a2 2 0 01-2 1.6H11a2 2 0 01-1.6-.8L6 15.4a1.5 1.5 0 012.2-2L9 14"/>'),
-    传送: icon('<ellipse cx="12" cy="12" rx="6" ry="9"/><path d="M12 7c-1.6 1.2-2.2 2.8-2.2 5s.6 3.8 2.2 5"/>'),
-    换位: icon('<path d="M4 8h15l-4-4M20 16H5l4 4"/>'),
-    宝箱: icon('<rect x="3" y="9" width="18" height="11" rx="2"/><path d="M3 13h18M5 9a7 5 0 0114 0"/><rect x="10.5" y="11.5" width="3" height="3.5"/>'),
-    决斗: icon('<path d="M4 4l11 11M20 4L9 15M6 18l-2 2M18 18l2 2M5 15l4 4M19 15l-4 4"/>'),
-    入口: icon('<path d="M5 21V5a2 2 0 012-2h10a2 2 0 012 2v16M3 21h18M12 8v8M9 11l3-3 3 3"/>'),
-    终点: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v2H3v-2zm0-2l2-10 5 4 2-6 2 6 5-4 2 10H3z"/></svg>',
-  };
-  TILE_ICONS['抓捕'] = TILE_ICONS['追击'];
-  Object.assign(TILE_ICONS, {
-    飞跃: icon('<path d="M3 13l18-8-6 16-3-7-9-1zM12 14l4-4"/>'),
-    渡劫: icon('<path d="M7 15a4 4 0 010-8 5 5 0 019.6-1A4 4 0 0118 15M12 12l-2 5h4l-2 5"/>'),
-    结缘: icon('<path d="M12 19s-7-4.5-7-9a3.5 3.5 0 017-1 3.5 3.5 0 017 1c0 4.5-7 9-7 9z"/><path d="M2 21c5-3 15-3 20 0"/>'),
-    心魔: icon('<path d="M5 4l3 4h8l3-4v8a7 7 0 01-14 0zM9 12h.01M15 12h.01M9 16h6"/>'),
-    转盘: icon('<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/>'),
-    猜拳: icon('<path d="M7 11V7a1.5 1.5 0 013 0v3-4a1.5 1.5 0 013 0v4-3a1.5 1.5 0 013 0v4-2a1.5 1.5 0 013 0v5a6 6 0 01-6 6h-1a6 6 0 01-5-3l-3-5a1.5 1.5 0 012.5-1.5L7 13"/>'),
-    护符: icon('<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4"/>'),
-    定身: icon('<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>'),
-    再掷: icon('<path d="M20 12a8 8 0 11-3-6.2M20 4v5h-5"/>'),
-    云梯: icon('<path d="M8 3v18M16 3v18M8 7h8M8 12h8M8 17h8"/>'),
-    秘宝: icon('<path d="M6 4h12l4 6-10 11L2 10zM2 10h20M9 4l-2 6 5 11 5-11-2-6"/>'),
-    盲盒: icon('<rect x="3" y="8" width="18" height="13" rx="1"/><path d="M2 8h20M12 8v13M12 8C9 3 5 5 8 8M12 8c3-5 7-3 4 0"/>'),
+    真心: icon(`<path ${F} d="M12 20.2C6.2 16.3 3 13 3 9.1A4.6 4.6 0 0112 7.3a4.6 4.6 0 019 1.8c0 3.9-3.2 7.2-9 11.1z"/><path d="M7 9.2a2 2 0 011.6-1.9"/>`),
+    挑战: icon(`<path ${F} d="M13.6 2.6L5.4 13.4h5.8l-1 8 8.4-11h-6z"/>`),
+    事件: icon(`<path ${F} d="M11 3.5l2.1 5.9 5.9 2.1-5.9 2.1L11 19.5l-2.1-5.9L3 11.5l5.9-2.1z"/><path d="M19 3v3.5M17.2 4.8h3.6"/>`),
+    捷径: icon('<path d="M4.5 6.5L10 12l-5.5 5.5M11.5 6.5L17 12l-5.5 5.5"/><path d="M20 7v10" opacity=".5"/>'),
+    陷阱: icon(`<path ${F} d="M12 3.6l9 16H3z"/><path d="M12 10v4"/><circle ${S} cx="12" cy="16.7" r="1.1"/>`),
+    追击: icon(`<circle ${F} cx="12" cy="12" r="7.2"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/><circle ${S} cx="12" cy="12" r="1.6"/>`),
+    结盟: icon(`<circle ${F} cx="9" cy="12.5" r="5.2"/><circle ${F} cx="15" cy="12.5" r="5.2"/><path d="M12 3.2l1 1.6-1 1.4-1-1.4z"/>`),
+    投票: icon(`<rect ${F} x="3.5" y="11" width="17" height="9" rx="2"/><path d="M8 11V4.5h8V11"/><path d="M10.2 7.8l1.3 1.3 2.4-2.5M7 15.5h10"/>`),
+    岔路: icon('<path d="M12 21v-7.5L6 7M12 13.5L18 7"/><path d="M5.5 11V6.5H10M14 6.5h4.5V11"/>'),
+    点名: icon(`<path ${F} d="M9 11.5V5a1.5 1.5 0 013 0v5.2l5.3 1.1a2 2 0 011.5 2.3l-1 5.6a2 2 0 01-2 1.6h-4.6a2 2 0 01-1.6-.8l-3.5-4.6a1.5 1.5 0 012.2-2l.7.7z"/>`),
+    传送: icon(`<ellipse ${F} cx="12" cy="12" rx="6.5" ry="9.2"/><path d="M12 6.5c-2.2 1.6-2.8 3.6-2.8 5.5s.6 3.9 2.8 5.5M13.5 10a2.2 2.2 0 010 4"/>`),
+    换位: icon('<path d="M4 8.5h15l-3.5-3.5M20 15.5H5L8.5 19"/>'),
+    宝箱: icon(`<path ${F} d="M3.5 10.5a8.5 6 0 0117 0V19a1 1 0 01-1 1h-15a1 1 0 01-1-1z"/><path d="M3.5 12.5h17"/><rect ${S} x="10.6" y="11" width="2.8" height="4" rx=".8"/>`),
+    决斗: icon('<path d="M4 4l10.5 10.5M20 4L9.5 14.5M4 4h3.5M4 4v3.5M20 4h-3.5M20 4v3.5"/><path d="M13 17l4-4M7 13l4 4M15.5 15.5L20 20M8.5 15.5L4 20"/>'),
+    入口: icon(`<path ${F} d="M5.5 20.5V10a6.5 6.5 0 0113 0v10.5z"/><path d="M3 20.5h18M12 17v-6.5M9.3 13.2L12 10.5l2.7 2.7"/>`),
+    终点: icon(`<path fill="currentColor" fill-opacity=".45" d="M3.5 17.5L2.5 7.5l5 4L12 4.5l4.5 7 5-4-1 10z"/><path d="M4 20.5h16"/>`),
+    抓捕: icon(`<circle ${F} cx="10" cy="13" r="6.5"/><path d="M14.6 8.4L20 3M16.5 3H20v3.5"/><circle ${S} cx="10" cy="13" r="1.7"/>`),
+    飞跃: icon(`<path ${F} d="M2.8 11.2L21 3.5l-5.6 17-4.2-6.3z"/><path d="M11.2 14.2L21 3.5M11.2 14.2v5l2.6-2.4"/>`),
+    渡劫: icon(`<path ${F} d="M7 15.5a4 4 0 01-.4-8 5.3 5.3 0 0110.2-1.2A4.6 4.6 0 0117.5 15.5z"/><path d="M12.8 12.5l-2.3 4.5h3.4l-2.2 4.5"/>`),
+    结缘: icon(`<path ${F} d="M12 17.5s-6.5-4-6.5-8.2a3.3 3.3 0 016.5-.9 3.3 3.3 0 016.5.9c0 4.2-6.5 8.2-6.5 8.2z"/><path d="M3 20.5c4.5-2.6 13.5-2.6 18 0"/>`),
+    心魔: icon(`<path ${F} d="M5 3.8l3.2 4.2h7.6L19 3.8V12a7 7 0 01-14 0z"/><path d="M8.8 11.5l1.8 1M15.2 11.5l-1.8 1M9.5 16c1.6 1 3.4 1 5 0"/>`),
+    转盘: icon(`<circle ${F} cx="12" cy="12" r="9"/><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><circle ${S} cx="12" cy="12" r="2.2"/>`),
+    猜拳: icon(`<path ${F} d="M7 11V7a1.5 1.5 0 013 0v3-4a1.5 1.5 0 013 0v4-3a1.5 1.5 0 013 0v4-2a1.5 1.5 0 013 0v5a6 6 0 01-6 6h-1a6 6 0 01-5-3l-3-5a1.5 1.5 0 012.5-1.5L7 13z"/>`),
+    护符: icon(`<path ${F} d="M12 2.8l7.8 3v5.8c0 4.8-3.7 8.1-7.8 9.6-4.1-1.5-7.8-4.8-7.8-9.6V5.8z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/>`),
+    定身: icon(`<rect ${F} x="5" y="10.5" width="14" height="10" rx="2.2"/><path d="M8.2 10.5V8a3.8 3.8 0 017.6 0v2.5M12 14.5v2.2"/>`),
+    再掷: icon('<path d="M19.5 12a7.5 7.5 0 11-2.6-5.7"/><path d="M19.5 3.8v4.6h-4.6"/><circle ' + S + ' cx="12" cy="12" r="1.8"/>'),
+    云梯: icon('<path d="M8 3v18M16 3v18M8 7.5h8M8 12h8M8 16.5h8"/>'),
+    秘宝: icon(`<path ${F} d="M6.5 4h11l4 5.8L12 20.5 2.5 9.8z"/><path d="M2.5 9.8h19M9.3 4L7.5 9.8 12 20.5l4.5-10.7L14.7 4"/>`),
+    盲盒: icon(`<rect ${F} x="4" y="10" width="16" height="10.5" rx="1.5"/><path d="M3 7h18v3H3zM12 7v13.5M12 7C9.5 2.8 5.8 4.2 8 7M12 7c2.5-4.2 6.2-2.8 4 0"/>`),
     幻境: icon('<path d="M12 12a2 2 0 112 2 4 4 0 11-4-4 6 6 0 116 6 8 8 0 11-8-8"/>'),
-    撞机: TILE_ICONS['追击'], 斗法: TILE_ICONS['决斗'],
-    干扰: icon('<path d="M3 12h4l2-6 4 12 2-6h6"/>'),
-    关卡: icon('<path d="M4 21V8l8-5 8 5v13M9 21v-7h6v7"/>'),
-    相会: icon('<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c0-4 2-6 5-6s5 2 5 6M11 20c0-4 2-6 5-6s5 2 5 6"/>'),
-    藏身: icon('<path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/>'),
-    搜捕: icon('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>'),
-    转运: icon('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M12 12h.01"/>'),
-    雷区: icon('<circle cx="11" cy="13" r="7"/><path d="M16 8l3-3M18 3l1 2 2 1"/>'),
-    均富: icon('<path d="M12 4v16M5 8h14M5 8l-3 7h6zM19 8l-3 7h6z"/>'),
-    快车: icon('<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/>'),
-    突袭: TILE_ICONS['决斗'], 追捕: TILE_ICONS['追击'],
-  });
+    撞机: icon('<path d="M12 2.5l2 6 6-2.5-3 5.5 4.5 3-6.5.5.5 6.5-3.5-5-3.5 5 .5-6.5-6.5-.5L7 11.5 4 6l6 2.5z" ' + F + '/>'),
+    斗法: icon(`<path ${F} d="M12 2.5c1 4 5.5 6.2 5.5 11a5.5 5.5 0 01-11 0c0-2.5 1.3-4 2.5-5.2.2 1.8 1 2.8 2 3.2-.6-3.2 0-6.3 1-9z"/>`),
+    干扰: icon('<path d="M2.5 12h4l2.2-6 4 12 2.3-6h6.5"/>'),
+    关卡: icon(`<path ${F} d="M4 20.5V8.5l8-5 8 5v12z"/><path d="M9.5 20.5v-5.5a2.5 2.5 0 015 0v5.5M2.5 20.5h19"/>`),
+    相会: icon(`<circle ${F} cx="8" cy="8" r="3"/><circle ${F} cx="16" cy="8" r="3"/><path d="M2.8 20c0-3.8 2.2-6 5.2-6 2 0 3.3 1 4 2.5.7-1.5 2-2.5 4-2.5 3 0 5.2 2.2 5.2 6"/>`),
+    藏身: icon(`<path ${F} d="M19.8 14.3A8 8 0 019.7 4.2a8 8 0 1010.1 10.1z"/><path d="M17 4v3M15.5 5.5h3"/>`),
+    搜捕: icon(`<circle ${F} cx="10.5" cy="10.5" r="6.3"/><path d="M20.5 20.5l-5.4-5.4M7.8 9.5a3 3 0 012-2"/>`),
+    转运: icon(`<rect ${F} x="4" y="4" width="16" height="16" rx="3.5"/><circle ${S} cx="8.8" cy="8.8" r="1.3"/><circle ${S} cx="12" cy="12" r="1.3"/><circle ${S} cx="15.2" cy="15.2" r="1.3"/>`),
+    雷区: icon(`<circle ${F} cx="10.5" cy="13.5" r="7"/><path d="M15.5 8.5l2.5-2.5M19 2.8l.4 2 2 .4M7.3 12.5a3.4 3.4 0 012-2.2"/>`),
+    均富: icon(`<path d="M12 4v16M7.5 20h9M5 7.5h14"/><path ${F} d="M5 7.5l-2.8 6.5a3 3 0 005.6 0zM19 7.5l-2.8 6.5a3 3 0 005.6 0z"/>`),
+    快车: icon(`<path ${F} d="M3.5 16.5v-4l2.3-5.3h12.4l2.3 5.3v4z"/><path d="M3.5 12.5h17"/><circle ${S} cx="7.8" cy="17.5" r="1.9"/><circle ${S} cx="16.2" cy="17.5" r="1.9"/>`),
+    突袭: icon(`<path ${F} d="M20 4L9 15l-1.5-1.5L18.5 2.5zM20 4l1.5 1.5-11 11L9 15"/><path d="M5.5 11.5l7 7M8 16l-4 4"/>`),
+    追捕: icon(`<path ${F} d="M12 20.2C6.2 16.3 3 13 3 9.1A4.6 4.6 0 0112 7.3a4.6 4.6 0 019 1.8c0 3.9-3.2 7.2-9 11.1z"/><path d="M12 7.3l-1.8 3.5 3 2-1.2 4"/>`),
+  };
+
+  // Original per-map artwork. Scenery sits behind the cells; emblems mark titles and goals.
+  const star = (x, y, r, o = 0.8) => `<path d="M${x} ${y - r}l${r * 0.28} ${r * 0.72} ${r * 0.72} ${r * 0.28}-${r * 0.72} ${r * 0.28}-${r * 0.28} ${r * 0.72}-${r * 0.28}-${r * 0.72}-${r * 0.72}-${r * 0.28} ${r * 0.72}-${r * 0.28}z" opacity="${o}"/>`;
+  const scatter = (n, seed, fn) => Array.from({ length: n }, (_, i) => {
+    seed = (seed * 16807) % 2147483647; const x = seed % 700;
+    seed = (seed * 16807) % 2147483647; const y = seed % 900;
+    return fn(x, y, i);
+  }).join('');
+  const cloud = (x, y, s, o = 0.5) => `<path transform="translate(${x} ${y}) scale(${s})" opacity="${o}" d="M-60 20c-22 0-24-28-4-32 2-26 38-32 48-12 12-22 50-14 50 12 24 0 26 32 4 32z"/>`;
+  const pine = (x, y, s, o = 0.35) => `<path transform="translate(${x} ${y}) scale(${s})" opacity="${o}" d="M0-60l22 32h-10l18 28h-12l20 30h-76l20-30h-12l18-28h-10z"/>`;
+  const wave = (y, a, o) => `<path d="M-20 ${y}q45-${a} 90 0t90 0 90 0 90 0 90 0 90 0 90 0 90 0" fill="none" stroke="currentColor" stroke-width="3" opacity="${o}"/>`;
+  const swirl = (x, y, s, o = 0.4) => `<path transform="translate(${x} ${y}) scale(${s})" opacity="${o}" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" d="M-70 10h110a18 18 0 10-18-18M-40 26h70M-20-6a14 14 0 1120-12"/>`;
+
+  const SCENES = {
+    race: () => `<g fill="none" stroke="currentColor" stroke-width="2" opacity=".35">${[120, 200, 280, 360].map(r => `<circle cx="350" cy="450" r="${r}"/>`).join('')}</g>${scatter(40, 7, (x, y, i) => star(x, y, 4 + i % 4, 0.5))}`,
+    portal: () => `${scatter(70, 11, (x, y, i) => i % 4 ? `<circle cx="${x}" cy="${y}" r="${1.5 + i % 3}" opacity=".55"/>` : star(x, y, 7, 0.6))}<g fill="none" stroke="currentColor" stroke-width="2" opacity=".3"><ellipse cx="350" cy="450" rx="330" ry="140" transform="rotate(-24 350 450)"/><ellipse cx="350" cy="450" rx="300" ry="110" transform="rotate(28 350 450)"/></g>`,
+    hunt: () => `${[[150, 300, 1.2], [560, 290, 1.1], [160, 620, 1.3], [540, 640, 1.2], [350, 250, 0.9], [350, 660, 0.9], [240, 360, 0.7], [460, 560, 0.7]].map(([x, y, s]) => pine(x, y, s, 0.28)).join('')}<circle cx="350" cy="450" r="250" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 12" opacity=".4"/>`,
+    treasure: () => `<g fill="none" stroke="currentColor" stroke-width="2.5" opacity=".3"><path d="M120 250c80-60 160 40 240-10s140-20 220 30M110 680c90 40 170-50 260-10s150 30 220-20"/><path d="M150 300c60 120-20 200 80 280s200-60 320 20" stroke-dasharray="10 12"/></g><g transform="translate(560 560)" opacity=".35"><circle r="46" fill="none" stroke="currentColor" stroke-width="3"/><path d="M0-58l10 48 48 10-48 10-10 48-10-48-48-10 48-10z"/></g>`,
+    flight: () => `${cloud(180, 200, 1.4, 0.35)}${cloud(540, 260, 1.1, 0.3)}${cloud(170, 520, 1.2, 0.3)}${cloud(530, 640, 1.5, 0.35)}${cloud(300, 780, 1, 0.25)}<path d="M120 760C260 560 420 520 600 140" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="14 14" opacity=".35"/>`,
+    realm: () => `<path d="M0 900V820l90-60 70 40 110-90 90 80 80-40 120 70 140-60v160z" opacity=".3"/><circle cx="600" cy="40" r="26" opacity=".35"/>${swirl(120, 36, 0.8, 0.4)}${swirl(560, 820, 1, 0.35)}`,
+    maze: () => `<g fill="none" stroke="currentColor" stroke-width="2" opacity=".22">${Array.from({ length: 15 }, (_, r) => `<path d="M0 ${r * 60 + 90}h700"/>` + Array.from({ length: 7 }, (_, c) => `<path d="M${c * 110 + (r % 2) * 55} ${r * 60 + 90}v60"/>`).join('')).join('')}</g><g opacity=".3">${[60, 640].map(x => `<path d="M${x - 8} 60V20h16v40zM${x} 0c8 10 8 18 0 20-8-2-8-10 0-20z"/>`).join('')}</g>`,
+    spiral: () => `<g opacity=".16">${Array.from({ length: 16 }, (_, i) => `<path transform="rotate(${i * 22.5} 350 450)" d="M350 450L330-100h40z"/>`).join('')}</g>${scatter(30, 5, (x, y, i) => star(x, y, 5 + i % 5, 0.45))}`,
+    lanes: () => `<g opacity=".2">${Array.from({ length: 14 }, (_, i) => `<rect x="${i * 50}" y="${i % 2 ? 0 : 50}" width="50" height="50"/>`).join('')}</g>`,
+    escape: () => `${scatter(60, 3, (x, y, i) => i % 5 ? `<circle cx="${x}" cy="${y}" r="${1.2 + i % 3}" opacity=".5"/>` : star(x, y, 6, 0.55))}<path d="M88 818V740l50-40 50 40v-30l40-30 40 30v50l60-60 60 60v-20l50-40 50 40v30l60-50 64 50v98z" opacity=".28"/>`,
+    clash: () => `<g opacity=".25"><path d="M0 900v-70h30v-20h30v20h30v-20h30v90zM580 900v-90h30v20h30v-20h30v20h30v70z"/></g>`,
+    swamp: () => `${wave(800, 14, 0.3)}${wave(840, 12, 0.25)}${wave(880, 10, 0.2)}<g opacity=".3">${[30, 60, 640, 670].map((x, i) => `<path d="M${x} 900V${810 + i % 2 * 20}" stroke="currentColor" stroke-width="4"/><rect x="${x - 6}" y="${790 + i % 2 * 20}" width="12" height="30" rx="6"/>`).join('')}</g>`,
+  };
+
+  const emblem = d => `<svg class="adv-emblem" viewBox="0 0 64 64" aria-hidden="true">${d}</svg>`;
+  const EMBLEMS = {
+    race: emblem(`<circle cx="32" cy="32" r="27" class="ef-a" style="stroke:var(--em-g)" stroke-width="3"/><circle cx="32" cy="32" r="17" fill="none" style="stroke:var(--em-w)" stroke-width="2" stroke-dasharray="4 4"/><path d="M32 18l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" class="ef-g"/>`),
+    portal: emblem(`<ellipse cx="32" cy="32" rx="20" ry="28" class="ef-a" style="stroke:var(--em-g)" stroke-width="3"/><ellipse cx="32" cy="32" rx="13" ry="20" class="ef-b" opacity=".8"/><path d="M32 18c-8 2-9 14-1 16 7 1 9-8 3-9M32 46c8-1 9-9 4-11" fill="none" style="stroke:var(--em-w)" stroke-width="3" stroke-linecap="round"/>`),
+    hunt: emblem(`<circle cx="32" cy="32" r="27" class="ef-b" style="stroke:var(--em-g)" stroke-width="3"/><path d="M32 10l12 18h-6l10 14H38v10H26V42H16l10-14h-6z" class="ef-w" opacity=".9"/><circle cx="32" cy="32" r="9" fill="none" style="stroke:var(--em-a)" stroke-width="3"/>`),
+    treasure: emblem(`<path d="M8 14l16-6 16 6 16-6v42l-16 6-16-6-16 6z" class="ef-w" style="stroke:var(--em-g)" stroke-width="3" stroke-linejoin="round"/><path d="M24 8v42M40 14v42" style="stroke:var(--em-g)" stroke-width="1.5" opacity=".6"/><path d="M14 44c8-12 14 2 22-12s8-8 10-10" fill="none" style="stroke:var(--em-a)" stroke-width="2.5" stroke-dasharray="4 3"/><path d="M43 18l8 8M51 18l-8 8" style="stroke:var(--em-a)" stroke-width="3.5" stroke-linecap="round"/>`),
+    coins: emblem(`<g class="ef-g" style="stroke:var(--em-l)" stroke-width="2"><ellipse cx="26" cy="50" rx="18" ry="7"/><ellipse cx="26" cy="42" rx="18" ry="7"/><ellipse cx="26" cy="34" rx="18" ry="7"/><circle cx="44" cy="22" r="13"/></g><circle cx="44" cy="22" r="7" fill="none" style="stroke:var(--em-l)" stroke-width="2" opacity=".5"/>`),
+    flight: emblem(`<circle cx="32" cy="32" r="27" class="ef-a" style="stroke:var(--em-g)" stroke-width="3"/><path d="M32 10c2.5 0 3.5 4 3.5 8v8l15 9v4l-15-4v9l5 4v3l-8.5-2.5L23.5 51v-3l5-4v-9l-15 4v-4l15-9v-8c0-4 1-8 3.5-8z" class="ef-w"/>`),
+    plane: emblem(`<path d="M10 42c-7 0-7-11 1-12 1-11 16-13 20-5 6-9 21-5 21 6 9 0 10 11 2 11z" class="ef-w" style="stroke:var(--em-a)" stroke-width="2.5"/><path d="M14 52h36" style="stroke:var(--em-g)" stroke-width="3" stroke-dasharray="6 5" stroke-linecap="round"/>`),
+    realm: emblem(`<circle cx="44" cy="16" r="9" class="ef-g"/><path d="M4 54l16-28 9 13 10-20 21 35z" class="ef-a" style="stroke:var(--em-g)" stroke-width="2" stroke-linejoin="round"/><path d="M33 30l6-11 6 11-6-3z" class="ef-w"/><path d="M8 46h22M30 50h26" style="stroke:var(--em-w)" stroke-width="2.5" stroke-linecap="round" opacity=".7"/>`),
+    peak: emblem(`<path d="M32 6l5 16 16 2-12 10 4 17-13-9-13 9 4-17-12-10 16-2z" class="ef-g" style="stroke:var(--em-a)" stroke-width="2" stroke-linejoin="round"/><path d="M12 58c10-6 30-6 40 0" fill="none" style="stroke:var(--em-a)" stroke-width="3" stroke-linecap="round"/>`),
+    maze: emblem(`<path d="M8 56V16h8v7h6v-7h7v7h6v-7h7v7h6v-7h8v40z" class="ef-a" style="stroke:var(--em-g)" stroke-width="2.5" stroke-linejoin="round"/><path d="M26 56V43a6 6 0 0112 0v13z" class="ef-l"/><path d="M16 30h5v7h-5zM43 30h5v7h-5z" class="ef-g"/>`),
+    spiral: emblem(`<circle cx="32" cy="32" r="27" class="ef-g" style="stroke:var(--em-l)" stroke-width="2"/><path d="M32 32V5a27 27 0 0123.4 13.5zM32 32l23.4 13.5A27 27 0 0132 59zM32 32L8.6 45.5a27 27 0 010-27z" class="ef-a"/><circle cx="32" cy="32" r="27" fill="none" style="stroke:var(--em-w)" stroke-width="2"/><circle cx="32" cy="32" r="6" class="ef-l" style="stroke:var(--em-g)" stroke-width="2"/>`),
+    lanes: emblem(`<path d="M12 58V8" style="stroke:var(--em-l)" stroke-width="3" stroke-linecap="round"/><path d="M14 10h38v26H14z" class="ef-w" style="stroke:var(--em-l)" stroke-width="2"/><path d="M14 10h9.5v8.7H14zM33 10h9.5v8.7H33zM23.5 18.7H33v8.7h-9.5zM42.5 18.7H52v8.7h-9.5zM14 27.4h9.5V36H14zM33 27.4h9.5V36H33z" class="ef-a"/>`),
+    escape: emblem(`<circle cx="32" cy="32" r="27" class="ef-a" style="stroke:var(--em-g)" stroke-width="3"/><path d="M38 13a19 19 0 1010 32 16 16 0 01-10-32z" class="ef-g"/><circle cx="44" cy="22" r="2" class="ef-w"/><circle cx="49" cy="31" r="1.5" class="ef-w"/>`),
+    clash: emblem(`<path d="M32 6l22 8v16c0 14-10 23-22 28C20 53 10 44 10 30V14z" class="ef-a" style="stroke:var(--em-g)" stroke-width="3" stroke-linejoin="round"/><path d="M32 8v48" style="stroke:var(--em-g)" stroke-width="2"/><path d="M20 20l24 24M44 20L20 44" style="stroke:var(--em-w)" stroke-width="4" stroke-linecap="round"/>`),
+    swamp: emblem(`<ellipse cx="32" cy="48" rx="27" ry="10" class="ef-b" style="stroke:var(--em-g)" stroke-width="2"/><path d="M22 46V16M32 46V10M42 46V18" style="stroke:var(--em-l)" stroke-width="2.5"/><g class="ef-a"><rect x="19" y="12" width="6" height="12" rx="3"/><rect x="29" y="6" width="6" height="12" rx="3"/><rect x="39" y="14" width="6" height="12" rx="3"/></g><ellipse cx="46" cy="50" rx="7" ry="3" class="ef-w" opacity=".6"/>`),
+  };
+  EMBLEMS.wheel = EMBLEMS.spiral;
+  const EXTRA_ART = { escape: { 1: 'runner', 2: 'hunter' }, flight: { 0: 'plane', 1: 'crash' } };
+  EMBLEMS.runner = emblem(`<path d="M32 54C16 43 8 34 8 23a12 12 0 0124-4 12 12 0 0124 4c0 11-8 20-24 31z" class="ef-a" style="stroke:var(--em-g)" stroke-width="3"/><path d="M18 22a6 6 0 016-5" fill="none" style="stroke:var(--em-w)" stroke-width="3" stroke-linecap="round"/>`);
+  EMBLEMS.hunter = emblem(`<circle cx="27" cy="27" r="17" class="ef-b" style="stroke:var(--em-g)" stroke-width="4"/><path d="M40 40l15 15" style="stroke:var(--em-g)" stroke-width="7" stroke-linecap="round"/><path d="M18 24a10 10 0 018-7" fill="none" style="stroke:var(--em-w)" stroke-width="3" stroke-linecap="round"/>`);
+  EMBLEMS.crash = emblem(`<path d="M32 6l6 15 15-6-7 14 12 8-16 1 2 16-12-11-12 11 2-16-16-1 12-8-7-14 15 6z" class="ef-b" style="stroke:var(--em-g)" stroke-width="2.5" stroke-linejoin="round"/>`);
+  const scenery = {};
+  const sceneOf = id => scenery[id] || (scenery[id] = `<svg class="adv-scene" viewBox="0 0 700 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${(SCENES[id] || SCENES.race)()}</svg>`);
 
   const DIE_ICON = '<svg class="adv-roll-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.4" fill="currentColor" stroke="none"/></svg>';
 
@@ -77,7 +133,7 @@
   };
 
   const MODES = Adventure.MODES;
-  const RELATIONS = { couple: '情侣互动', host: '情侣对月老', guest: '月老出题', rival: '两对较量', party: '聚会互动', pairup: '聚会配对', duo: '情侣事件', trio: '三人事件', quad: '两对事件', crowd: '全场事件' };
+  const RELATIONS = { couple: '情侣互动', affair: '偷情时刻', tease: '撩拨丈夫', rivalry: '单男挑衅', watch: '丈夫观战', yield: '拱手相让', swap: '交换搭档', home: '回望伴侣', same: '同性联手', party: '聚会互动', pairup: '聚会配对', show: '全场表演', duo: '情侣事件', trio: '三人事件', quad: '交换事件', crowd: '全场事件' };
   let playDraft = 'couple';
   const rolesOf = (id, n) => id === 'party' ? MODES.party.roles.slice(0, n) : MODES[id].seats.map(s => s[0]);
   function counts() {
@@ -162,7 +218,8 @@
 
   function lobby() {
     if (local) {
-      return `<section class="adv-card">
+      return `<section class="adv-card adv-lobby">
+        <div class="adv-hero" aria-hidden="true">${['race', 'treasure', 'flight', 'escape', 'maze'].map(id => `<span data-theme-map="${id}">${EMBLEMS[id]}</span>`).join('')}</div>
         <h1>${standalone ? '冒险棋' : '同屏冒险棋'}</h1>
         <p>18+ · ${Adventure.maps.length} 张地图，${Adventure.maps.length} 种玩法。竞速、飞航、渡劫、夺宝、追逃、攻城……每回合都会牵连他人。</p>
         ${counts()}
@@ -214,7 +271,7 @@
       const tone = cell.ring === 'goal' ? 'goal' : cell.type === '传送' || cell.vaultDoor || cell.type === '渡劫' || cell.type === '秘宝' || cell.type === '飞跃' ? 'mark' : cell.home != null && (map.homes || map.paths) ? 'h' + cell.home : cell.ring === 'inner' ? 'l' + (cell.lane % 2 ? 1 : 2) : 'o';
       return `<rect class="mini-${tone}" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="18"/>`;
     }).join('');
-    return `<svg class="adv-mini" viewBox="0 0 700 900" aria-hidden="true">${dots}</svg>`;
+    return `<span class="adv-mini-wrap"><svg class="adv-mini" viewBox="0 0 700 900" aria-hidden="true">${dots}</svg>${EMBLEMS[map.id]}</span>`;
   }
 
   function setup() {
@@ -234,7 +291,7 @@
         `<option value="${i + 1}"${levelDraft === i + 1 ? ' selected' : ''}>L${i + 1} · ${title}</option>`
       ).join('')}</select></label>
       ${button('level', '进入' + chosen.name)}
-      <p class="adv-setup-hint">确认后直接开局，仅抽取所选等级的卡牌。</p>
+      <p class="adv-setup-hint">确认后直接开局，仅抽取所选等级的卡牌。每张任务都可以由执行者和被牵连的人跳过。</p>
     </section>`;
   }
 
@@ -290,7 +347,7 @@
       const isWinner = view.phase === 'finished' && (view.winner === index || view.partner === index || !!view.winners?.includes(index));
       const meTag = room && seat === index ? '·我' : '';
       const allyTag = p.ally != null ? `${M.mode === 'realm' ? '侣' : '盟'}${p.ally + 1}` : '';
-      const status = [p.team != null ? (M.mode === 'escape' ? (p.team ? '追' : '逃') : (p.team ? 'B队' : 'A队')) : '', p.rush ? '车' : '', p.demon ? '魔' : '', p.shield ? '盾' : '', p.stun ? '停' : '', p.double ? '倍' : ''].filter(Boolean).join('');
+      const status = [p.team != null ? (M.mode === 'escape' ? (p.team ? '追' : '逃') : (p.team ? 'B队' : 'A队')) : '', p.rush ? '车' : '', p.demon ? '魔' : '', p.shield ? '盾' : '', p.stun ? '停' : '', p.double ? '倍' : '', p.shards ? '碎' + p.shards : ''].filter(Boolean).join('');
       const ready = view.phase === 'playing' && ((!!M.coins && Adventure.doorOpen(view, index)) || (M.mode === 'maze' && (p.relics || []).length >= M.need));
       const linked = view.phase === 'playing' && view.link === index && view.step === 'card' && view.tile !== '事件';
       return `<div class="adv-player-chip${active || isWinner ? ' is-active' : ''}${linked ? ' is-linked' : ''}${ready ? ' is-ready' : ''}" data-seat="${index}">
@@ -343,7 +400,7 @@
     if (t === '入口') return ownerOf(cell) === -1 ? '空位' : '出发';
     if (t === '事件') return '全员2分';
     if (t === '投票') return '拦截';
-    if (t === '结盟') return view.play === 'party' ? '配对' : view.play === 'couple' ? '同心' : '找搭档';
+    if (t === '结盟') return { party: '配对', couple: '同心', trio: '结伴', quad: '换伴' }[view.play] || '结伴';
     if (t === '换位') return '互换';
     if (M.coins) {
       if (t === '宝箱') return '+2币';
@@ -476,7 +533,9 @@
   function renderDecor(d) {
     const title = d.title ? `<b class="adv-board-title">${d.title}</b>` : '';
     const note = d.title === d.text ? '' : `<span>${d.text}</span>`;
-    const art = d.art || d.title ? `<i class="adv-art adv-art-${d.art || M.id}"></i>` : '';
+    const extra = EXTRA_ART[M.id]?.[M.decor.indexOf(d)];
+    const key = d.art || (d.title ? M.id : extra || '');
+    const art = key ? `<i class="adv-art adv-art-${key}">${EMBLEMS[key] || EMBLEMS[M.id]}</i>` : '';
     return `<div class="adv-decor" data-zone="${d.zone || 0}" style="${spot(d.box)}" aria-hidden="true">${art}<em>${title}${note}</em></div>`;
   }
 
@@ -503,7 +562,7 @@
     const label = M.layout === 'ring' ? M.name : M.coins || M.mode ? M.goalName : '终点';
     const modeSub = M.mode === 'escape' ? '' : M.mode === 'clash' ? '攻入对方大本营' : M.mode === 'maze' ? `${M.need} 件秘宝` : M.mode === 'flight' ? '刚好踩中' : M.mode === 'realm' ? '渡过天劫' : '';
     const core = `<div class="adv-cell adv-crown${route ? ' is-landing' : ''}${goal.box && goal.box[3] < 160 ? ' is-wide' : ''}" data-pos="${goal.id}" data-kind="goal" data-ring="goal" style="${area}" title="${label}" aria-label="${label}"${route ? ` data-action="choose" data-option="${route.id}" data-route="${route.id}" role="button" tabindex="0"` : ''}>
-      <span class="adv-cell-icon" aria-hidden="true">${TILE_ICONS['终点']}</span>
+      <span class="adv-cell-icon" aria-hidden="true">${M.decor?.some(d => d.title) ? TILE_ICONS['终点'] : EMBLEMS[M.id]}</span>
       <span class="adv-crown-label">${label}</span>
       ${M.layout === 'ring' && !startDock && !crowned.length ? '<span class="adv-crown-sub">终点 · 顺时针</span><span class="adv-legend"><i data-lane="1">蜜糖</i><i data-lane="2">荆棘</i></span>' : ''}
       ${M.coins && !startDock ? `<span class="adv-crown-sub">${sub}<br>结伴 ${M.pair}</span>` : ''}
@@ -515,11 +574,11 @@
       const cells = M.cells.filter(c => c.ring !== 'goal' && !((c.ring === 'inner' || M.paths) && ownerOf(c) === -1)).map(c => renderCell(c, byPos)).join('');
       const spun = showWheel && view.wheel != null && view.phase === 'playing'
         ? `<div class="adv-wheel-pop" aria-hidden="true">${wheelArt(view.wheel)}<b>${Adventure.WHEEL[view.wheel][1]}</b></div>` : '';
-      return `<div class="adv-stage"><div class="adv-board is-free" data-map="${M.id}" role="region" aria-label="${M.name}棋盘">${renderTrack()}${decor}${cells}${core}${renderPortalTrace()}${spun}${M.mode === 'maze' && seat === view.currentPlayer && routeOptions().length ? `<div class="adv-route-left">还剩 ${view.choice.remaining} 步 · 选方向</div>` : ''}</div></div>`;
+      return `<div class="adv-stage"><div class="adv-board is-free" data-map="${M.id}" role="region" aria-label="${M.name}棋盘">${sceneOf(M.id)}${renderTrack()}${decor}${cells}${core}${renderPortalTrace()}${spun}${M.mode === 'maze' && seat === view.currentPlayer && routeOptions().length ? `<div class="adv-route-left">还剩 ${view.choice.remaining} 步 · 选方向</div>` : ''}</div></div>`;
     }
     const outerCells = M.cells.filter(c => c.ring === 'outer').map(c => renderCell(c, byPos)).join('');
     const innerCells = M.cells.filter(c => c.ring === 'inner').map(c => renderCell(c, byPos)).join('');
-    return `<div class="adv-stage"><div class="adv-board" role="region" aria-label="冒险棋棋盘">${outerCells}<div class="adv-inner">${innerCells}${core}</div>${renderLinks()}</div></div>`;
+    return `<div class="adv-stage"><div class="adv-board" data-map="${M.id}" role="region" aria-label="冒险棋棋盘">${sceneOf(M.id)}${outerCells}<div class="adv-inner">${innerCells}${core}</div>${renderLinks()}</div></div>`;
   }
 
   function renderStatus() {
@@ -596,7 +655,7 @@
 
   function modal(type, label, body) {
     return `<div class="adv-modal-backdrop" role="presentation">
-      <div class="adv-modal" role="dialog" aria-modal="true" aria-label="${escape(label)}">
+      <div class="adv-modal" data-kind="${TILE_KIND[type] || 'event'}" role="dialog" aria-modal="true" aria-label="${escape(label)}">
         <div class="adv-modal-head">
           <span class="adv-modal-kind">${TILE_ICONS[type] || TILE_ICONS['事件']}<span>${escape(label)}</span></span>
           <button type="button" class="adv-modal-peek" data-action="minimize-task">看棋盘</button>
@@ -616,6 +675,10 @@
     const l = escape(link?.role || '');
     const tile = view.tile;
     if (tile === '事件') return `完成后全员 +2 分，并投票助推一人；跳过则全员 −1 分。`;
+    if (tile === '结盟' && view.swapped) {
+      const mate = escape(view.players[actor.mate].role);
+      return M.coins ? `完成：你 +2 金币，${mate} +1 金币。` : `完成：你 +${1 + inner} 格，${mate} +1 格。`;
+    }
     if (tile === '结盟' && view.pairWith != null) {
       const two = `${l}和${escape(view.players[view.pairWith].role)}`;
       return M.coins ? `完成：你 +2 金币，${two}各 +1 金币。` : `完成：你 +${1 + inner} 格，${two}各 +1 格。`;
@@ -667,7 +730,10 @@
       actions = button('reveal', '我是' + escape(actor.role) + '，查看') + skipBtn;
     } else {
       const completeBtn = mine ? button('complete', isEvent ? '完成并投票' : '完成') : '';
-      body = `<blockquote class="adv-task-card">${escape(view.card.text)}</blockquote><p class="adv-stake">${stakeText()}</p>`;
+      const show = view.card.relation === 'show' ? ' 表演结束后全场投票助推一人。' : '';
+      const others = local && !isEvent ? [view.link, ...(view.card.also || [])].filter((i, k, all) => i != null && all.indexOf(i) === k) : [];
+      const decline = others.length ? `<div class="adv-declines">${others.map(i => `<button type="button" class="secondary" data-action="decline" data-seat="${i}">${escape(view.players[i].role)}婉拒</button>`).join('')}</div>` : '';
+      body = `<blockquote class="adv-task-card">${escape(view.card.text)}</blockquote><p class="adv-stake">${stakeText()}${show}</p>${decline}`;
       actions = completeBtn + skipBtn;
     }
     return modal(view.tile || view.card.type, typeLabel, `<div class="adv-modal-actor">
@@ -696,12 +762,12 @@
 
   function wheelArt(hit) {
     const n = Adventure.WHEEL.length;
-    const colors = ['#45c07a', '#ff85bd', '#2fd0c8', '#f2623a', '#3fa7f0', '#ffcf3d'];
+    const colors = ['#8cc9a1', '#eba3c0', '#86cfc8', '#ec9a7c', '#8fb9e6', '#f0cf72'];
     const slices = Adventure.WHEEL.map(([, label], i) => {
       const a0 = (i / n) * Math.PI * 2 - Math.PI / 2, a1 = ((i + 1) / n) * Math.PI * 2 - Math.PI / 2, am = (a0 + a1) / 2;
       const pt = (a, r) => `${(100 + Math.cos(a) * r).toFixed(1)} ${(100 + Math.sin(a) * r).toFixed(1)}`;
       const [tx, ty] = pt(am, 60).split(' ');
-      return `<path d="M100 100L${pt(a0, 96)}A96 96 0 0 1 ${pt(a1, 96)}Z" fill="${hit != null && hit !== i ? '#d8cfc4' : colors[i]}"/><text x="${tx}" y="${ty}">${label}</text>`;
+      return `<path d="M100 100L${pt(a0, 96)}A96 96 0 0 1 ${pt(a1, 96)}Z" fill="${hit != null && hit !== i ? '#cfc3b6' : colors[i]}"/><text x="${tx}" y="${ty}">${label}</text>`;
     }).join('');
     return `<svg class="adv-wheel" viewBox="0 0 200 200" aria-hidden="true">${slices}<circle cx="100" cy="100" r="14"/></svg>`;
   }
@@ -716,13 +782,19 @@
       <div class="adv-picks${choice.purpose === 'box' ? ' is-boxes' : choice.purpose === 'face' ? ' is-faces' : ''}">${picks}</div>`);
   }
 
+  const HAND_ICONS = {
+    rock: icon(`<path ${F} d="M6 11a2 2 0 012-2h8a3 3 0 013 3v3a5 5 0 01-5 5h-3a5 5 0 01-5-5z"/><path d="M9 9v3M12 9v3M15 9v3M6 13h5"/>`),
+    paper: TILE_ICONS['猜拳'],
+    scissors: icon(`<path ${F} d="M8 12L6.5 4.5a1.4 1.4 0 012.7-.6L11 11l2-7.2a1.4 1.4 0 012.7.7L14 12h2a3 3 0 013 3v1a5 5 0 01-5 5h-2a5 5 0 01-5-5v-2a2 2 0 011-2z"/>`),
+  };
+
   function renderRps(vote) {
     const [a, b] = vote.pair;
     const inPair = vote.pair.includes(seat);
     const can = inPair && vote.mine == null;
     const stake = M.mode === 'maze' ? '赢的人抢走 1 件秘宝；对方没有秘宝就停一轮。' : M.mode === 'clash' ? '赢的人 +2 格，输的人 −2 格。' : '赢的人 +2 格，输的人 −1 格。';
     const hands = can ? `<div class="adv-hands">${Object.entries(Adventure.HANDS).map(([k, v]) =>
-      `<button type="button" class="adv-pick adv-hand" data-action="vote" data-target="${k}"><i>${{ rock: '✊', paper: '✋', scissors: '✌️' }[k]}</i><span>${v}</span></button>`).join('')}</div>`
+      `<button type="button" class="adv-pick adv-hand" data-action="vote" data-target="${k}"><i>${HAND_ICONS[k]}</i><span>${v}</span></button>`).join('')}</div>`
       : `<p class="adv-privacy-hint">${vote.mine ? '你已出拳，' : ''}等待${vote.pair.filter(i => !vote.voted.includes(i)).map(i => escape(view.players[i].role)).join('、')}出拳…</p>`;
     const close = room && seat === view.currentPlayer && vote.mine != null
       ? `<div class="adv-modal-actions adv-after">${button('close-vote', '提前结算', false, true)}</div>` : '';
@@ -957,6 +1029,10 @@
       return move('vote', { voteId: view.vote.id, target: /^\d+$/.test(raw) ? Number(raw) : raw });
     }
     if (action === 'close-vote') return move('close-vote', { voteId: view.vote.id });
+    if (action === 'decline' && local) {
+      if (!Adventure.handleMove({ action: 'skip', revision: view.revision }, local, Number(target.dataset.seat))) updateLocal();
+      return;
+    }
     if (action === 'reveal') {
       revealed = true;
       return render();
