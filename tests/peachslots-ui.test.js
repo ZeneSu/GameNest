@@ -166,7 +166,14 @@ test('HTML and CSS enforce deep black/wine fine-gold palette, 3D reel feel, gold
 
   // Light theme overrides preserve PeachSlots and shared party-game compatibility
   assert.match(css, /:root\[data-theme="light"\]\s*\{[\s\S]*?--ps-gold-btn:/);
+  assert.match(css, /:root\[data-theme="light"\]\s*\{[\s\S]*?--ps-reel-icon:/);
   assert.match(css, /:root\[data-theme="light"\] \.ps-local nav button:hover\s*\{[^}]*color:\s*#6B1829;/);
+
+  // Reel icon & mobile 375px layout rules
+  assert.match(css, /\.ps-reel-icon\s*\{/);
+  assert.match(css, /\.ps-reel-svg\s*\{/);
+  assert.match(css, /\.ps-reel-word\s*\{/);
+  assert.match(css, /@media \(max-width:\s*390px\)/);
 });
 
 test('local setup and play views render luxury cabinet, 3 reels, bottom gold dock, and toggle ps-in-game', async () => {
@@ -186,22 +193,56 @@ test('local setup and play views render luxury cabinet, 3 reels, bottom gold doc
   assert.match(h.root.innerHTML, /class="ps-cabinet"/);
   assert.match(h.root.innerHTML, /class="ps-marquee"/);
 
-  // Exactly 3 reel columns labeled 地点 / 动作 / 部位 with idle emblems
+  // Exactly 3 reel columns labeled 地点 / 动作 / 部位 with idle inline SVG icons (no ✦ placeholder)
   const cols = [...h.root.innerHTML.matchAll(/<div class="ps-col"><small>([^<]+)<\/small>/g)].map(m => m[1]);
   assert.deepEqual(cols, ['地点', '动作', '部位']);
   assert.equal((h.root.innerHTML.match(/class="ps-reel"/g) || []).length, 3);
+  const idleIcons = [...h.root.innerHTML.matchAll(/<svg class="ps-reel-svg"[^>]*data-icon="([^"]+)"/g)].map(m => m[1]);
+  assert.equal(idleIcons.length, 3, 'idle state renders 3 inline SVG column icons');
+  assert.match(idleIcons[0], /^place-/);
+  assert.match(idleIcons[1], /^action-/);
+  assert.match(idleIcons[2], /^part-/);
+  assert.doesNotMatch(h.root.innerHTML, /ps-idle-mark[^>]*>✦</);
   assert.match(h.root.innerHTML, /<footer class="ps-dock"><button class="ps-primary ps-gold-btn" data-action="spin">✦ 转动三列<\/button><\/footer>/);
 
-  // Spin -> reveals readout + gold complete CTA + ghost skip CTA
+  // Spin -> reveals 3 SVG icons + readable words in reels, readout, gold complete CTA, and ghost skip CTA
   h.actionButtons.get('spin').onclick();
+  const spunIcons = [...h.root.innerHTML.matchAll(/<svg class="ps-reel-svg"[^>]*data-icon="([^"]+)"/g)].map(m => m[1]);
+  const spunWords = [...h.root.innerHTML.matchAll(/<span class="ps-reel-word">([^<]+)<\/span>/g)].map(m => m[1]);
+  assert.equal(spunIcons.length, 3, 'spun reels render 3 inline SVG icons');
+  assert.equal(spunWords.length, 3, 'spun reels still display all 3 task words');
+  assert.match(spunIcons[0], /^place-/);
+  assert.match(spunIcons[1], /^action-/);
+  assert.match(spunIcons[2], /^part-/);
+  assert.ok(h.root.innerHTML.includes(spunWords.join(' · ')), 'reel words match readout phrase');
+  assert.match(h.root.innerHTML, /stroke="currentColor"/);
   assert.match(h.root.innerHTML, /class="ps-readout"/);
   assert.match(h.root.innerHTML, /class="ps-readout-phrase"/);
   assert.match(h.root.innerHTML, /<button class="ps-ghost-btn" data-action="skip">跳过<\/button><button class="ps-primary ps-gold-btn" data-action="complete">已完成（丈夫 \+10）<\/button>/);
 
-  // Complete -> feedback toast inside cabinet, dock returns to gold spin CTA
+  // Complete -> feedback toast inside cabinet, idle SVG icons return, dock returns to gold spin CTA
   h.actionButtons.get('complete').onclick();
+  assert.equal((h.root.innerHTML.match(/<svg class="ps-reel-svg"/g) || []).length, 3);
   assert.match(h.root.innerHTML, /class="ps-feedback"/);
   assert.match(h.root.innerHTML, /data-action="spin">✦ 转动三列<\/button>/);
+});
+
+test('reel icon mapping is deterministic and spin tape renders inline SVGs with words', async () => {
+  const h1 = await createLocalHarness({ random: () => 0.25, withAnimations: true });
+  h1.controls.button.onclick();
+  h1.actionButtons.get('spin').onclick();
+  const icons1 = [...h1.root.innerHTML.matchAll(/data-icon="([^"]+)"/g)].map(m => m[1]);
+  const words1 = [...h1.root.innerHTML.matchAll(/<span class="ps-reel-word">([^<]+)<\/span>/g)].map(m => m[1]);
+
+  const h2 = await createLocalHarness({ random: () => 0.25 });
+  h2.controls.button.onclick();
+  h2.actionButtons.get('spin').onclick();
+  const icons2 = [...h2.root.innerHTML.matchAll(/data-icon="([^"]+)"/g)].map(m => m[1]);
+  const words2 = [...h2.root.innerHTML.matchAll(/<span class="ps-reel-word">([^<]+)<\/span>/g)].map(m => m[1]);
+
+  assert.deepEqual(words1, words2);
+  assert.deepEqual(icons1, icons2, 'same words deterministically map to identical SVG icons');
+  await h1.finishReels();
 });
 
 test('spin animation toggles is-spinning, settles reels with is-landed, and reveals result dock after completion', async () => {

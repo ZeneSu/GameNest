@@ -29,7 +29,7 @@ function initGame(state, count) {
     icebreakerPool,
     deck: pool.slice(), winners: [], notice: ''
   });
-  enter(state, 'SETUP');
+  deal(state);
 }
 
 function enter(state, phase) {
@@ -109,9 +109,6 @@ function submit(state, actor, action) {
   const player = state.players[actor];
   if (player.submitted) return false;
   switch (state.phase) {
-    case 'SETUP':
-      if (action !== 'agree') return false;
-      break;
     case 'LEDGER_DRAFT':
       if (!['open', 'secret', 'skip'].includes(action)) return false;
       state.privateBySeat[actor].draft = action;
@@ -126,8 +123,6 @@ function submit(state, actor, action) {
   state.currentPlayer = state.players.findIndex(p => !p.submitted);
   if (state.currentPlayer >= 0) {
     state.handoff = state.shared;
-  } else if (state.phase === 'SETUP') {
-    deal(state);
   } else {
     if (state.phase === 'LEDGER_DRAFT') enter(state, 'BLIND_CALL');
     if (state.currentPlayer < 0) settle(state);

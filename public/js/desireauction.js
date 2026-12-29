@@ -82,16 +82,25 @@ const DesireAuction = (() => {
     return roles.slice(0, count);
   }
 
-  function initGame(state, count, rounds = state._options?.rounds, mode = state._mode || state._options?.mode || 'swap') {
+  const defaultRandom = typeof module === 'object'
+    ? require('node:crypto').randomInt
+    : n => Math.floor(Math.random() * n);
+
+  function initGame(state, count, rounds = state._options?.rounds, mode = state._mode || state._options?.mode || 'swap', random = defaultRandom) {
     const labels = rolesFor(count, mode);
+    const level = [1, 2, 3].includes(state._options?.level) ? state._options.level : 3;
+    const disabled = Array.isArray(state._options?.disabled)
+      ? state._options.disabled.filter(tag => tags.includes(tag))
+      : [];
     Object.assign(state, createState(), {
       _mode: mode,
-      revision: state.revision + 1, phase: 'consent', round: 0,
+      revision: state.revision + 1, phase: 'bidding', round: 0,
       rounds: [5, 10, 15].includes(rounds) ? rounds : 10,
-      players: labels.map(role => ({ role, coins: 100, stars: 0, agreed: false })),
+      players: labels.map(role => ({ role, coins: 100, stars: 0, agreed: true, level, disabled })),
       deck: [], card: null, notice: '', currentPlayer: 0, winners: [],
       price: 0, leader: null, revealed: false
     });
+    nextRound(state, random);
   }
 
   function playerView(state, seat) {
@@ -184,14 +193,6 @@ const DesireAuction = (() => {
     } else if (action === 'freeze') {
       state.frozenBy = seat;
       state.revealed = false;
-    } else if (state.phase === 'consent') {
-      const { adult, willing, level, disabled = [] } = move;
-      if (action !== 'agree' || player.agreed || adult !== true || willing !== true ||
-          ![1, 2, 3].includes(level) || !Array.isArray(disabled) || disabled.length > tags.length ||
-          !disabled.every(tag => tags.includes(tag))) return invalid;
-      Object.assign(player, { agreed: true, level, disabled });
-      state.currentPlayer = state.players.findIndex(p => !p.agreed);
-      if (state.currentPlayer < 0) nextRound(state, random);
     } else if (seat !== state.currentPlayer) return invalid;
     else if (state.phase === 'bidding') {
       if (player.passed || seat === state.leader) return invalid;

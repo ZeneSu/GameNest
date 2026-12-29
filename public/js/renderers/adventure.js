@@ -57,7 +57,6 @@
   let revealed = false;
   let positions = [];
   let targetCount = 2;
-  let consentDraft = new Set();
   let levelDraft = 1;
   let mapDraft = Adventure.DEFAULT_MAP;
   let M = Adventure.mapOf(null);
@@ -170,34 +169,20 @@
   }
 
   function setup() {
-    const player = view.players[seat];
-    if (!view.level) {
-      if (seat !== 0) return '<section class="adv-card"><h2>等待开局</h2><p>等待 1 号玩家选择地图和强度…</p></section>';
-      const chosen = Adventure.maps.find(m => m.id === mapDraft) || Adventure.maps[0];
-      const picks = Adventure.maps.map(m => `<button type="button" class="adv-map-pick secondary${m.id === chosen.id ? ' is-picked' : ''}" data-action="pick-map" data-map="${m.id}" aria-pressed="${m.id === chosen.id}">
-          ${miniMap(m)}<span class="adv-map-copy"><b>${m.name}</b><small>${m.tagline}</small></span>
-        </button>`).join('');
-      return `<section class="adv-card adv-setup">
-        <h1>选择地图和强度</h1>
-        <div class="adv-map-picks" role="group" aria-label="地图">${picks}</div>
-        <p class="adv-map-blurb">${chosen.blurb}</p>
-        <label class="adv-field"><span>强度</span><select id="level">${levels.map((title, i) =>
-          `<option value="${i + 1}"${levelDraft === i + 1 ? ' selected' : ''}>L${i + 1} · ${title}</option>`
-        ).join('')}</select></label>
-        ${button('level', '进入' + chosen.name)}
-        <p class="adv-setup-hint">所有人确认后开始，仅抽取所选等级的卡牌。</p>
-      </section>`;
-    }
-    const ready = view.players.filter(p => p.agreed).length;
-    const info = `<p>${M.name} · L${view.level} · ${levels[view.level - 1]} · 已确认 ${ready} / ${view.players.length}</p>`;
-    if (!player || player.agreed) return `<section class="adv-card"><h2>已确认</h2>${info}<p>等待其他玩家确认…</p></section>`;
-    return `<section class="adv-card">
-      <h1>${local ? '请传给 ' : ''}${seat + 1} 号 · ${escape(player.role)}</h1>
-      ${info}
-      <label class="adv-check"><input type="checkbox" id="adult"${consentDraft.has('adult') ? ' checked' : ''}><span>我已满 18 岁</span></label>
-      <label class="adv-check"><input type="checkbox" id="willing"${consentDraft.has('willing') ? ' checked' : ''}><span>我了解角色设定，自愿参与</span></label>
-      <label class="adv-check"><input type="checkbox" id="canSkip"${consentDraft.has('canSkip') ? ' checked' : ''}><span>我知道可以随时跳过或暂停</span></label>
-      ${button('agree', '本人确认')}
+    if (seat !== 0) return '<section class="adv-card"><h2>等待开局</h2><p>等待 1 号玩家选择地图和强度…</p></section>';
+    const chosen = Adventure.maps.find(m => m.id === mapDraft) || Adventure.maps[0];
+    const picks = Adventure.maps.map(m => `<button type="button" class="adv-map-pick secondary${m.id === chosen.id ? ' is-picked' : ''}" data-action="pick-map" data-map="${m.id}" aria-pressed="${m.id === chosen.id}">
+        ${miniMap(m)}<span class="adv-map-copy"><b>${m.name}</b><small>${m.tagline}</small></span>
+      </button>`).join('');
+    return `<section class="adv-card adv-setup">
+      <h1>选择地图和强度</h1>
+      <div class="adv-map-picks" role="group" aria-label="地图">${picks}</div>
+      <p class="adv-map-blurb">${chosen.blurb}</p>
+      <label class="adv-field"><span>强度</span><select id="level">${levels.map((title, i) =>
+        `<option value="${i + 1}"${levelDraft === i + 1 ? ' selected' : ''}>L${i + 1} · ${title}</option>`
+      ).join('')}</select></label>
+      ${button('level', '进入' + chosen.name)}
+      <p class="adv-setup-hint">确认后直接开局，仅抽取所选等级的卡牌。</p>
     </section>`;
   }
 
@@ -673,7 +658,6 @@
     syncRollTracking();
     freeze.hidden = !['setup', 'playing'].includes(view.phase) || seat < 0;
     const frozen = view.frozenBy != null;
-    if (view.phase !== 'setup') consentDraft.clear();
     freeze.disabled = frozen && view.frozenBy !== seat;
     freeze.textContent = frozen ? '继续' : '暂停';
     const inGame = !frozen && ['playing', 'finished'].includes(view.phase);
@@ -696,7 +680,7 @@
 
   function updateLocal() {
     if (local.frozenBy !== null) seat = local.frozenBy;
-    else if (local.phase === 'setup') seat = local.players.findIndex(p => !p.agreed);
+    else if (local.phase === 'setup') seat = 0;
     else if (local.step === 'vote' && local.vote) {
       const n = local.players.length;
       seat = local.currentPlayer;
@@ -736,9 +720,6 @@
       render();
     } else if (event.target.id === 'level') {
       levelDraft = Number(event.target.value) || 1;
-    } else if (event.target.type === 'checkbox' && ['adult', 'willing', 'canSkip'].includes(event.target.id)) {
-      if (event.target.checked) consentDraft.add(event.target.id);
-      else consentDraft.delete(event.target.id);
     }
   };
   root.onclick = event => {
@@ -784,18 +765,6 @@
     if (room && action === 'start' && !PartyUI.begin('正在开局')) return;
     if (action === 'start') return send('start_game');
     if (action === 'level') return move(action, { level: Number(document.getElementById('level').value), map: mapDraft });
-    if (action === 'agree') {
-      const consent = {};
-      for (const id of ['adult', 'willing', 'canSkip']) {
-        consent[id] = document.getElementById(id).checked;
-        if (!consent[id]) {
-          status.textContent = '请由本人逐项确认后继续。';
-          return;
-        }
-      }
-      if (local) consentDraft.clear();
-      return move(action, consent);
-    }
     if (action === 'boost') return move('roll', { boost: true });
     if (action === 'choose') {
       const raw = target.dataset.option;

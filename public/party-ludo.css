@@ -82,6 +82,20 @@
   border-radius: 10px;
   cursor: pointer;
 }
+#localPause form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#localPause a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 14px "LXGW WenKai", sans-serif;
+  background: var(--surface);
+  color: var(--text);
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  text-decoration: none;
+  cursor: pointer;
+}
 #localFreeze {
   position: fixed;
   top: 6px;
@@ -274,7 +288,8 @@
   background: #120e0dfa;
   box-shadow: 0 -5px 25px #0008;
 }
-.pl-dock { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 9px; }
+.pl-dock { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 9px; }
+.pl-dock-meta { display: grid; gap: 5px; min-width: 0; }
 .pl-dock strong {
   color: var(--accent);
   font-size: clamp(15px, 3.8vw, 22px);
@@ -282,7 +297,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.pl-dock #stopFlight { padding: 7px; }
+.pl-nav-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pl-nav-actions :is(#backLobby, #stopFlight) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 8px;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
 .pl-root #rollFlight {
   display: inline-flex;
   align-items: center;
@@ -391,7 +415,6 @@
 #gameStage:has(.pl-board, .pl-setup) .stage-board { overflow: visible; align-items: start; }
 #boardArea.pl-root { width: 100%; max-width: none; }
 .pl-local .pl-board { min-height: 100dvh; }
-.pl-root .pl-dock:not(:has(#stopFlight)) { grid-template-columns: minmax(0, 1fr) auto; }
 body:has(.pl-board) { padding-block: env(safe-area-inset-top) 0; }
 .game-page-shell:has(.pl-board) { max-width: 1120px; gap: 4px; min-height: 0; }
 .game-page-shell:has(.pl-board) #roomSafety { padding-block: 0; }
@@ -424,7 +447,8 @@ body:has(.pl-board) { padding-block: env(safe-area-inset-top) 0; }
   .pl-track { width: min(100%, 680px, calc(100dvh - 145px)); justify-self: end; }
   .pl-local .pl-track { width: min(100%, 680px, calc(100dvh - 28px)); }
   .pl-tower { position: static; padding: clamp(10px, 2vw, 22px); border: 1px solid #dfc08655; border-radius: 16px; background: var(--velvet); }
-  .pl-dock { grid-template-columns: minmax(0, 1fr) auto; }
+  .pl-dock { grid-template-columns: 1fr; }
+  .pl-nav-actions :is(#backLobby, #stopFlight) { padding: 6px 10px; font-size: 13px; }
   .pl-root #rollFlight { grid-column: 1 / -1; justify-content: center; padding: 10px 16px; }
   .pl-board footer { grid-auto-flow: row; grid-template-columns: 1fr; gap: 7px; }
   .pl-score { padding: 7px 9px; font-size: 14px; }

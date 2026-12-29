@@ -19,6 +19,53 @@
       .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   }
 
+  function gameTitle() {
+    return activeMode === 'couple' ? '心动大富翁' : '派对大富翁';
+  }
+
+  function syncTitle() {
+    if (typeof document === 'undefined') return;
+    if (activeMode === 'couple' && typeof PartyMode !== 'undefined') {
+      PartyMode.applyDocumentTitle('couplemono', activeMode);
+      return;
+    }
+    const title = gameTitle();
+    document.title = title + ' | 烛光小聚';
+    const navTitle = document.querySelector?.('nav strong');
+    if (navTitle) navTitle.textContent = title;
+  }
+
+  const houseSvg = '<svg class="tile-house" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 2.2 2 7.2h1.6V13.5h8.8V7.2H14L8 2.2Z"/></svg>';
+  const assetHouseSvg = '<svg class="asset-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 2.2 2 7.2h1.6V13.5h8.8V7.2H14L8 2.2Z"/></svg>';
+  const eventIcons = {
+    start: '<svg class="tile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13"/><path d="m13 6 6 6-6 6"/></svg>',
+    chance: '<svg class="tile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 12 12 21 4 12 12 3Z"/><circle cx="12" cy="12" r="2.2"/></svg>',
+    task: '<svg class="tile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19.5s-6.5-4.2-6.5-8.9A3.8 3.8 0 0 1 12 7.8a3.8 3.8 0 0 1 6.5 2.8c0 4.7-6.5 8.9-6.5 8.9Z"/></svg>',
+    focus: '<svg class="tile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/></svg>',
+    rest: '<svg class="tile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h10v5a5 5 0 0 1-10 0V9Z"/><path d="M15 10h2.2a2.2 2.2 0 1 1 0 4.4H15"/><path d="M6 19.5h10"/></svg>',
+  };
+
+  function dieFace(value) {
+    const pipMap = {
+      1: [[24, 24]],
+      2: [[34, 14], [14, 34]],
+      3: [[34, 14], [24, 24], [14, 34]],
+      4: [[14, 14], [34, 14], [14, 34], [34, 34]],
+      5: [[14, 14], [34, 14], [24, 24], [14, 34], [34, 34]],
+      6: [[14, 14], [34, 14], [14, 24], [34, 24], [14, 34], [34, 34]],
+    };
+    const pips = pipMap[value] || pipMap[5];
+    const idle = !pipMap[value];
+    const accent = value === 1 || value === 4;
+    const r = value === 1 ? 5.2 : 3.7;
+    return `<div class="die die-face${idle ? ' is-idle' : ''}" data-die="${value || 0}" aria-label="${value ? '骰子 ' + value + ' 点' : '待掷骰'}">
+      <svg class="die-svg" viewBox="0 0 48 48" aria-hidden="true">
+        <rect class="die-body" x="3" y="3" width="42" height="42" rx="10"/>
+        ${pips.map(([cx, cy]) => `<circle class="die-pip${accent ? ' is-accent' : ''}" cx="${cx}" cy="${cy}" r="${r}"/>`).join('')}
+      </svg>
+    </div>`;
+  }
+
   function random(count) {
     return Math.floor(Math.random() * count);
   }
@@ -33,39 +80,54 @@
 
   function roster() {
     const lobby = ['lobby', 'consent'].includes(view.phase);
-    return view.players.map(p => {
+    return `<div class="roster">${view.players.map(p => {
       const controls = roomId && seat === view.host && seat !== p.index && view.phase !== 'moving';
-      return `<div class="player ${p.index === view.currentPlayer ? 'active' : ''}">
-        <span>${PartyUI.avatar(p.index, p.name)} ${marker(p)} ${escape(p.name)}${seat === p.index && roomId ? ' · 我' : ''}
-          ${view.host === p.index ? ' · 房主' : ''}${p.connected ? '' : ' · 重连中'}</span>
-        <strong>${lobby ? (p.ready ? '已确认' : '待确认') :
-          `${p.focus ? '焦点 · ' : ''}筹码 ${p.chips}　♥ ${p.points}　地 ${game.properties(view, p.index).length}`}</strong>
-        ${controls ? `<details><summary>管理</summary>${button('transfer', '移交房主', !p.connected, p.index)}
+      const isTurn = !lobby && p.index === view.currentPlayer;
+      const props = game.properties(view, p.index);
+      const deedDots = props.length
+        ? `<span class="asset-dots" aria-hidden="true">${props.map(pos => `<i class="deed-dot group${game.board[pos].group}"></i>`).join('')}</span>`
+        : '';
+      return `<div class="player asset-card ${isTurn ? 'active' : ''}">
+        <div class="asset-head">
+          <span class="asset-id">${PartyUI.avatar(p.index, p.name)} ${marker(p)} <b class="asset-name">${escape(p.name)}</b></span>
+          <span class="asset-tags">
+            ${isTurn ? '<em class="asset-turn-pill">当前回合</em>' : ''}
+            ${p.focus && !lobby ? '<em class="asset-flag">焦点</em>' : ''}
+            ${seat === p.index && roomId ? '<em class="asset-flag">我</em>' : ''}
+            ${view.host === p.index ? '<em class="asset-flag">房主</em>' : ''}
+            ${p.connected ? '' : '<em class="asset-flag is-off">重连中</em>'}
+          </span>
+        </div>
+        ${lobby
+          ? `<strong class="asset-lobby-status">${p.ready ? '已确认' : '待确认'}</strong>`
+          : `<div class="asset-metrics">
+              <span class="asset-bill"><small>筹码</small><strong>¥${p.chips}</strong></span>
+              <span class="asset-deeds"><small>地产</small><strong>${assetHouseSvg}${props.length}</strong>${deedDots}</span>
+              <span class="asset-hearts"><small>心动</small><strong>♥ ${p.points}</strong></span>
+            </div>`}
+        ${controls ? `<details class="asset-admin"><summary>管理</summary>${button('transfer', '移交房主', !p.connected, p.index)}
           ${button('kick', '移出房间', false, p.index)}</details>` : ''}
       </div>`;
-    }).join('');
+    }).join('')}</div>`;
   }
 
   function boundaries(p, setup) {
-    const values = draft || view.mine || { level: 1, disabled: game.switches };
+    const values = draft || view.mine || { level: 3, disabled: [] };
     const names = activeMode === 'couple'
       ? { 吃醋: '语言吃醋 / 嫉妒', 接触: '轻度肢体接触', 代入: '虚拟角色扮演' }
       : { 吃醋: '语言吃醋 / 嫉妒', 接触: '轻度肢体接触', 代入: '第三方 / 虚拟角色代入' };
     return `<section id="limits">
-      ${setup ? `<h2>请 ${escape(p.name)} 本人设置</h2>
+      ${setup ? `<h2>${escape(p.name)} · 个人设置</h2>
         <div class="row"><label>昵称 / 代称<input id="nickname" maxlength="12" value="${escape(values.name ?? p.name)}"></label>
         <label>棋子<select id="color">${game.colors.map(color => {
-          const taken = view.players.some(q => q.index !== seat && q.ready && q.color === color);
-          return `<option ${taken ? 'disabled' : color === (values.color || p.color) ? 'selected' : ''}>${color}</option>`;
+          return `<option ${color === (values.color || p.color) ? 'selected' : ''}>${color}</option>`;
         }).join('')}</select></label></div>` : '<h2>调整我的边界</h2>'}
       <label>个人强度上限<select id="level">${['破冰轻暧昧', '情绪升温', '高张力幻想'].map((title, i) =>
         `<option value="${i + 1}" ${values.level === i + 1 ? 'selected' : ''}>L${i + 1} · ${title}</option>`).join('')}</select></label>
       <p>仅勾选愿意接受的内容。未选标签全桌禁用，强度取全桌最低值。</p>
       ${game.tags.map(tag => `<label class="check"><input type="checkbox" data-tag="${tag}"
         ${values.disabled.includes(tag) ? '' : 'checked'}>${names[tag] || tag}</label>`).join('')}
-      ${setup ? `<hr><label class="check"><input type="checkbox" id="adult" ${values.adult ? 'checked' : ''}>我已满 18 岁</label>
-        <label class="check"><input type="checkbox" id="willing" ${values.voluntary ? 'checked' : ''}>我知情并自愿参与，可随时跳过或暂停</label>
-        ${button('consent', '确认我的设置')}` : button('adjust', '保存并结束回合')}
+      ${setup ? button('consent', '保存我的设置') : button('adjust', '保存并结束回合')}
     </section>`;
   }
 
@@ -73,8 +135,6 @@
     return {
       name: root.querySelector('#nickname')?.value.trim(),
       color: root.querySelector('#color')?.value,
-      adult: root.querySelector('#adult')?.checked,
-      voluntary: root.querySelector('#willing')?.checked,
       level: +root.querySelector('#level').value,
       disabled: Array.from(root.querySelectorAll('[data-tag]:not(:checked)'), input => input.dataset.tag)
     };
@@ -82,17 +142,17 @@
 
   function lobby() {
     const me = game.player(view, seat);
-    const ready = view.players.length >= 2 && view.players.every(p => p.ready && p.connected);
+    const ready = view.players.length >= 2 && view.players.every(p => p.connected);
     return `<section><h1>${roomId ? '房间 ' + escape(roomId) + ' · ' + PartyUI.range('couplemono') : '同屏传机'}</h1>
       ${roomId ? `<div class="row">${button('invite', '复制邀请链接')}
         ${seat === view.host ? button('lock', view.locked ? '解锁房间' : '锁定房间') : ''}</div>` : ''}
       <p>每人 1000 筹码，绕行起点 +200。同组集齐三处，心动 +30，租金翻倍。互动先征得同意。</p>
       ${roster()}</section>
-      ${!me.ready ? boundaries(me, true) : ''}
+      <details><summary>自定义昵称与边界（可选）</summary>${boundaries(me, true)}</details>
       ${seat === view.host ? `<section><label>轮数<select id="rounds">${game.rounds.map(n =>
         `<option ${selectedRounds === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-        ${button('start', ready ? '开始本局' : '等待至少两人到齐并全员确认', !ready)}</section>` :
-        me.ready ? '<p>等待房主开局</p>' : ''}`;
+        ${button('start', ready ? '开始本局' : '等待至少两人到齐', !ready)}</section>` :
+        '<p>等待房主开局</p>'}`;
   }
 
   let selectedTile = null;
@@ -122,11 +182,33 @@
     const col = i <= 6 ? i + 1 : i <= 12 ? 7 : i <= 18 ? 19 - i : 1;
     const owner = game.player(view, view.owners[i] ?? -1);
     const here = view.players.filter(p => p.position === i);
-    return `<button data-tile="${i}" aria-expanded="${selectedTile === i}" class="tile group${tile.group ?? ''} ${here.some(p => p.index === view.currentPlayer) ? 'lit' : ''}"
+    const isCorner = i % 6 === 0;
+    const isSite = tile.type === 'site';
+    const isCurrent = here.some(p => p.index === view.currentPlayer);
+    const ownerColor = owner ? game.colors.indexOf(owner.color) : -1;
+    const classes = [
+      'tile',
+      isSite ? `tile-deed group${tile.group}` : `tile-event tile-${tile.type}`,
+      isCorner ? 'tile-corner' : '',
+      owner ? 'tile-owned' : '',
+      isCurrent ? 'lit tile-current' : '',
+    ].filter(Boolean).join(' ');
+    const subLabels = { start: 'GO +200', focus: '停一轮', task: '抽卡', chance: '事件', rest: '+100' };
+    const inner = isSite
+      ? `<span class="tile-band" aria-hidden="true"></span>
+        <span class="tile-body">
+          <span class="tile-name">${tile.name}</span>
+          ${owner
+            ? `<span class="tile-foot"><span class="tile-owner color${ownerColor}" title="地主：${escape(owner.name)}">${houseSvg}</span><small class="tile-rent">租${tile.rent}</small></span>`
+            : `<span class="tile-foot"><small class="tile-price">¥${tile.price}</small></span>`}
+        </span>`
+      : `<span class="tile-badge" aria-hidden="true">${eventIcons[tile.type] || ''}</span>
+        <span class="tile-name">${tile.name}</span>
+        <small class="tile-sub">${subLabels[tile.type] || ''}</small>`;
+    return `<button data-tile="${i}" aria-expanded="${selectedTile === i}" class="${classes}"
         style="grid-area:${row}/${col}">
-      <span>${tile.name}</span>
-      ${owner ? `<small>属 ${marker(owner)}</small>` : tile.price ? `<small>${tile.price}</small>` : ''}
-      <span class="tokens">${here.map(marker).join('')}</span></button>`;
+      ${inner}
+      ${here.length ? `<span class="tokens">${here.map(marker).join('')}</span>` : ''}</button>`;
   }
 
   function resolve(p) {
@@ -171,18 +253,27 @@
     const p = game.player(view);
     const mine = seat === p.index;
     const phase = { rolling: '掷骰', moving: '移动中', resolving: '选择落点操作', card: '处理私密卡' }[view.phase];
+    const myProps = game.properties(view, p.index).length;
     let controls = '';
     if (view.phase === 'card') controls = cardPanel(p);
     else if (mine && view.phase === 'resolving') controls = resolve(p);
     else controls = button('roll', mine ? phase : '等待 ' + escape(p.name) + ' · ' + phase, !mine || view.phase !== 'rolling');
     return `<div class="ring">${game.board.map(tileAt).join('')}
-      <div class="center"><small>第 ${view.round} / ${view.rounds} 轮</small>
-        <strong>${PartyUI.avatarLabel(p.index, p.name, `${marker(p)} ${escape(p.name)} 的回合`)}</strong>
-        <div class="die">${view.die ? '⚀⚁⚂⚃⚄⚅'[view.die - 1] : '♜'}</div>
-        <b>${p.connected ? (mine ? '' : '等待对方') + phase : '等待重连'}</b>
-        <small>${escape(view.notice)}</small></div></div>
+      <div class="center">
+        <div class="center-header"><small class="center-round">第 ${view.round} / ${view.rounds} 轮</small></div>
+        <div class="center-brand"><strong class="center-title">${gameTitle()}</strong></div>
+        <div class="center-main">
+          ${dieFace(view.die)}
+          <div class="center-turn">
+            <strong class="center-player">${PartyUI.avatarLabel(p.index, p.name, `${marker(p)} ${escape(p.name)}`)}</strong>
+            <div class="center-chips"><span>筹码 <b>¥${p.chips}</b></span><span>地产 <b>${myProps}</b></span></div>
+            <b class="center-phase">${p.connected ? (mine ? '' : '等待对方 · ') + phase : '等待重连'}</b>
+          </div>
+        </div>
+        ${view.notice ? `<small class="center-notice">${escape(view.notice)}</small>` : ''}
+      </div></div>
       <div id="tileDetails" aria-live="polite">${tileDetails()}</div>
-      <section class="actions">${controls}</section><section>${roster()}</section>`;
+      <section class="actions">${controls}</section><section class="roster-wrap">${roster()}</section>`;
   }
 
   function results() {
@@ -286,7 +377,16 @@
       table = game.createState();
       table._mode = activeMode;
       const count = +root.querySelector('#count').value;
+      const roundsVal = +root.querySelector('#setupRounds')?.value || selectedRounds;
+      const levelVal = +root.querySelector('#setupLevel')?.value || 3;
+      const disabled = Array.from(root.querySelectorAll('[data-setup-tag]:not(:checked)'), input => input.dataset.setupTag);
+      selectedRounds = roundsVal;
       for (let i = 0; i < count; i++) game.addSeat(table, i);
+      const started = game.handleMove(table, 0, {
+        action: 'start', revision: table.revision, freezeEpoch: table.freezeEpoch,
+        rounds: roundsVal, level: levelVal, disabled
+      }, random);
+      if (started) table = started;
       return localRender();
     }
     if (action === 'invite') return copyInvite();
@@ -297,8 +397,8 @@
     }
     if (action === 'consent' || action === 'adjust') {
       const values = readLimits();
-      if (action === 'consent' && (!values.name || !values.adult || !values.voluntary)) {
-        status.textContent = '请填写代称并由本人确认年龄和参与意愿。';
+      if (action === 'consent' && !values.name) {
+        status.textContent = '请填写代称。';
         return;
       }
       if (action === 'adjust') return send(action, { level: values.level, disabled: values.disabled });
@@ -369,7 +469,7 @@
         if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) {
           activeMode = msg.mode;
           PartyMode.syncUrl(activeMode);
-          PartyMode.applyDocumentTitle('couplemono', activeMode);
+          syncTitle();
         }
       } else if (msg.type !== 'game_state') return;
       if (pending === 'freeze' && !['freeze', 'finished'].includes(msg.state.phase)) return;
@@ -404,9 +504,15 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) connect(); });
   }
 
+  syncTitle();
   if (roomId) connect();
   else root.innerHTML = `<section><h1>同屏轮玩</h1>
-    <p>18+ · 每位玩家依次设置自己的边界。仅限自愿参与，任何互动都可以跳过。</p>
+    <p>每人 1000 筹码，绕行起点 +200。同组集齐三处，心动 +30，租金翻倍。任何互动均可跳过。</p>
     <label>人数<select id="count"><option>2</option><option>3</option><option>4</option></select></label>
-    ${button('setup', '依次确认')}</section>`;
+    <label>轮数<select id="setupRounds">${game.rounds.map(n =>
+      `<option ${selectedRounds === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label>强度上限<select id="setupLevel">${['破冰轻暧昧', '情绪升温', '高张力幻想'].map((title, i) =>
+      `<option value="${i + 1}" ${i === 2 ? 'selected' : ''}>L${i + 1} · ${title}</option>`).join('')}</select></label>
+    ${game.tags.map(tag => `<label class="check"><input type="checkbox" data-setup-tag="${tag}" checked>${tag}</label>`).join('')}
+    ${button('setup', '开始本局')}</section>`;
 })();

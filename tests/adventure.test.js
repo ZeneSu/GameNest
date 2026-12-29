@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const game = require('../games/adventure');
 const rules = require('../public/js/adventure');
 
-const consent = { adult: true, willing: true, canSkip: true };
 function act(state, seat, action, data = {}, die = 1) {
   const move = { revision: state.revision, action, ...data };
   return rules.handleMove(move, state, seat, n => n === 6 ? die - 1 : 0);
@@ -13,24 +12,22 @@ function start(count = 2, map) {
   const state = game.createState();
   game.initGame(state, count);
   assert.equal(act(state, 0, 'level', map ? { level: 1, map } : { level: 1 }), null);
-  state.players.forEach((_, i) => assert.equal(act(state, i, 'agree', consent), null));
   assert.equal(state.phase, 'playing');
   return state;
 }
 
-test('各人数按座位分配身份，每人独立确认', () => {
+test('各人数按座位分配身份，选定等级后直接开局', () => {
   for (const roles of [['妻子', '第三者'], ['丈夫', '妻子', '第三者'], ['丈夫', '妻子', '第三者', '闺蜜']]) {
     const state = game.createState();
     game.initGame(state, roles.length);
     assert.deepEqual(state.players.map(p => p.role), roles);
     assert.ok(act(state, 1, 'level', { level: 1 }));
     assert.ok(act(state, 0, 'level', { level: 4 }));
-    act(state, 0, 'level', { level: 2 });
-    for (const key of Object.keys(consent)) assert.ok(act(state, 0, 'agree', { ...consent, [key]: false }));
-    act(state, 0, 'agree', consent);
-    assert.ok(act(state, 0, 'agree', consent));
     assert.ok(act(state, 0, 'roll'));
     assert.equal(state.phase, 'setup');
+    assert.equal(act(state, 0, 'level', { level: 2 }), null);
+    assert.equal(state.phase, 'playing');
+    assert.equal(state.step, 'roll');
   }
 });
 
@@ -414,7 +411,6 @@ test('MCP get_rules returns adventure setup, consent and move formats', { skip: 
   assert.equal(game, 'adventure');
   assert.match(moveGuide, /revision:state.revision/);
   assert.match(moveGuide, /action:"level",level:1/);
-  assert.match(moveGuide, /action:"agree",adult:true,willing:true,canSkip:true/);
   for (const action of ['roll', 'complete', 'skip', 'freeze', 'resume']) {
     assert.ok(moveGuide.includes('action:"' + action + '"'));
   }

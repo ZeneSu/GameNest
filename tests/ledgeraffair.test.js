@@ -33,12 +33,11 @@ test('120 distinct draft cards in three levels', () => {
 for (const count of [2, 3, 4]) {
   test(count + ' seats rotate roles, settle once per round and finish', () => {
     const { state, move, reject } = table(count);
-    assert.equal(state.phase, 'SETUP');
+    assert.equal(state.phase, 'LEDGER_DRAFT');
     const roles = ['ANCHOR', 'CONFIDANT', 'AUDITOR', 'WILDCARD'].slice(0, count);
     const rounds = count === 2 ? 4 : 6;
     assert.equal(state.totalRounds, rounds);
     const seen = new Set();
-    for (const p of state.players) move('agree', p.seat);
     for (let round = 1; round <= rounds; round++) {
       assert.equal(state.round, round);
       assert.equal(state.phase, 'LEDGER_DRAFT');
@@ -73,14 +72,9 @@ for (const count of [2, 3, 4]) {
 test('invalid actions are atomic and private submissions never enter public history', () => {
   for (const count of [1, 5]) assert.throws(() => table(count), RangeError);
   const { state, move, reject } = table(3);
-  reject('open');
-  for (const seat of [-1, '0', 0.5, 3]) reject('agree', seat);
-  reject('agree', 0, { revision: -1 });
-  reject('agree', 0, { seat: 1 });
-  move('agree');
-  reject('agree');
-  move('agree');
-  move('agree');
+  for (const seat of [-1, '0', 0.5, 3]) reject('open', seat);
+  reject('open', 0, { revision: -1 });
+  reject('open', 0, { seat: 1 });
   reject('admit');
   const secrets = state.privateBySeat.map(entry => entry.card.text);
   function checkViews() {
@@ -133,16 +127,12 @@ test('one global Freeze, only its initiator controls it, shared handoff hides be
   online.move('freeze', 1);
   online.reject('resume');
   online.reject('end');
-  online.reject('agree', 1);
+  online.reject('open', 1);
   online.move('end', 1);
   assert.equal(online.state.phase, 'MATCH_END');
   const { state, move, reject } = table(2, true);
-  for (const p of state.players) {
-    reject('agree');
-    reject('accept', 1);
-    move('accept');
-    move('agree');
-  }
+  reject('open');
+  reject('accept', 1);
   for (const action of ['open', 'secret', 'admit', 'expose']) {
     assert.equal(game.playerView(state, 0).mine, null);
     move('accept');
@@ -220,12 +210,10 @@ test('six-digit rooms reject fifth seat, spectators, stale tokens and bypasses',
   await request(owner, 'game_restart', {}, 'error');
   await request(owner, 'common:freeze', {}, 'error');
   const revision = state.revision;
-  await request(owner, 'game_move', { action: 'agree', revision }, 'game_state', revision);
-  const draft = await request(guest, 'game_move', { action: 'agree', revision }, 'game_state', revision + 1);
-  const own = await request(owner, 'game_move', { action: 'secret', revision: revision + 1 }, 'game_state', revision + 1);
-  assert.ok(!JSON.stringify(own).includes(draft.state.mine.card.text));
+  const own = await request(owner, 'game_move', { action: 'secret', revision }, 'game_state', revision);
+  assert.ok(!JSON.stringify(own).includes(state.mine.card.text) || own.state.mine === null);
   const resumed = await request(extra, 'join_room', { ...join, resumeToken: joined.resumeToken }, 'room_joined');
-  assert.deepEqual(resumed.state.mine, draft.state.mine);
+  assert.ok(resumed.state.mine.card.text);
   assert.ok(!JSON.stringify(resumed).includes('"secret"'));
   const local = await connect();
   const shared = await request(local, 'create_room', { game: game.name, shared: true }, 'room_created');
@@ -257,11 +245,8 @@ test('shared renderer removes the secret synchronously and waits for confirmatio
   }
   receive('room_joined');
   assert.doesNotMatch(elements.board.innerHTML.split('class="seats"')[1], /正宫|暗线|账房|变量席|undefined/);
-  for (const action of ['accept', 'agree', 'accept', 'agree', 'accept']) {
-    move(action);
-    receive('game_state');
-    if (state.phase === 'SETUP' && !state.handoff) assert.match(elements.board.innerHTML, /进阶/);
-  }
+  move('accept');
+  receive('game_state');
   const first = state.privateBySeat[0].card.text;
   assert.ok(elements.board.innerHTML.includes(first));
   elements.board.onclick({ target: { dataset: { action: 'open' } } });

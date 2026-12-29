@@ -36,9 +36,6 @@ function createHarness(fixedRolls = []) {
   const fields = {
     count: { value: '2' },
     level: { value: '1' },
-    adult: { checked: true },
-    willing: { checked: true },
-    canSkip: { checked: true },
   };
   const board = {
     innerHTML: '',
@@ -149,8 +146,6 @@ test('HTML and CSS enforce deep black/wine gold theme, single-row topbar, zero-s
 function begin(h) {
   h.clickAction('setup');
   h.clickAction('level');
-  h.clickAction('agree');
-  h.clickAction('agree');
 }
 
 test('renderer draws an outer ring, two inner shortcuts and the crown, with labeled icon cells', () => {
@@ -159,8 +154,6 @@ test('renderer draws an outer ring, two inner shortcuts and the crown, with labe
   h.clickAction('setup');
   assert.equal(h.bodyClasses.has('adv-in-game'), false);
   h.clickAction('level');
-  h.clickAction('agree');
-  h.clickAction('agree');
   assert.equal(h.bodyClasses.has('adv-in-game'), true);
 
   const cellRegex = /<div class="adv-cell[^"]*" data-pos="(\d+)" data-kind="([^"]+)" data-ring="(outer|inner)"[^>]*style="grid-area:(\d+)\/(\d+)[^"]*"[^>]*>([\s\S]*?)<\/div>/g;
@@ -235,7 +228,6 @@ test('pass-and-play voting hands each voter their own turn', () => {
   const h = createHarness([4]);
   h.board.onchange({ target: { id: 'count', value: '3' } });
   begin(h);
-  h.clickAction('agree');
   h.clickAction('roll');
   h.clickAction('choose', { data: { option: 'outer' } });
   h.clickAction('complete');
@@ -257,8 +249,6 @@ test('map picker starts each map on its own board', () => {
     h.clickAction('pick-map', { data: { map: map.id } });
     assert.match(h.board.innerHTML, new RegExp('进入' + map.name));
     h.clickAction('level');
-    h.clickAction('agree');
-    h.clickAction('agree');
     const hidden = map.homes ? 6 : 0;
     assert.equal((h.board.innerHTML.match(/<div class="adv-cell/g) || []).length, map.cells.length - hidden);
     if (map.layout === 'free') assert.match(h.board.innerHTML, new RegExp(`data-map="${map.id}"`));
