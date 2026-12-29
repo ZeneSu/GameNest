@@ -307,7 +307,32 @@ const PartyUI = (() => {
     };
   }
 
-  function bindBoard(socket, game, room) {
+  function consumeFreshLocal() {
+    let fresh = false;
+    try {
+      if (typeof location !== 'undefined' && typeof URLSearchParams !== 'undefined') {
+        const params = new URLSearchParams(location.search);
+        if (params.get('fresh') === '1') {
+          fresh = true;
+          params.delete('fresh');
+          if (typeof history !== 'undefined' && history.replaceState) {
+            const query = params.toString();
+            history.replaceState(history.state, '', location.pathname + (query ? '?' + query : '') + location.hash);
+          }
+        }
+      }
+    } catch {}
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('gn_local_fresh')) {
+        fresh = true;
+        sessionStorage.removeItem('gn_local_fresh');
+      }
+    } catch {}
+    return fresh;
+  }
+
+  let boardBound = false;
+  function bindBoard(socket, game, room, opts = {}) {
     const link = document.querySelector('nav a');
     link.textContent = '离开房间';
     link.onclick = event => {
@@ -322,7 +347,9 @@ const PartyUI = (() => {
         location.replace(mode ? '/?mode=' + encodeURIComponent(mode) : '/');
       });
     };
-    enterRoom();
+    const isReconnect = !!(opts && opts.reconnecting) || boardBound;
+    boardBound = true;
+    if (!isReconnect) enterRoom();
     socket.addEventListener('message', event => {
       const msg = JSON.parse(event.data);
       if (msg.type === 'game_switched') {
@@ -339,6 +366,7 @@ const PartyUI = (() => {
   window.addEventListener('pageshow', event => { if (event.persisted) end(); });
   return {
     redirecting, enterRoom, get entering() { return !!entry; },
+    consumeFreshLocal,
     begin, end, notice, dialog, avatar, avatarLabel, range, countOptions, seatLabel, leaveHint,
     SWITCH_GAMES, openSwitchGame, handleGameSwitched, syncBoardSwitch, bindBoard
   };

@@ -307,22 +307,29 @@
       const info = rules.ITEMS?.[id] || { name: id, short: '', desc: '' };
       const count = items[id] ?? 0;
       const isArmed = usable && armedItem === id;
-      const disabled = !usable || count <= 0 || (id === 'swap' && swapTargets.length === 0);
+      const disabled = !usable || count <= 0 || (id === 'swap' && (swapTargets.length === 0 || !!state.swappedTurn));
       return `<button type="button" class="pl-item-btn${isArmed ? ' is-armed' : ''}" data-item="${id}" title="${escape(info.desc)}" ${disabled ? 'disabled' : ''}>
         <span class="pl-item-name">${escape(info.name)}</span>
         <small>${escape(info.short)} · ×${count}</small>
       </button>`;
     }).join('');
-    const swapPicker = usable && armedItem === 'swap' && swapTargets.length > 0
-      ? `<div class="pl-swap-targets"><small>选择换位目标：</small>${swapTargets.map(({ other, idx }) =>
+    const swapPicker = usable && armedItem === 'swap' && !state.swappedTurn && swapTargets.length > 0
+      ? `<div class="pl-swap-targets"><small>选择换位目标（换位后继续本回合掷骰）：</small>${swapTargets.map(({ other, idx }) =>
           `<button type="button" class="pl-swap-target" data-swap-target="${idx}">${escape(other.config?.name || ('玩家' + (idx + 1)))} (${other.step}/52)</button>`
         ).join('')}</div>`
       : '';
-    const hint = usable && armedItem && armedItem !== 'swap'
-      ? `<small class="pl-item-hint">已装备「${escape(rules.ITEMS[armedItem].name)}」· ${escape(rules.ITEMS[armedItem].desc)}</small>`
-      : (state.lastItem?.item === 'shield' && state.lastItem.saved
-        ? '<small class="pl-item-hint">🛡️ 护盾生效：已免除退步惩罚</small>'
-        : '');
+    const armedHint = armedItem === 'shield'
+      ? '已预装「护盾卡」· 仅在拒绝任务时消耗，接受任务自动退还'
+      : armedItem && armedItem !== 'swap'
+        ? `已装备「${escape(rules.ITEMS[armedItem].name)}」· ${escape(rules.ITEMS[armedItem].desc)}`
+        : '';
+    const hint = usable && armedHint
+      ? `<small class="pl-item-hint">${armedHint}</small>`
+      : (usable && state.swappedTurn && state.lastItem?.item === 'swap' && state.lastItem.seat === active
+        ? '<small class="pl-item-hint">🔄 换位成功：已互换位置，请继续掷骰</small>'
+        : (state.lastItem?.item === 'shield' && state.lastItem.saved
+          ? '<small class="pl-item-hint">🛡️ 护盾生效：已免除退步惩罚</small>'
+          : ''));
     return `<div class="pl-items" aria-label="道具选择"><div class="pl-item-row">${buttons}</div>${swapPicker}${hint}</div>`;
   }
 
@@ -456,7 +463,7 @@
     const rewardNote = card.rewardItem && rules.ITEMS?.[card.rewardItem]
       ? `<small class="pl-item-reward">✦ 幸运格补给：获得「${escape(rules.ITEMS[card.rewardItem].name)}」×1</small>`
       : '';
-    const shieldNote = card.shielded ? '<small class="pl-item-reward">🛡️ 护盾已激活：拒绝本任务免退步</small>' : '';
+    const shieldNote = card.shielded ? '<small class="pl-item-reward">🛡️ 护盾已预装：拒绝本任务将免退步并消耗；接受任务将自动退还</small>' : '';
     const rejectLabel = card.shielded
       ? '护盾免罚拒绝'
       : `拒绝（${card.collision ? '回到起点' : '退后两步'}）`;
@@ -524,7 +531,12 @@
   }
 
   if (local) {
+    const freshEntry = typeof PartyUI !== 'undefined' && typeof PartyUI.consumeFreshLocal === 'function' && PartyUI.consumeFreshLocal();
     try { settings = JSON.parse(localStorage.getItem(key)) || settings; } catch {}
+    if (freshEntry || (settings.state && settings.state.winner !== null)) {
+      settings.state = rules.createState();
+      save();
+    }
     render(settings.state || rules.createState(), local, 0);
   } else {
     window.gameRenderers = window.gameRenderers || new Map();

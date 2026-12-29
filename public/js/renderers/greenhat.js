@@ -26,6 +26,7 @@
   let busy = false;
   let concealed = false;
   let leaving = false;
+  let lobbyDraft = null;
 
   function button(action, text, disabled = false) {
     return `<button data-action="${action}" ${disabled ? 'disabled' : ''}>${text}</button>`;
@@ -40,6 +41,19 @@
 
   function isCouple() {
     return (view?.mode || activeMode) === 'couple';
+  }
+
+  function gameHeading() {
+    return isCouple() ? '心动试探 · 情侣模式' : '心动试探 · 多人模式';
+  }
+
+  function syncTitle() {
+    if (typeof document === 'undefined') return;
+    if (isCouple() && typeof PartyMode !== 'undefined') {
+      PartyMode.applyDocumentTitle('greenhat', 'couple');
+      return;
+    }
+    document.title = gameHeading() + ' | 烛光小聚';
   }
 
   function playerName(index) {
@@ -72,22 +86,53 @@
   }
 
   function seats() {
-    return [0, 1].map(index => {
+    const activeSeat = view.round ? view.currentPlayer : -1;
+    return `<div class="gh-seats">${[0, 1].map(index => {
       const p = roster.find(player => player.index === index);
-      if (!view.shared && !p) return '<p>等待另一位加入…</p>';
+      if (!view.shared && !p) return '<div class="gh-seat-card is-waiting"><span class="gh-seat-band" aria-hidden="true"></span><p>等待另一位加入…</p></div>';
       const name = playerName(index);
       const avatar = AvatarUI.html(AvatarUI.isId(p?.avatar) ? p.avatar : 'a02', '', name);
       const role = view.round ? (index === (view.round - 1) % 2 ? '被试探者' : '守望者')
         : view.ready[index] ? '已确认' : '待确认';
-      return `<p>${avatar} ${name}${!view.shared && seat === index ? '（我）' : ''} · ${role}
-        ${!view.shared && p.isHost ? ' · 房主' : ''}${p && !p.connected ? ' · 离线' : ''}</p>`;
-    }).join('');
+      const active = view.round && index === activeSeat;
+      return `<div class="gh-seat-card gh-seat-${index}${active ? ' is-active' : ''}">
+        <span class="gh-seat-band" aria-hidden="true"></span>
+        <div class="gh-seat-body">
+          <div class="gh-seat-head">${avatar}<b class="gh-piece gh-piece-${index}">${index + 1}</b><strong class="gh-seat-name">${name}</strong>${!view.shared && seat === index ? '<em class="gh-tag">我</em>' : ''}${!view.shared && p?.isHost ? '<em class="gh-tag">房主</em>' : ''}${p && !p.connected ? '<em class="gh-tag is-off">离线</em>' : ''}</div>
+          <div class="gh-seat-meta"><span class="gh-role-pill">${role}</span>${active ? '<em class="gh-turn-pill">当前回合</em>' : ''}</div>
+        </div>
+      </div>`;
+    }).join('')}</div>`;
+  }
+
+  function roundTrack(currentRound) {
+    const milestones = { 1: '起点', 5: '中程', 10: '终章' };
+    return `<div class="gh-track" aria-label="第 ${currentRound} / 10 轮进度">${Array.from({ length: 10 }, (_, idx) => {
+      const step = idx + 1;
+      const cls = [
+        'gh-track-tile',
+        milestones[step] ? 'gh-track-corner' : '',
+        step < currentRound ? 'is-done' : '',
+        step === currentRound ? 'is-current' : '',
+      ].filter(Boolean).join(' ');
+      return `<div class="${cls}"><span class="gh-track-band" aria-hidden="true"></span><b>${step}</b><small>${milestones[step] || '轮'}</small></div>`;
+    }).join('')}</div>`;
+  }
+
+  function meterCards(scores) {
+    return `<div class="gh-meters">${scores.map((value, i) => `<div class="gh-meter-card gh-meter-${i}">
+      <span class="gh-meter-band" aria-hidden="true"></span>
+      <div class="gh-meter-body">
+        <div class="gh-meter-head"><span>${meters[i]}</span><strong>${value}</strong></div>
+        <div class="gh-meter-bar"><i style="width:${Math.max(0, Math.min(100, value))}%"></i></div>
+      </div>
+    </div>`).join('')}</div>`;
   }
 
   function lobby(host) {
     const { configured, settings, shared } = view;
     const title = shared ? '同屏传机' : '房号 ' + room + ' ' + button('copy', '复制房号');
-    const heading = isCouple() ? '心动试探 · 情侣模式' : '情侣绿帽·心动试探';
+    const heading = gameHeading();
     const desc = isCouple()
       ? '邀约消息由系统虚构，所有回复仅在游戏内生效。任何互动均可随时跳过或停止。'
       : '第三人由系统虚构，所有回复仅在游戏内生效。任何互动均可随时跳过或停止。';
@@ -126,21 +171,22 @@
   function stage(actor) {
     const { phase, round, currentPlayer, replies, reactions, shared } = view;
     if (phase === 'desire') {
-      if (view.chosen) return `${playerName(actor)} 的心愿已锁定，请等待对方。`;
-      return `<h2>${playerName(actor)} · 私选心愿</h2><p>希望对方怎么做？点击即锁定，结算时揭晓。</p>` +
-        choices('wish', actor === (round - 1) % 2 ? reactions : replies);
+      if (view.chosen) return `<div class="gh-deed-card"><span class="gh-deed-band" aria-hidden="true"></span><div class="gh-deed-body"><p>${playerName(actor)} 的心愿已锁定，请等待对方。</p></div></div>`;
+      return `<div class="gh-deed-card"><span class="gh-deed-band" aria-hidden="true"></span><div class="gh-deed-body"><h2>${playerName(actor)} · 私选心愿</h2><p>希望对方怎么做？点击即锁定，结算时揭晓。</p>` +
+        choices('wish', actor === (round - 1) % 2 ? reactions : replies) + '</div></div>';
     }
     if (phase === 'settle') {
-      return record(view.history.at(-1)) + `<h2>情侣任务</h2><blockquote>${view.task}</blockquote>
+      const taskTitle = isCouple() ? '情侣任务' : '本轮任务';
+      return record(view.history.at(-1)) + `<div class="gh-deed-card gh-task-card"><span class="gh-deed-band" aria-hidden="true"></span><div class="gh-deed-body"><h2>${taskTitle}</h2><blockquote>${view.task}</blockquote>
         <p>${shared ? '请先征得对方同意，完成后一键进入下一轮。' : '请先征得对方同意，双方分别确认后继续。'}</p>` +
         (view.answered[actor]
-          ? '等待对方确认'
-          : button('done', shared ? '已完成 · 下一轮' : '完成任务') + button('skip', shared ? '跳过 · 下一轮' : '跳过任务'));
+          ? '<p>等待对方确认</p>'
+          : '<div class="row">' + button('done', shared ? '已完成 · 下一轮' : '完成任务') + button('skip', shared ? '跳过 · 下一轮' : '跳过任务') + '</div>') + '</div></div>';
     }
-    let html = `<h2>轮到${playerName(currentPlayer)} · ${steps[phase]}</h2><p>虚构来客发来消息</p><blockquote>${view.scene}</blockquote>`;
-    if (view.reply) html += `<p>被试探者回复 · ${view.reply}</p>`;
-    if (actor !== currentPlayer) return html + `等待${playerName(currentPlayer)} 选择`;
-    return html + (phase === 'reply' ? choices('reply', replies) : choices('react', reactions));
+    let html = `<div class="gh-deed-card"><span class="gh-deed-band" aria-hidden="true"></span><div class="gh-deed-body"><h2>轮到${playerName(currentPlayer)} · ${steps[phase]}</h2><p>虚构来客发来消息</p><blockquote>${view.scene}</blockquote>`;
+    if (view.reply) html += `<p class="gh-reply-pill">被试探者回复 · <strong>${view.reply}</strong></p>`;
+    if (actor !== currentPlayer) return html + `<p>等待${playerName(currentPlayer)} 选择</p></div></div>`;
+    return html + (phase === 'reply' ? choices('reply', replies) : choices('react', reactions)) + '</div></div>';
   }
 
   function content(host) {
@@ -150,18 +196,24 @@
       return '<h1>已安全暂停</h1>' + (view.canResume ? button('resume', '确认安全，继续') : '等待发起者继续');
     }
     if (phase === 'ending') {
-      return `<h1>${outcome}</h1>${host ? button('restart', '再来一局') : '等待房主重开'}
-        ${round ? '<p>' + values(scores) + '</p>' + view.history.map(record).join('') : ''}`;
+      return `<div class="gh-banner"><span class="gh-banner-sub">${gameHeading()}</span><h1>${outcome}</h1></div>${host ? button('restart', '再来一局') : '等待房主重开'}
+        ${round ? meterCards(scores) + view.history.map(record).join('') : ''}`;
     }
     const skip = !['lobby', 'settle'].includes(phase) ? button('skip', '跳过本轮 · 不计分') : '';
     if (handoff || (concealed && shared && actor >= 0)) {
-      return `<h1>请传给玩家${actor + 1} · ${steps[phase]}</h1><p>请另一位暂时移开视线。</p>
-        ${button(handoff ? 'accept' : 'show', '我是玩家' + (actor + 1) + '，确认查看')}${skip}`;
+      return `<div class="gh-deed-card"><span class="gh-deed-band" aria-hidden="true"></span><div class="gh-deed-body"><h1>请传给玩家${actor + 1} · ${steps[phase]}</h1><p>请另一位暂时移开视线。</p>
+        <div class="row">${button(handoff ? 'accept' : 'show', '我是玩家' + (actor + 1) + '，确认查看')}${skip}</div></div></div>`;
     }
     if (phase === 'lobby') return lobby(host, actor);
     const waiting = roster.some(p => !p.connected);
-    return `<h1>第 ${round} / 10 轮 · ${levels[level - 1]}</h1>${seats()}<p>${values(scores)}</p>
-      ${waiting ? '对方已断线，已保留座位，等待重连…' + (phase === 'settle' && !view.answered[actor] ? button('skip', '跳过任务') : '') : stage(actor)}<div class="row">${skip}</div>`;
+    return `<div class="gh-board-shell">
+      <div class="gh-header-bar"><strong class="gh-board-title">${gameHeading()}</strong><span class="gh-round-pill">第 ${round} / 10 轮 · ${levels[level - 1]}</span></div>
+      ${roundTrack(round)}
+      ${seats()}
+      ${meterCards(scores)}
+      ${waiting ? '<p class="gh-wait-note">对方已断线，已保留座位，等待重连…' + (phase === 'settle' && !view.answered[actor] ? button('skip', '跳过任务') : '') + '</p>' : stage(actor)}
+      <div class="row">${skip}</div>
+    </div>`;
   }
 
   function render() {
@@ -182,8 +234,20 @@
         if (field.type === 'checkbox') field.checked = inputs[index].checked;
         else field.value = inputs[index].value;
       });
+      const consentBox = board.querySelector('#consentBoth');
+      if (consentBox) consentBox.checked = !!lobbyDraft.consentBoth;
     }
   }
+
+  board.onchange = () => {
+    if (!view || view.phase !== 'lobby' || !board.querySelector('#consentBoth')) return;
+    lobbyDraft = {
+      session: view.session,
+      level: Number(document.getElementById('level')?.value || 1),
+      blocked: [...board.querySelectorAll('[name=blocked]:checked')].map(input => input.value),
+      consentBoth: !!document.getElementById('consentBoth')?.checked,
+    };
+  };
 
   function send(type, data) {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, data }));
@@ -209,6 +273,7 @@
         level: Number(document.getElementById('level').value),
         blocked: [...board.querySelectorAll('[name=blocked]:checked')].map(input => input.value),
       };
+      lobbyDraft = null;
       return submit(action, data);
     }
     if (['wish', 'reply', 'react'].includes(action)) {
@@ -279,10 +344,14 @@
 
   function connect() {
     if (PartyUI.redirecting) return;
+    if (retry && typeof clearTimeout === 'function') clearTimeout(retry);
+    retry = null;
+    if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) return;
     let token;
     try { token = sessionStorage.getItem('greenhat-' + room); } catch {}
     if (room !== null && (!/^\d{6}$/.test(room) || !token)) return fail('无法恢复座位，请检查会话存储。');
     let joined = false;
+    busy = false;
     status.textContent = '正在连接房间…';
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
     socket.onopen = () => room === null
@@ -331,7 +400,7 @@
         if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) {
           activeMode = msg.mode;
           PartyMode.syncUrl(activeMode);
-          PartyMode.applyDocumentTitle('greenhat', activeMode);
+          syncTitle();
         }
         concealed = msg.type === 'room_joined';
       }
@@ -363,9 +432,13 @@
       }
     };
     socket.onclose = () => {
+      busy = false;
       fail('连接中断，正在重连…');
       retry = setTimeout(connect, 1200);
     };
   }
+  syncTitle();
+  window.addEventListener('online', connect);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !leaving) connect(); });
   connect();
 })();

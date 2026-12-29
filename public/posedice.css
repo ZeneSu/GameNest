@@ -60,3 +60,7 @@
 @media (prefers-reduced-motion: reduce) {
   .pd-roll .pd-cube { animation: none; }
 }
+:root[data-theme="light"] .pd-detail { color: #6C4E54; }
+:root[data-theme="light"] .pd-detail p { color: #261016; }
+:root[data-theme="light"] #pdPaused { background: #FFFCF7; color: #261016; border-color: #6B1829; }
+:root[data-theme="light"] #pdPaused::backdrop { background: rgba(38, 16, 22, 0.5); }

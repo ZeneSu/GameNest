@@ -77,6 +77,7 @@
   }
 
   function restore() {
+    const freshEntry = typeof PartyUI !== 'undefined' && typeof PartyUI.consumeFreshLocal === 'function' && PartyUI.consumeFreshLocal();
     let saved;
     try {
       saved = JSON.parse(localStorage.getItem(saveKey));
@@ -87,7 +88,13 @@
     if (Object.hasOwn(LoveDice.levels, saved?.cap)) cap = saved.cap;
     if (Array.isArray(saved?.names) && saved.names.length === count &&
         saved.names.every(label => typeof label === 'string')) names = saved.names.slice();
-    if (!validGame(saved)) return setup();
+    if (freshEntry || !validGame(saved)) {
+      if (freshEntry) {
+        state = null;
+        save();
+      }
+      return setup();
+    }
     state = saved.state;
     if (!state.result) LoveDice.restoreHands(state, saved.hands);
     pause.hidden = false;

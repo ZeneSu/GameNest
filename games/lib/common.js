@@ -52,7 +52,8 @@ function publicSnapshot(room, player) {
   const isCouple = mode === 'couple';
   const players = seats(room);
   const assignRoles = autoRoles[room.game];
-  const count = room.common.target || Math.max(2, players.length);
+  const minCount = room.common.limits?.min || 2;
+  const count = room.common.target || Math.max(minCount, players.length);
   const roles = assignRoles && (room.state?.roles || (isCouple ? PartyMode.coupleRoles(count) : assignRoles(count, mode)));
   const many = room.game === 'coupleundercover' && (room.common.undercoverMany || roles.length > 4);
   const presetCount = preset === 'couple' ? String(count) : preset === 'many' ? 'many' : preset[0];

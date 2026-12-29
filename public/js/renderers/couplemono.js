@@ -19,6 +19,53 @@
       .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   }
 
+  function gameTitle() {
+    return activeMode === 'couple' ? '心动大富翁' : '派对大富翁';
+  }
+
+  function syncTitle() {
+    if (typeof document === 'undefined') return;
+    if (activeMode === 'couple' && typeof PartyMode !== 'undefined') {
+      PartyMode.applyDocumentTitle('couplemono', activeMode);
+      return;
+    }
+    const title = gameTitle();
+    document.title = title + ' | 烛光小聚';
+    const navTitle = document.querySelector?.('nav strong');
+    if (navTitle) navTitle.textContent = title;
+  }
+
+  const houseSvg = '<svg class="tile-house" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 2.2 2 7.2h1.6V13.5h8.8V7.2H14L8 2.2Z"/></svg>';
+  const assetHouseSvg = '<svg class="asset-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 2.2 2 7.2h1.6V13.5h8.8V7.2H14L8 2.2Z"/></svg>';
+  const eventIcons = {
+    start: '<svg class="tile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13"/><path d="m13 6 6 6-6 6"/></svg>',
+    chance: '<svg class="tile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 12 12 21 4 12 12 3Z"/><circle cx="12" cy="12" r="2.2"/></svg>',
+    task: '<svg class="tile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19.5s-6.5-4.2-6.5-8.9A3.8 3.8 0 0 1 12 7.8a3.8 3.8 0 0 1 6.5 2.8c0 4.7-6.5 8.9-6.5 8.9Z"/></svg>',
+    focus: '<svg class="tile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/></svg>',
+    rest: '<svg class="tile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h10v5a5 5 0 0 1-10 0V9Z"/><path d="M15 10h2.2a2.2 2.2 0 1 1 0 4.4H15"/><path d="M6 19.5h10"/></svg>',
+  };
+
+  function dieFace(value) {
+    const pipMap = {
+      1: [[24, 24]],
+      2: [[34, 14], [14, 34]],
+      3: [[34, 14], [24, 24], [14, 34]],
+      4: [[14, 14], [34, 14], [14, 34], [34, 34]],
+      5: [[14, 14], [34, 14], [24, 24], [14, 34], [34, 34]],
+      6: [[14, 14], [34, 14], [14, 24], [34, 24], [14, 34], [34, 34]],
+    };
+    const pips = pipMap[value] || pipMap[5];
+    const idle = !pipMap[value];
+    const accent = value === 1 || value === 4;
+    const r = value === 1 ? 5.2 : 3.7;
+    return `<div class="die die-face${idle ? ' is-idle' : ''}" data-die="${value || 0}" aria-label="${value ? '骰子 ' + value + ' 点' : '待掷骰'}">
+      <svg class="die-svg" viewBox="0 0 48 48" aria-hidden="true">
+        <rect class="die-body" x="3" y="3" width="42" height="42" rx="10"/>
+        ${pips.map(([cx, cy]) => `<circle class="die-pip${accent ? ' is-accent' : ''}" cx="${cx}" cy="${cy}" r="${r}"/>`).join('')}
+      </svg>
+    </div>`;
+  }
+
   function random(count) {
     return Math.floor(Math.random() * count);
   }
@@ -33,17 +80,35 @@
 
   function roster() {
     const lobby = ['lobby', 'consent'].includes(view.phase);
-    return view.players.map(p => {
+    return `<div class="roster">${view.players.map(p => {
       const controls = roomId && seat === view.host && seat !== p.index && view.phase !== 'moving';
-      return `<div class="player ${p.index === view.currentPlayer ? 'active' : ''}">
-        <span>${PartyUI.avatar(p.index, p.name)} ${marker(p)} ${escape(p.name)}${seat === p.index && roomId ? ' · 我' : ''}
-          ${view.host === p.index ? ' · 房主' : ''}${p.connected ? '' : ' · 重连中'}</span>
-        <strong>${lobby ? (p.connected ? '已就绪' : '重连中') :
-          `${p.focus ? '焦点 · ' : ''}筹码 ${p.chips}　♥ ${p.points}　地 ${game.properties(view, p.index).length}`}</strong>
-        ${controls ? `<details><summary>管理</summary>${button('transfer', '移交房主', !p.connected, p.index)}
+      const isTurn = !lobby && p.index === view.currentPlayer;
+      const props = game.properties(view, p.index);
+      const deedDots = props.length
+        ? `<span class="asset-dots" aria-hidden="true">${props.map(pos => `<i class="deed-dot group${game.board[pos].group}"></i>`).join('')}</span>`
+        : '';
+      return `<div class="player asset-card ${isTurn ? 'active' : ''}">
+        <div class="asset-head">
+          <span class="asset-id">${PartyUI.avatar(p.index, p.name)} ${marker(p)} <b class="asset-name">${escape(p.name)}</b></span>
+          <span class="asset-tags">
+            ${isTurn ? '<em class="asset-turn-pill">当前回合</em>' : ''}
+            ${p.focus && !lobby ? '<em class="asset-flag">焦点</em>' : ''}
+            ${seat === p.index && roomId ? '<em class="asset-flag">我</em>' : ''}
+            ${view.host === p.index ? '<em class="asset-flag">房主</em>' : ''}
+            ${p.connected ? '' : '<em class="asset-flag is-off">重连中</em>'}
+          </span>
+        </div>
+        ${lobby
+          ? `<strong class="asset-lobby-status">${p.ready ? '已确认' : '待确认'}</strong>`
+          : `<div class="asset-metrics">
+              <span class="asset-bill"><small>筹码</small><strong>¥${p.chips}</strong></span>
+              <span class="asset-deeds"><small>地产</small><strong>${assetHouseSvg}${props.length}</strong>${deedDots}</span>
+              <span class="asset-hearts"><small>心动</small><strong>♥ ${p.points}</strong></span>
+            </div>`}
+        ${controls ? `<details class="asset-admin"><summary>管理</summary>${button('transfer', '移交房主', !p.connected, p.index)}
           ${button('kick', '移出房间', false, p.index)}</details>` : ''}
       </div>`;
-    }).join('');
+    }).join('')}</div>`;
   }
 
   function boundaries(p, setup) {
@@ -117,11 +182,33 @@
     const col = i <= 6 ? i + 1 : i <= 12 ? 7 : i <= 18 ? 19 - i : 1;
     const owner = game.player(view, view.owners[i] ?? -1);
     const here = view.players.filter(p => p.position === i);
-    return `<button data-tile="${i}" aria-expanded="${selectedTile === i}" class="tile group${tile.group ?? ''} ${here.some(p => p.index === view.currentPlayer) ? 'lit' : ''}"
+    const isCorner = i % 6 === 0;
+    const isSite = tile.type === 'site';
+    const isCurrent = here.some(p => p.index === view.currentPlayer);
+    const ownerColor = owner ? game.colors.indexOf(owner.color) : -1;
+    const classes = [
+      'tile',
+      isSite ? `tile-deed group${tile.group}` : `tile-event tile-${tile.type}`,
+      isCorner ? 'tile-corner' : '',
+      owner ? 'tile-owned' : '',
+      isCurrent ? 'lit tile-current' : '',
+    ].filter(Boolean).join(' ');
+    const subLabels = { start: 'GO +200', focus: '停一轮', task: '抽卡', chance: '事件', rest: '+100' };
+    const inner = isSite
+      ? `<span class="tile-band" aria-hidden="true"></span>
+        <span class="tile-body">
+          <span class="tile-name">${tile.name}</span>
+          ${owner
+            ? `<span class="tile-foot"><span class="tile-owner color${ownerColor}" title="地主：${escape(owner.name)}">${houseSvg}</span><small class="tile-rent">租${tile.rent}</small></span>`
+            : `<span class="tile-foot"><small class="tile-price">¥${tile.price}</small></span>`}
+        </span>`
+      : `<span class="tile-badge" aria-hidden="true">${eventIcons[tile.type] || ''}</span>
+        <span class="tile-name">${tile.name}</span>
+        <small class="tile-sub">${subLabels[tile.type] || ''}</small>`;
+    return `<button data-tile="${i}" aria-expanded="${selectedTile === i}" class="${classes}"
         style="grid-area:${row}/${col}">
-      <span>${tile.name}</span>
-      ${owner ? `<small>属 ${marker(owner)}</small>` : tile.price ? `<small>${tile.price}</small>` : ''}
-      <span class="tokens">${here.map(marker).join('')}</span></button>`;
+      ${inner}
+      ${here.length ? `<span class="tokens">${here.map(marker).join('')}</span>` : ''}</button>`;
   }
 
   function resolve(p) {
@@ -166,18 +253,27 @@
     const p = game.player(view);
     const mine = seat === p.index;
     const phase = { rolling: '掷骰', moving: '移动中', resolving: '选择落点操作', card: '处理私密卡' }[view.phase];
+    const myProps = game.properties(view, p.index).length;
     let controls = '';
     if (view.phase === 'card') controls = cardPanel(p);
     else if (mine && view.phase === 'resolving') controls = resolve(p);
     else controls = button('roll', mine ? phase : '等待 ' + escape(p.name) + ' · ' + phase, !mine || view.phase !== 'rolling');
     return `<div class="ring">${game.board.map(tileAt).join('')}
-      <div class="center"><small>第 ${view.round} / ${view.rounds} 轮</small>
-        <strong>${PartyUI.avatarLabel(p.index, p.name, `${marker(p)} ${escape(p.name)} 的回合`)}</strong>
-        <div class="die">${view.die ? '⚀⚁⚂⚃⚄⚅'[view.die - 1] : '♜'}</div>
-        <b>${p.connected ? (mine ? '' : '等待对方') + phase : '等待重连'}</b>
-        <small>${escape(view.notice)}</small></div></div>
+      <div class="center">
+        <div class="center-header"><small class="center-round">第 ${view.round} / ${view.rounds} 轮</small></div>
+        <div class="center-brand"><strong class="center-title">${gameTitle()}</strong></div>
+        <div class="center-main">
+          ${dieFace(view.die)}
+          <div class="center-turn">
+            <strong class="center-player">${PartyUI.avatarLabel(p.index, p.name, `${marker(p)} ${escape(p.name)}`)}</strong>
+            <div class="center-chips"><span>筹码 <b>¥${p.chips}</b></span><span>地产 <b>${myProps}</b></span></div>
+            <b class="center-phase">${p.connected ? (mine ? '' : '等待对方 · ') + phase : '等待重连'}</b>
+          </div>
+        </div>
+        ${view.notice ? `<small class="center-notice">${escape(view.notice)}</small>` : ''}
+      </div></div>
       <div id="tileDetails" aria-live="polite">${tileDetails()}</div>
-      <section class="actions">${controls}</section><section>${roster()}</section>`;
+      <section class="actions">${controls}</section><section class="roster-wrap">${roster()}</section>`;
   }
 
   function results() {
@@ -194,7 +290,6 @@
     document.querySelector('nav a').hidden = frozen;
     if (frozen) {
       revealed = false;
-      draft = null;
       root.innerHTML = `<section><h1>已暂停</h1><p>请先确认大家愿意继续。由触发者或房主恢复。</p>
         ${button('resume', '恢复', roomId && seat !== view.by && seat !== view.host)}
         ${button('end', '结束本局')}</section>`;
@@ -278,7 +373,6 @@
     const control = event.target.closest('[data-action]');
     if (!control || control.disabled) return;
     const { action, target } = control.dataset;
-    if (event.detail > 1) return;
     if (action === 'setup') {
       table = game.createState();
       table._mode = activeMode;
@@ -327,19 +421,28 @@
   window.addEventListener('blur', conceal);
   document.addEventListener('visibilitychange', conceal);
 
+  let retryTimer = null;
+  let hasJoinedOnce = false;
+  function scheduleReconnect() {
+    if (retryTimer && typeof clearTimeout === 'function') clearTimeout(retryTimer);
+    retryTimer = setTimeout(connect, 1200);
+  }
   function connect() {
     if (PartyUI.redirecting) return;
+    if (retryTimer && typeof clearTimeout === 'function') clearTimeout(retryTimer);
+    retryTimer = null;
+    if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) return;
     let resumeToken;
     try { resumeToken = sessionStorage.getItem(tokenKey); } catch {}
     if (!resumeToken) {
       status.textContent = '无法恢复座位，请检查会话存储。';
       return;
     }
-    status.textContent = '座位重连中…';
+    status.textContent = hasJoinedOnce ? '连接中断，正在重连…' : '座位重连中…';
     const protocol = location.protocol === 'https:' ? 'wss://' : 'ws://';
     socket = new WebSocket(protocol + location.host);
     let joined = false;
-    PartyUI.bindBoard(socket, 'couplemono', roomId);
+    PartyUI.bindBoard(socket, 'couplemono', roomId, { reconnecting: hasJoinedOnce });
     socket.onopen = () => socket.send(JSON.stringify({ type: 'join_room', data: { roomId, resumeToken, game: 'couplemono' } }));
     socket.onmessage = event => {
       const msg = JSON.parse(event.data);
@@ -362,16 +465,17 @@
       if (msg.type === 'room_joined') {
         seat = msg.playerIndex;
         joined = true;
+        hasJoinedOnce = true;
         if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) {
           activeMode = msg.mode;
           PartyMode.syncUrl(activeMode);
-          PartyMode.applyDocumentTitle('couplemono', activeMode);
+          syncTitle();
         }
       } else if (msg.type !== 'game_state') return;
       if (pending === 'freeze' && !['freeze', 'finished'].includes(msg.state.phase)) return;
       if (view?.card?.id !== msg.state.card?.id) revealed = false;
       view = msg.state;
-      if (view.phase !== 'consent' && view.phase !== 'lobby' && view.phase !== 'resolving') draft = null;
+      if (!['consent', 'lobby', 'resolving', 'freeze'].includes(view.phase)) draft = null;
       if (pending === 'consent' && view.players?.some(p => p.index === seat && p.ready)) draft = null;
       pending = null;
       status.textContent = '';
@@ -392,10 +496,15 @@
       revealed = false;
       freeze.hidden = true;
       status.textContent = '连接中断，正在重连…';
-      setTimeout(connect, 1200);
+      scheduleReconnect();
     };
   }
+  if (roomId) {
+    window.addEventListener('online', connect);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) connect(); });
+  }
 
+  syncTitle();
   if (roomId) connect();
   else root.innerHTML = `<section><h1>同屏轮玩</h1>
     <p>每人 1000 筹码，绕行起点 +200。同组集齐三处，心动 +30，租金翻倍。任何互动均可跳过。</p>

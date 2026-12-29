@@ -2,7 +2,7 @@ const rules = require('../public/js/pairquiz');
 const deck = require('../public/pairquiz.json');
 
 exports.name = 'pairquiz';
-exports.minPlayers = 3;
+exports.minPlayers = 2;
 exports.maxPlayers = 4;
 exports.createState = rules.createState;
 exports.initGame = (state, count) => rules.initGame(state, count, deck, state._mode || 'swap');

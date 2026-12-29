@@ -248,15 +248,17 @@ test('3. partyludo prop selection supports boost, shield (pre-armed & task-modal
   assert.equal(state.players[0].items.shield, 0);
   assert.equal(state.currentPlayer, 1);
 
-  // Player 1 swaps with Player 0 (0 <-> 5); step 5 on seat 1's path is ring[16] (a star tile!) so swap refills to 1
+  // Player 1 swaps with Player 0 (0 <-> 5) without swallowing Player 1's turn or farming star refill
   assert.equal(PartyLudo.handleMove({ action: 'use_item', item: 'swap', target: 1 }, state, 1, ludoThemes), 'g_invalid_action');
   assert.equal(PartyLudo.handleMove({ action: 'use_item', item: 'swap', target: 0 }, state, 1, ludoThemes, () => 0), null);
   assert.equal(state.players[1].step, 5);
   assert.equal(state.players[0].step, 0);
-  assert.equal(state.card.lucky, true);
-  assert.equal(state.card.rewardItem, 'swap');
-  assert.equal(state.players[1].items.swap, 1);
-  assert.ok(state.card && state.card.executor === 1);
+  assert.equal(state.players[1].items.swap, 0);
+  assert.equal(state.card, null);
+  assert.equal(state.currentPlayer, 1);
+  // Player 1 still rolls on the same turn after swapping (lands on step 6)
+  assert.equal(PartyLudo.handleMove({ action: 'roll' }, state, 1, ludoThemes, () => 0), null);
+  assert.equal(state.players[1].step, 6);
   assert.equal(PartyLudo.handleMove({ action: 'accept' }, state, 1, ludoThemes), null);
 
   // Star landing refills missing item (seat 0 has boost=0 -> refills boost to 1)
@@ -265,16 +267,6 @@ test('3. partyludo prop selection supports boost, shield (pre-armed & task-modal
   assert.equal(state.card.lucky, true);
   assert.equal(state.card.rewardItem, 'boost');
   assert.equal(state.players[0].items.boost, 1);
-  assert.equal(PartyLudo.handleMove({ action: 'accept' }, state, 0, ludoThemes), null);
-
-  // Non-star swap consumes swap without refilling (step 5 <-> step 2)
-  state.players[0].step = 2;
-  assert.equal(PartyLudo.handleMove({ action: 'use_item', item: 'swap', target: 0 }, state, 1, ludoThemes, () => 0), null);
-  assert.equal(state.players[1].step, 2);
-  assert.equal(state.players[0].step, 5);
-  assert.equal(state.players[1].items.swap, 0);
-  assert.equal(PartyLudo.handleMove({ action: 'accept' }, state, 1, ludoThemes), null);
-  assert.equal(PartyLudo.handleMove({ action: 'roll' }, state, 0, ludoThemes, () => 0), null);
   assert.equal(PartyLudo.handleMove({ action: 'accept' }, state, 0, ludoThemes), null);
 
   // Pre-armed shield protects against rejection penalty on own roll (non-star step 10 -> 12)

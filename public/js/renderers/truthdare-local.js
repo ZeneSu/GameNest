@@ -62,11 +62,15 @@
 
   async function setup() {
     root.textContent = '正在加载题库…';
+    const freshEntry = typeof PartyUI !== 'undefined' && typeof PartyUI.consumeFreshLocal === 'function' && PartyUI.consumeFreshLocal();
     try {
       const response = await fetch('/truthdare.json');
       if (!response.ok) throw new Error();
       rules = createTruthDare(await response.json());
-      if (!restore()) settings();
+      if (freshEntry) {
+        try { localStorage.removeItem(saveKey); } catch {}
+        settings();
+      } else if (!restore()) settings();
     } catch {
       PartyUI.notice('题库加载失败');
       root.innerHTML = '<button>重新加载</button>';

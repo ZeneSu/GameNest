@@ -2,24 +2,28 @@
 <html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>桃色老虎机 · 烛光小聚</title>
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/party.css">
   <link rel="stylesheet" href="/peachslots.css">
-<link rel="stylesheet" href="/party-ui.css">
-<script src="/js/ui/avatar.js"></script>
-<script src="/js/party-mode.js"></script>
-<script src="/js/party-deck.js"></script>
-<script src="/js/party-ui.js"></script>
+  <link rel="stylesheet" href="/party-ui.css">
+  <script src="/js/ui/avatar.js"></script>
+  <script src="/js/party-mode.js"></script>
+  <script src="/js/party-deck.js"></script>
+  <script src="/js/party-ui.js"></script>
 </head>
-<body class="ps-local">
-  <nav><a href="/">返回大厅</a><button id="psFreeze" hidden>暂停一下</button></nav>
+<body class="ps-local ps-slots-page">
+  <nav class="ps-topbar">
+    <a class="ps-nav-link" href="/">返回大厅</a>
+    <strong class="ps-nav-title">桃色老虎机</strong>
+    <button id="psFreeze" hidden>暂停</button>
+  </nav>
   <main id="psLocal"></main>
   <dialog id="psPaused">
     <h2>已暂停</h2>
     <p>确认每个人都愿意后再继续。</p>
-    <form method="dialog"><button>解除暂停</button></form>
+    <form method="dialog"><button class="ps-gold-btn">解除暂停</button></form>
   </dialog>
   <script src="/js/party-roles.js"></script>
   <script src="/js/peachslots.js"></script>

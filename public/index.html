@@ -118,10 +118,21 @@
           <span class="lb-count-unit" id="countUnit">人</span>
         </div>
       </div>
-      <div class="party-grid" id="gameGrid" data-boot="1" aria-label="正在加载游戏">
+      <div class="party-feature-slot" id="featureCarousel" data-boot="1" aria-label="正在加载精选游戏">
         <div class="party-card party-feature" aria-hidden="true">
-          <img alt=""><div><small>加载中</small><strong>加载中</strong><button class="party-cta" disabled>加载中</button></div>
+          <div class="party-feature-slide">
+            <div class="party-feature-media"><img alt=""></div>
+            <div class="party-feature-body">
+              <small>加载中</small>
+              <strong>加载中</strong>
+              <div class="party-feature-actions">
+                <button class="party-cta" disabled>加载中</button>
+              </div>
+            </div>
+          </div>
         </div>
+      </div>
+      <div class="party-grid" id="gameGrid" data-boot="1" aria-label="正在加载游戏">
         <div class="party-card party-plane" aria-hidden="true">
           <img alt=""><strong>加载中</strong><small>加载中</small><button disabled>加载中</button><a>加载中</a>
         </div>
@@ -130,7 +141,7 @@
         {
           const grid = document.getElementById('gameGrid');
           const card = grid.lastElementChild;
-          for (const id of Object.keys(window.partyLimits || {}).slice(2)) grid.append(card.cloneNode(true));
+          for (const id of Object.keys(window.partyLimits || {}).slice(1)) grid.append(card.cloneNode(true));
         }
       </script>
       <p class="lb-empty" id="emptyState" style="display:none">没有找到匹配的游戏，换个关键词试试。</p>
@@ -408,18 +419,249 @@ function renderHero() {
   }
 }
 
+const FEATURED_HERO_IDS = ['partyludo', 'adventure', 'lovedice', 'posedice', 'desireauction'];
+let featureSlideIndex = 0;
+let featureAutoTimer = null;
+let featureAutoPaused = false;
+let featureVisibilityBound = false;
+
+function getFeatureCarouselGames() {
+  return FEATURED_HERO_IDS.map(function(id) {
+    return window.gameCatalog.byId(id);
+  }).filter(function(g) {
+    return g && playable(g);
+  });
+}
+
+function clearFeatureAutoplay() {
+  if (featureAutoTimer) {
+    clearTimeout(featureAutoTimer);
+    featureAutoTimer = null;
+  }
+}
+
+function renderFeatureCarousel() {
+  const featureEl = document.getElementById('featureCarousel');
+  if (!featureEl) return;
+  featureEl.removeAttribute('data-boot');
+  featureEl.removeAttribute('aria-label');
+  clearFeatureAutoplay();
+
+  const shouldShow = !searchText && activeCategory === PartyCatalog.ALL && !activeCount;
+  const games = shouldShow ? getFeatureCarouselGames() : [];
+  if (!games.length) {
+    featureEl.style.display = 'none';
+    featureEl.innerHTML = '';
+    return;
+  }
+  featureEl.style.display = '';
+  const total = games.length;
+  featureSlideIndex = ((featureSlideIndex % total) + total) % total;
+  const modeQuery = '?mode=' + encodeURIComponent(activeMode);
+
+  const slidesHtml = games.map(function(game, i) {
+    const isActive = i === featureSlideIndex;
+    const displayName = window.PartyMode ? PartyMode.gameName(game.id, game.name, activeMode) : game.name;
+    const rawSub = game.subtitle || game.description || '';
+    const subtitle = window.PartyMode ? PartyMode.cleanText(rawSub, activeMode) : rawSub;
+    const cardMeta = activeMode === 'couple' ? (game.vibe || '') : (game.players || '');
+    const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
+    const tabIdx = isActive ? '0' : '-1';
+    const mediaHtml = iconGames.has(game.id)
+      ? '<span class="mono-dice" aria-hidden="true">' + escapeHtml(game.icon) + '</span>'
+      : '<span class="party-art pending-art" data-feature-cover="' + escapeHtml(game.id) + '">' +
+          '<img class="party-feature-img" src="' + escapeHtml(game.cover || '') + '" alt="' + escapeHtml(displayName) + '" decoding="async">' +
+        '</span>';
+    return '<article class="party-feature-slide' + (isActive ? ' is-active' : '') + '" data-game="' + escapeHtml(game.id) + '" data-index="' + i + '" aria-hidden="' + (isActive ? 'false' : 'true') + '">' +
+      '<div class="party-feature-media">' + mediaHtml + '</div>' +
+      '<div class="party-feature-body">' +
+        '<small class="party-feature-meta">' + escapeHtml(cardMeta) + '</small>' +
+        '<strong class="party-feature-title">' + escapeHtml(displayName) + '</strong>' +
+        (subtitle ? '<p class="party-feature-sub">' + escapeHtml(subtitle) + '</p>' : '') +
+        '<div class="party-feature-actions">' +
+          (__isMobileData ? '' : '<button type="button" class="party-cta" data-game="' + escapeHtml(game.id) + '" tabindex="' + tabIdx + '">联机开房</button>') +
+          '<a class="party-cta party-cta-alt" href="/' + page + '.html' + modeQuery + '" tabindex="' + tabIdx + '">同屏轮玩</a>' +
+        '</div>' +
+      '</div>' +
+    '</article>';
+  }).join('');
+
+  const dotsHtml = games.map(function(game, i) {
+    const isActive = i === featureSlideIndex;
+    const displayName = window.PartyMode ? PartyMode.gameName(game.id, game.name, activeMode) : game.name;
+    return '<button type="button" role="tab" class="party-feature-dot' + (isActive ? ' is-active' : '') + '" data-slide="' + i + '" aria-selected="' + (isActive ? 'true' : 'false') + '" aria-label="查看第 ' + (i + 1) + ' 个推荐：' + escapeHtml(displayName) + '"></button>';
+  }).join('');
+
+  featureEl.innerHTML =
+    '<div class="party-card party-feature party-feature-carousel" role="region" aria-roledescription="carousel" aria-label="精选推荐游戏" data-active-index="' + featureSlideIndex + '" data-active-game="' + escapeHtml(games[featureSlideIndex].id) + '">' +
+      '<div class="party-feature-viewport">' +
+        '<div class="party-feature-track" style="transform: translateX(-' + (featureSlideIndex * 100) + '%)">' +
+          slidesHtml +
+        '</div>' +
+      '</div>' +
+      (total > 1
+        ? '<div class="party-feature-controls">' +
+            '<button type="button" class="party-feature-arrow party-feature-prev" data-dir="-1" aria-label="上一个推荐游戏">‹</button>' +
+            '<div class="party-feature-dots" role="tablist" aria-label="切换推荐游戏">' + dotsHtml + '</div>' +
+            '<span class="party-feature-counter num" aria-live="polite">' + (featureSlideIndex + 1) + ' / ' + total + '</span>' +
+            '<button type="button" class="party-feature-arrow party-feature-next" data-dir="1" aria-label="下一个推荐游戏">›</button>' +
+          '</div>'
+        : '') +
+    '</div>';
+
+  const carousel = featureEl.querySelector('.party-feature-carousel');
+  const track = featureEl.querySelector('.party-feature-track');
+  const slides = featureEl.querySelectorAll('.party-feature-slide');
+  const dots = featureEl.querySelectorAll('.party-feature-dot');
+  const counter = featureEl.querySelector('.party-feature-counter');
+
+  function scheduleAutoplay() {
+    clearFeatureAutoplay();
+    if (total <= 1 || featureAutoPaused || reduceMotion.matches) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (typeof setTimeout !== 'function') return;
+    featureAutoTimer = setTimeout(function() {
+      setSlide(featureSlideIndex + 1, false);
+    }, 6000);
+  }
+
+  function setSlide(nextIndex, fromUser) {
+    featureSlideIndex = ((nextIndex % total) + total) % total;
+    if (track) track.style.transform = 'translateX(-' + (featureSlideIndex * 100) + '%)';
+    if (carousel) {
+      carousel.dataset.activeIndex = String(featureSlideIndex);
+      carousel.dataset.activeGame = games[featureSlideIndex].id;
+    }
+    slides.forEach(function(slide, i) {
+      const active = i === featureSlideIndex;
+      slide.classList.toggle('is-active', active);
+      slide.setAttribute('aria-hidden', active ? 'false' : 'true');
+      slide.querySelectorAll('button, a').forEach(function(el) {
+        el.setAttribute('tabindex', active ? '0' : '-1');
+      });
+    });
+    dots.forEach(function(dot, i) {
+      const active = i === featureSlideIndex;
+      dot.classList.toggle('is-active', active);
+      dot.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    if (counter) counter.textContent = (featureSlideIndex + 1) + ' / ' + total;
+    if (fromUser !== false || !featureAutoPaused) scheduleAutoplay();
+  }
+
+  featureEl.querySelectorAll('.party-feature-media img').forEach(function(img) {
+    const art = img.closest ? img.closest('.party-art') : img.parentElement;
+    if (!art) return;
+    const done = function() { art.classList.remove('pending-art'); };
+    const fail = function() { art.classList.add('missing-art'); };
+    if (img.complete) {
+      if (img.naturalWidth) {
+        art.classList.add('cached-art');
+        done();
+      } else {
+        fail();
+      }
+    } else {
+      img.addEventListener('load', done, { once: true });
+      img.addEventListener('error', fail, { once: true });
+    }
+  });
+
+  featureEl.querySelectorAll('.party-feature-arrow').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      const dir = Number(this.dataset.dir) || 0;
+      if (dir) setSlide(featureSlideIndex + dir, true);
+    });
+  });
+
+  dots.forEach(function(dot) {
+    dot.addEventListener('click', function() {
+      const idx = Number(this.dataset.slide);
+      if (Number.isInteger(idx)) setSlide(idx, true);
+    });
+  });
+
+  featureEl.querySelectorAll('a[href]').forEach(function(link) {
+    link.onclick = function(event) {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      try { sessionStorage.setItem('gn_local_fresh', '1'); } catch (e) {}
+      if (!PartyUI.begin('正在进入游戏')) event.preventDefault();
+    };
+  });
+
+  featureEl.querySelectorAll('button[data-game]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      createRoom(this.dataset.game);
+    });
+  });
+
+  if (carousel && total > 1) {
+    carousel.addEventListener('keydown', function(e) {
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setSlide(featureSlideIndex - 1, true);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setSlide(featureSlideIndex + 1, true);
+      }
+    });
+    let touchStartX = null;
+    let touchStartY = null;
+    carousel.addEventListener('touchstart', function(e) {
+      featureAutoPaused = true;
+      clearFeatureAutoplay();
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+      touchStartX = t.clientX;
+      touchStartY = t.clientY;
+    }, { passive: true });
+    carousel.addEventListener('touchend', function(e) {
+      const t = e.changedTouches && e.changedTouches[0];
+      if (t && touchStartX !== null && touchStartY !== null) {
+        const dx = t.clientX - touchStartX;
+        const dy = t.clientY - touchStartY;
+        if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) {
+          setSlide(featureSlideIndex + (dx < 0 ? 1 : -1), true);
+        }
+      }
+      touchStartX = null;
+      touchStartY = null;
+      featureAutoPaused = false;
+      scheduleAutoplay();
+    }, { passive: true });
+    carousel.addEventListener('mouseenter', function() {
+      featureAutoPaused = true;
+      clearFeatureAutoplay();
+    });
+    carousel.addEventListener('mouseleave', function() {
+      featureAutoPaused = false;
+      scheduleAutoplay();
+    });
+    carousel.addEventListener('focusin', function() {
+      featureAutoPaused = true;
+      clearFeatureAutoplay();
+    });
+    carousel.addEventListener('focusout', function() {
+      featureAutoPaused = false;
+      scheduleAutoplay();
+    });
+    if (!featureVisibilityBound && typeof document !== 'undefined' && document.addEventListener) {
+      featureVisibilityBound = true;
+      document.addEventListener('visibilitychange', function() {
+        if (document.hidden) clearFeatureAutoplay();
+        else if (!featureAutoPaused) renderFeatureCarousel();
+      });
+    }
+    scheduleAutoplay();
+  }
+}
+
 function buildBrowseCard(game) {
   const art = '<span class="party-art pending-art" aria-hidden="true" data-cover="' + game.id + '"></span>';
   const displayName = window.PartyMode ? PartyMode.gameName(game.id, game.name, activeMode) : game.name;
   const title = '<strong>' + escapeHtml(displayName) + '</strong>';
   const modeQuery = '?mode=' + encodeURIComponent(activeMode);
   const cardMeta = activeMode === 'couple' ? (game.vibe || '') : (game.players || '');
-  if (game.id === 'partyludo') {
-    return '<div class="party-card party-feature">' + art +
-      '<div><small>' + escapeHtml(cardMeta) + '</small>' + title +
-      (__isMobileData ? '' : '<button class="party-cta" data-game="partyludo">联机开房</button>') +
-      '<a class="party-cta" href="/party-ludo.html' + modeQuery + '">同屏轮玩</a></div></div>';
-  }
   const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
   const cover = iconGames.has(game.id)
     ? '<span class="mono-dice" aria-hidden="true">' + escapeHtml(game.icon) + '</span>' :
@@ -427,7 +669,7 @@ function buildBrowseCard(game) {
   return '<div class="party-card party-plane">' + cover +
     title + '<small>' + escapeHtml(cardMeta) + '</small>' +
     (__isMobileData ? '' : '<button data-game="' + game.id + '">联机开房</button>') +
-    '<a href="/' + page + '.html' + modeQuery + '">同屏轮玩</a></div>';
+    '<a href="/' + page + '.html' + modeQuery + '&fresh=1">同屏轮玩</a></div>';
 }
 
 // The floating button names the game it will open, so a tap is never a surprise
@@ -690,6 +932,7 @@ function syncCountSelection(animate) {
 }
 
 function renderCatalog(opts) {
+  renderFeatureCarousel();
   const filtered = catalog.filter(matches);
   const countEl = document.getElementById('gameCount');
   if (countEl) {
@@ -716,6 +959,7 @@ function renderCatalog(opts) {
   grid.querySelectorAll('a[href]').forEach(link => {
     link.onclick = event => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      try { sessionStorage.setItem('gn_local_fresh', '1'); } catch (e) {}
       if (!PartyUI.begin('正在进入游戏')) event.preventDefault();
     };
   });
@@ -842,9 +1086,19 @@ function createRoom(gameId = selectedGame) {
   // Allowed on mobile data too: the room lives on this device's own server, so solo/AI play works.
   const ws = roomSocket();
   if (!ws) return;
+  const profile = GNSession.getProfile();
   ws.onopen = function() {
     releaseOldSeat(ws, null);
-    ws.send(JSON.stringify({ type: 'create_room', data: { game: gameId, mode: activeMode, lang: window.__ACTIVE_LANG || 'zh' } }));
+    ws.send(JSON.stringify({
+      type: 'create_room',
+      data: {
+        game: gameId,
+        mode: activeMode,
+        lang: window.__ACTIVE_LANG || 'zh',
+        ...(profile.name && { name: profile.name }),
+        ...(profile.avatar && { avatar: profile.avatar }),
+      }
+    }));
   };
   ws.onmessage = function(e) {
     const msg = JSON.parse(e.data);
@@ -852,7 +1106,6 @@ function createRoom(gameId = selectedGame) {
       if (['couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'greenhat'].includes(msg.game)) return openCoupleBoard(ws, msg);
       GNSession.set({ roomId: msg.roomId, playerIndex: msg.playerIndex, game: msg.game, resumeToken: msg.resumeToken });
       rememberLastGame(msg.game);
-      GNSession.sendProfile(ws); // new seat: apply the remembered name / avatar
       ws.close();
       goToRoom(true, msg.mode || activeMode);
     } else if (msg.type === 'error') {
@@ -886,6 +1139,7 @@ function createRandomRoom() {
   const candidates = pool.map(function(g) { return g.id; });
   if (!candidates.length) return;
   const excludeGame = getLastRandomGame();
+  const profile = GNSession.getProfile();
   const ws = roomSocket();
   if (!ws) return;
   ws.onopen = function() {
@@ -897,7 +1151,9 @@ function createRandomRoom() {
         candidates: candidates,
         excludeGame: excludeGame || undefined,
         mode: activeMode,
-        lang: window.__ACTIVE_LANG || 'zh'
+        lang: window.__ACTIVE_LANG || 'zh',
+        ...(profile.name && { name: profile.name }),
+        ...(profile.avatar && { avatar: profile.avatar }),
       }
     }));
   };
@@ -908,7 +1164,6 @@ function createRandomRoom() {
       if (['couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'greenhat'].includes(msg.game)) return openCoupleBoard(ws, msg);
       GNSession.set({ roomId: msg.roomId, playerIndex: msg.playerIndex, game: msg.game, resumeToken: msg.resumeToken });
       rememberLastGame(msg.game);
-      GNSession.sendProfile(ws);
       ws.close();
       goToRoom(true, msg.mode || activeMode);
     } else if (msg.type === 'error') {
@@ -952,10 +1207,21 @@ function joinRoom(code, replace = true) {
     }
   } catch {}
   const resumeToken = boardToken || (saved?.roomId === code ? saved.resumeToken : undefined);
+  const profile = GNSession.getProfile();
   const ws = roomSocket();
   if (!ws) return;
   ws.onopen = function() {
-    ws.send(JSON.stringify({ type: 'join_room', data: { roomId: code, resumeToken, invite: true, lang: window.__ACTIVE_LANG || 'zh' } }));
+    ws.send(JSON.stringify({
+      type: 'join_room',
+      data: {
+        roomId: code,
+        resumeToken,
+        invite: true,
+        lang: window.__ACTIVE_LANG || 'zh',
+        ...(profile.name && { name: profile.name }),
+        ...(profile.avatar && { avatar: profile.avatar }),
+      }
+    }));
   };
   ws.onmessage = function(e) {
     const msg = JSON.parse(e.data);
@@ -970,7 +1236,6 @@ function joinRoom(code, replace = true) {
       if (!msg.tabGuest) releaseOldSeat(ws, code);
       GNSession.set({ roomId: msg.roomId, playerIndex: msg.playerIndex, game: msg.game, resumeToken: msg.resumeToken });
       rememberLastGame(msg.game);
-      if (!msg.tabGuest && msg.resumeToken !== resumeToken) GNSession.sendProfile(ws);
       ws.close();
       goToRoom(replace, msg.mode || activeMode);
     } else if (msg.type === 'kicked') {

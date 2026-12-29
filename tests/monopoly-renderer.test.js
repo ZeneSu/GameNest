@@ -451,3 +451,128 @@ test('monopoly deed: a tap opens it, a second tap closes it, and player names ar
   canvas.listeners.click.forEach((fn) => fn({ clientX: x, clientY: h - 5 }));
   assert.equal(deed(), undefined, 'same space again closes it');
 });
+
+test('couplemono renderer & CSS: Monopoly deed tiles, owned house SVG, pip die center, asset cards, and clean swap naming', () => {
+  const cmCss = fs.readFileSync(path.join(__dirname, '..', 'public/couplemono.css'), 'utf8');
+  const cmCards = require('../public/js/couplemono-cards');
+  const CoupleMono = require('../public/js/couplemono');
+  const PartyMode = require('../public/js/party-mode');
+
+  function runCoupleMono(mode, rollDie = 4) {
+    let navTitle = { textContent: '绿帽大富翁 · 情侣版' };
+    const root = {
+      innerHTML: '',
+      querySelector(sel) {
+        if (sel === '#count') return { value: '2' };
+        if (sel === '#nickname') return { value: '小星' };
+        if (sel === '#color') return { value: '哑金' };
+        if (sel === '#adult') return { checked: true };
+        if (sel === '#willing') return { checked: true };
+        if (sel === '#level') return { value: '2' };
+        if (sel === '#tileDetails') return { innerHTML: '' };
+        return null;
+      },
+      querySelectorAll() { return []; },
+      replaceChildren() { this.innerHTML = ''; },
+    };
+    const status = { textContent: '' };
+    const freeze = { disabled: false, hidden: true };
+    const navLink = { hidden: false };
+    let sent = [];
+    let socketInst = null;
+    class FakeWS {
+      constructor() { this.readyState = 1; socketInst = this; }
+      send(payload) { sent.push(JSON.parse(payload)); }
+      close() {}
+    }
+    FakeWS.OPEN = 1;
+    FakeWS.CONNECTING = 0;
+
+    const ctx = {
+      CoupleMono,
+      CoupleMonoCards: cmCards,
+      PartyMode,
+      PartyUI: {
+        avatar: () => '<i class="av"></i>',
+        avatarLabel: (_i, _n, l) => l,
+        range: () => '2-4人',
+        bindBoard() {},
+        syncBoardSwitch() {},
+      },
+      URLSearchParams,
+      WebSocket: FakeWS,
+      sessionStorage: { getItem: () => 'tok-1', removeItem() {} },
+      location: { search: `?room=123456&mode=${mode}`, protocol: 'http:', host: 'localhost', origin: 'http://localhost', pathname: '/couplemono.html', hash: '' },
+      history: { state: null, replaceState() {} },
+      document: {
+        title: '绿帽大富翁 · 情侣版 | 烛光小聚',
+        hidden: false,
+        getElementById: (id) => ({ board: root, status, freeze }[id] || null),
+        querySelector: (sel) => (sel === 'nav strong' || sel === 'body > nav strong' ? navTitle : sel === 'nav a' ? navLink : null),
+        addEventListener() {},
+      },
+      setTimeout() { return 1; },
+      clearTimeout() {},
+      addEventListener() {},
+    };
+    ctx.window = ctx;
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public/js/renderers/couplemono.js'), 'utf8'), ctx);
+
+    const state = CoupleMono.createState();
+    state._mode = mode;
+    CoupleMono.addSeat(state, 0);
+    CoupleMono.addSeat(state, 1);
+    state.players[0].ready = true;
+    state.players[1].ready = true;
+    state.players[0].position = 1;
+    state.players[1].position = 3;
+    state.owners[1] = 0;
+    state.phase = 'rolling';
+    state.currentPlayer = 0;
+    state.die = rollDie;
+    state.notice = '掷出 ' + rollDie;
+
+    socketInst.onmessage({
+      data: JSON.stringify({
+        type: 'room_joined',
+        playerIndex: 0,
+        mode,
+        state: CoupleMono.playerView(state, 0),
+      }),
+    });
+    return { html: root.innerHTML, title: ctx.document.title, navTitle: navTitle.textContent };
+  }
+
+  // 1. Couple mode board structure
+  const couple = runCoupleMono('couple', 5);
+  assert.match(couple.html, /class="ring"/);
+  assert.equal((couple.html.match(/data-tile="\d+"/g) || []).length, 24, '24-tile Monopoly ring');
+  assert.equal((couple.html.match(/class="tile-band"/g) || []).length, 12, '12 deed tiles with top color bands');
+  assert.equal((couple.html.match(/tile-corner/g) || []).length, 4, '4 distinct corner tiles');
+  assert.match(couple.html, /class="tile-owner color0"[\s\S]*?<svg class="tile-house"/, 'owned property shows owner color badge + house SVG');
+  assert.match(couple.html, /<small class="tile-price">¥120<\/small>/, 'unowned property displays price');
+  assert.match(couple.html, /lit tile-current/, 'current player tile is highlighted');
+  assert.match(couple.html, /<strong class="center-title">心动大富翁<\/strong>/);
+  assert.equal((couple.html.match(/<circle class="die-pip/g) || []).length, 5, 'die face renders 5 SVG circle pips for roll=5');
+  assert.match(couple.html, /class="center-chips"[\s\S]*?筹码 <b>¥1000<\/b>/);
+  assert.match(couple.html, /class="player asset-card active"/, 'current player asset card highlighted');
+  assert.match(couple.html, /class="asset-turn-pill">当前回合</);
+  assert.match(couple.html, /<i class="deed-dot group0"><\/i>/, 'owned deed group dot shown on asset card');
+
+  // 2. Multiplayer (swap) mode never displays 绿帽 or 情侣版
+  const swap = runCoupleMono('swap', 6);
+  assert.match(swap.html, /<strong class="center-title">派对大富翁<\/strong>/);
+  assert.equal((swap.html.match(/<circle class="die-pip/g) || []).length, 6, 'die face renders 6 SVG circle pips for roll=6');
+  assert.doesNotMatch(swap.html, /绿帽|情侣版/);
+  assert.doesNotMatch(swap.title, /绿帽|情侣版/);
+  assert.doesNotMatch(swap.navTitle, /绿帽|情侣版/);
+
+  // 3. CSS checks: distinct 4 group colors, deed body, 375px media query, light theme
+  for (let g = 0; g < 4; g++) {
+    assert.match(cmCss, new RegExp(`--cm-group${g}:`));
+    assert.match(cmCss, new RegExp(`\\.group${g}\\s+\\.tile-band`));
+  }
+  assert.match(cmCss, /--cm-tile-bg:/);
+  assert.match(cmCss, /@media \(max-width:\s*390px\)/);
+  assert.match(cmCss, /:root\[data-theme="light"\][\s\S]*?--cm-tile-bg:/);
+});

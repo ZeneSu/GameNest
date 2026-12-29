@@ -172,10 +172,10 @@
   window.addEventListener('pagehide', hideCard);
   document.addEventListener('visibilitychange', hideCard);
 
-  function clearBoard(message) {
+  function clearBoard(message, preserveDraft = false) {
     board.replaceChildren();
     view = null;
-    draftText = '';
+    if (!preserveDraft) draftText = '';
     freeze.hidden = true;
     PartyUI.end();
     status.textContent = message;
@@ -195,13 +195,19 @@
     });
   };
 
+  let retryTimer = null;
+  let lastDraftRound = null;
+  let hasJoinedOnce = false;
   function connect() {
     if (PartyUI.redirecting) return;
+    if (retryTimer && typeof clearTimeout === 'function') clearTimeout(retryTimer);
+    retryTimer = null;
+    if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) return;
     let token;
     try { token = sessionStorage.getItem('redline-' + room); } catch {}
     if (room !== null && (!/^\d{6}$/.test(room) || !token)) return clearBoard('无法恢复座位，请检查会话存储。');
     let joined = false;
-    PartyUI.begin('正在连接房间');
+    if (!hasJoinedOnce) PartyUI.begin('正在连接房间');
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
     socket.onopen = () => room === null
       ? send('create_room', { game: 'redline', shared: true, mode: activeMode, lang: 'zh' })
@@ -244,6 +250,7 @@
       }
       if (['room_created', 'room_joined'].includes(msg.type)) {
         joined = true;
+        hasJoinedOnce = true;
         seat = msg.playerIndex;
         if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) {
           activeMode = msg.mode;
@@ -260,9 +267,12 @@
       if (msg.state) {
         if (document.activeElement?.id === 'draft' && view?.revision === msg.state.revision &&
             msg.state.mine && !msg.state.handoff && freezeRevision === null) return;
-        const sameDraftRound = view?.round === msg.state.round &&
-          ['draft', 'frozen'].includes(view.phase) && ['draft', 'frozen'].includes(msg.state.phase);
+        const prevRound = view?.round ?? lastDraftRound;
+        const sameDraftRound = prevRound === msg.state.round &&
+          (!view || ['draft', 'frozen'].includes(view.phase)) && ['draft', 'frozen'].includes(msg.state.phase);
         if (!sameDraftRound || (msg.state.phase === 'draft' && !msg.state.handoff && !msg.state.mine)) draftText = '';
+        if (['draft', 'frozen'].includes(msg.state.phase)) lastDraftRound = msg.state.round;
+        else lastDraftRound = null;
         view = msg.state;
         if (view.frozenBy !== null || view.phase === 'ended') freezeRevision = null;
         concealed = !!view.mine && (concealed || msg.type === 'room_joined' || document.hidden);
@@ -281,9 +291,11 @@
       }
     };
     socket.onclose = () => {
-      if (!PartyUI.entering) clearBoard('连接中断，正在重连…');
-      setTimeout(connect, 1200);
+      if (!PartyUI.entering) clearBoard('连接中断，正在重连…', true);
+      retryTimer = setTimeout(connect, 1200);
     };
   }
+  window.addEventListener('online', connect);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) connect(); });
   connect();
 })();

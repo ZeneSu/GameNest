@@ -28,7 +28,13 @@ function syncRoom(room, broadcast) {
   const seats = new Set();
   for (const [socket, info] of room.players) {
     seats.add(info.index);
-    if (!rules.player(state, info.index)) rules.addSeat(state, info.index);
+    if (!rules.player(state, info.index)) {
+      rules.addSeat(state, info.index);
+      const added = rules.player(state, info.index);
+      if (added && typeof info.name === 'string' && info.name.trim() && !/^Player \d+$/.test(info.name)) {
+        added.name = info.name.trim();
+      }
+    }
     rules.player(state, info.index).connected = socket.readyState === 1 && !info.disconnectedAt;
   }
   for (const p of state.players) {

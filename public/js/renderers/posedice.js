@@ -56,6 +56,7 @@
   }
 
   function restore() {
+    const freshEntry = typeof PartyUI !== 'undefined' && typeof PartyUI.consumeFreshLocal === 'function' && PartyUI.consumeFreshLocal();
     let saved;
     try {
       saved = JSON.parse(localStorage.getItem(saveKey));
@@ -65,7 +66,11 @@
     if (![2, 3, 4].includes(saved?.count) || !PoseDice.tiers.includes(saved.cap)) return setup();
     roles = localRoles(saved.count);
     cap = saved.cap;
-    if (!validGame(saved.state, saved.count)) return setup();
+    if (freshEntry || saved.state?.winner !== null || !validGame(saved.state, saved.count)) {
+      state = null;
+      if (freshEntry || saved.state?.winner !== null) save();
+      return setup();
+    }
     state = saved.state;
     document.getElementById('pdFreeze').hidden = false;
     draw(false);
@@ -259,6 +264,7 @@
         }
       },
       onSafety(common) { setFrozen(common.frozen); },
+      onError() { pendingRevision = null; },
       onReturnToLobby() { root = state = null; pendingRoll = false; pendingRevision = null; },
     });
   }
