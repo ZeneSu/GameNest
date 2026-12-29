@@ -744,7 +744,7 @@ function checkWaiting(room) {
   if (room._waitState !== room.state) { room._waitState = room.state; room._waitSince = new Map(); room._patient = new Set(); }
   const gameMod = gameRegistry[room.game];
   // A frozen player cannot move. Reset idle clocks while retaining disconnect handoff above.
-  const frozen = room.common.frozenBy || (['permission', 'ledgeraffair', 'redline', 'greenhat'].includes(room.game) && room.state?.frozenBy != null);
+  const frozen = room.common.frozenBy || (['permission', 'ledgeraffair', 'redline', 'greenhat', 'adventure'].includes(room.game) && room.state?.frozenBy != null);
   const waited = frozen ? [] : waitedSeats(room, gameMod);
   const since = room._waitSince;
   for (const i of since.keys()) if (!waited.some((w) => w.info.index === i)) since.delete(i);
@@ -947,6 +947,7 @@ function swapMatchSeats(room) {
 }
 
 function broadcastGameView(room, msgType) {
+  if (room.game === 'adventure' && room.state) room.adventureRevision = room.state.revision;
   const t = msgType || 'game_state';
   const gameMod = gameRegistry[room.game];
   const players = roomPlayersList(room);
@@ -975,8 +976,16 @@ function isYourTurn(room, gameMod, index) {
   return false;
 }
 
+function adventureCap(room) {
+  return ['light', 'medium', 'heavy'].indexOf(common.effectiveCap(room)) + 1;
+}
+
 function applyRuntimeState(room, totalPlayers) {
   const s = room.state;
+  if (room.game === 'adventure') {
+    s.revision = room.adventureRevision || 0;
+    s._maxLevel = adventureCap(room);
+  }
   const roomMode = PartyMode.normalize(room.mode, PartyMode.DEFAULT_MODE);
   s._mode = roomMode;
   if (room.deckHistory) PartyDeck.bindState(s, room.deckHistory);
@@ -1514,6 +1523,7 @@ function compactSeats(room) {
 
 // Drop a human seat. Returns false when that emptied (and deleted) the room.
 function removeSeat(room, roomId, ws, info) {
+  if (room.game === 'adventure' && room.common.frozenBy === info) room.common.frozenBy = null;
   room.players.delete(ws);
   room.readyPlayers.delete(info.index);
   if (room.players.size === 0) {
@@ -1523,7 +1533,7 @@ function removeSeat(room, roomId, ws, info) {
   }
   const hostLeft = room.hostWS === ws;
   if (hostLeft) room.hostWS = pickNewHost(room);
-  if (room.game === 'crown' && room.phase !== 'playing') compactSeats(room);
+  if (['crown', 'adventure'].includes(room.game) && room.phase !== 'playing') compactSeats(room);
   if (hostLeft) broadcastHostChanged(room);
   return true;
 }
@@ -1612,6 +1622,7 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
     const wasRunning = isGameRunning(room) && !info.spectator;
     const hostLeft = room.hostWS === ws;
     if (!removeSeat(room, roomId, ws, info)) return;
+    if (room.game === 'adventure' && wasRunning) room.common.frozenBy = null;
     if (room.game === 'couplemono') return gameRegistry[room.game].syncRoom(room, broadcastGameView);
     if (LAUNCHED_GAMES.has(room.game)) broadcastCommon(room);
     if (room.game === 'greenhat' && room.phase === 'lobby') {
@@ -1814,8 +1825,25 @@ wss.on('connection', (ws) => {
     if (typeof type === 'string' && type.startsWith('common:')) {
       if (!currentRoom) return;
       const prevCap = common.effectiveCap(currentRoom);
+      if (currentRoom.game === 'adventure' && type === 'common:freeze' &&
+          (currentRoom.state?.frozenBy != null || !isGameRunning(currentRoom))) {
+        return ws.send(JSON.stringify({ type: 'common:error', code: 'ERR_COMMON_ACTION' }));
+      }
       const code = common.update(currentRoom, ws, type, data || {});
       if (code) return ws.send(JSON.stringify({ type: 'common:error', code }));
+      if (currentRoom.game === 'adventure') {
+        if (['common:set_count', 'common:set_preset'].includes(type)) {
+          compactSeats(currentRoom);
+          currentRoom.options.count = currentRoom.common.target ?? null;
+          broadcastRoom(currentRoom, { type: 'room_update', phase: currentRoom.phase,
+            players: roomPlayersList(currentRoom), options: currentRoom.options });
+        }
+        if (isGameRunning(currentRoom) && gameRegistry.adventure.syncBoundary(currentRoom.state,
+            adventureCap(currentRoom), currentRoom.common.frozenBy?.index ?? null)) {
+          broadcastGameView(currentRoom);
+          scheduleBotMove(currentRoom);
+        }
+      }
       // A vacant low seat can leave a player outside the newly selected table.
       if (currentRoom.game === 'crown' && type === 'common:set_count') compactSeats(currentRoom);
       if (['partyludo', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(currentRoom.game) && currentRoom.phase === 'playing' &&
@@ -2017,7 +2045,7 @@ wss.on('connection', (ws) => {
         targetWS.send(JSON.stringify({ type: 'kicked', reason: serverT(currentRoom, 'kicked_by_host') }));
         setTimeout(() => { try { targetWS.close(); } catch (e) {} }, 120);
       }
-      if (currentRoom.game === 'crown') {
+      if (['crown', 'adventure'].includes(currentRoom.game)) {
         compactSeats(currentRoom);
         broadcastCommon(currentRoom);
       }
@@ -2064,7 +2092,7 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'error', code: 'ROOM_NOT_FOUND', message: serverT(currentRoom, 'room_not_found') }));
         return;
       }
-      if (['couplemono', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'coupleundercover', 'greenhat'].includes(data.game) && room.game !== data.game) {
+      if (['adventure', 'couplemono', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'coupleundercover', 'greenhat'].includes(data.game) && room.game !== data.game) {
         return ws.send(JSON.stringify({ type: 'error', message: '原房间已失效。' }));
       }
       if (currentRoom && currentRoom !== room) leaveCurrentRoom();
@@ -2453,6 +2481,12 @@ wss.on('connection', (ws) => {
       if (['ledgeraffair', 'redline'].includes(currentRoom.game) && key === 'level' && value !== (currentRoom.options.level ?? 1)) {
         currentRoom.readyPlayers.clear();
       }
+      if (currentRoom.game === 'adventure' && key === 'count') {
+        if (!Number.isInteger(value) || common.update(currentRoom, ws, 'common:set_count', { count: String(value) })) {
+          return ws.send(JSON.stringify({ type: 'error', message: '人数须为 2–8 人，且不能少于当前人数。' }));
+        }
+        compactSeats(currentRoom);
+      }
       currentRoom.options[key] = value;
       if (key === 'isPrivate') currentRoom.isPrivate = !!value;
       broadcastRoom(currentRoom, {
@@ -2562,7 +2596,7 @@ wss.on('connection', (ws) => {
       const gameMod = gameRegistry[currentRoom.game];
       if (!gameMod) return;
       const playerInfo = currentRoom.players.get(ws);
-      if (!playerInfo || (currentRoom.game === 'coupleundercover' && playerInfo.disconnectedAt)) return;
+      if (!playerInfo || (['coupleundercover', 'adventure'].includes(currentRoom.game) && playerInfo.disconnectedAt)) return;
       if (playerInfo.spectator) {
         ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'spectator_wait'), code: 'spectator_wait' }));
         return;
@@ -2590,8 +2624,12 @@ wss.on('connection', (ws) => {
             (!target || !!target.disconnectedAt || idle);
           err = gameMod.handleMove(data, currentRoom.state, playerInfo.index, allowed);
           if (!err) currentRoom._waitSince?.delete(actor);
-        } else if (['couplequiz', 'coupleundercover'].includes(currentRoom.game)) {
+        } else if (['couplequiz', 'coupleundercover', 'adventure'].includes(currentRoom.game)) {
           err = gameMod.handleMove(data, currentRoom.state, playerInfo.index, ws === currentRoom.hostWS);
+          if (currentRoom.game === 'adventure' && err?.replay) {
+            return ws.send(JSON.stringify({ type: 'game_state', state: viewFor(currentRoom, playerInfo.index),
+              clientActionId: data.clientActionId, appliedRevision: err.replay, players: roomPlayersList(currentRoom) }));
+          }
         } else if (['partyludo', 'peachslots', 'posedice', 'lovedice', 'partywheel'].includes(currentRoom.game)) {
           err = gameMod.handleMove(data, currentRoom.state, playerInfo.index, common.effectiveCap(currentRoom));
         } else err = gameMod.handleMove(data, currentRoom.state, playerInfo.index);
@@ -2662,6 +2700,9 @@ wss.on('connection', (ws) => {
         return;
       }
       const totalPlayers = countSeats(currentRoom);
+      if (currentRoom.game === 'adventure' && currentRoom.state.phase !== 'finished') {
+        return ws.send(JSON.stringify({ type: 'error', message: '请在本局结束后再来一局。' }));
+      }
       if (currentRoom.game === 'coupleundercover') {
         const error = currentRoom.state.phase !== 'over' || currentRoom.state.task
           ? 'coupleundercover_restart'
@@ -2813,13 +2854,14 @@ wss.on('connection', (ws) => {
       }
       currentRoom.phase = 'lobby';
       currentRoom.common.started = false;
+      if (currentRoom.game === 'adventure') currentRoom.common.frozenBy = null;
       currentRoom.readyPlayers = new Set();
       currentRoom.state = null;
       clearAllRoomTimers(currentRoom);
       seatSpectators(currentRoom);
       // Back in the waiting room a stand-in has nothing to keep: free the seat for a person
       for (const [index, bot] of currentRoom.bots) if (bot.standIn) currentRoom.bots.delete(index);
-      if (currentRoom.game === 'crown') {
+      if (['crown', 'adventure'].includes(currentRoom.game)) {
         compactSeats(currentRoom);
         broadcastCommon(currentRoom);
       }
