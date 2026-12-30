@@ -72,7 +72,7 @@ test('live Ghost Card keeps scores and names across departure, restart, replacem
   if (round2.state.phase === 'over') expected[round2.state.winner]++; // opening pairs may finish a round
   assert.deepEqual(round2.state.scores, expected);
   assert.deepEqual(round2.state.seatNames, settled.seatNames.filter((_, i) => i !== leavingIndex));
-  await request(host, 'return_to_room', {}, 'room_update');
+  await request(host, 'return_to_room', round2.state.phase === 'over' ? { regroup: true } : {}, 'room_update');
   const newcomer = await connect();
   const joined = await request(newcomer, 'join_room', { roomId: created.roomId, name: departed.name }, 'room_joined');
   await request(remaining, 'player_ready', {}, 'room_update');

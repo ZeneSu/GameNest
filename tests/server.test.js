@@ -296,3 +296,79 @@ test('adventure personal result returns preserve the other clients and room unti
   assert.equal(restart.state.phase, 'setup');
   assert.equal((await next).state.phase, 'setup');
 });
+
+test('finished Peach Slots: return and reopen are seat-local across reconnect; only host starts the next game', { timeout: 30000 }, async t => {
+  const { connect, request, receive } = await startServer(t);
+  const host = await connect(), guest = await connect();
+  const room = await request(host, 'create_room', { game: 'peachslots', mode: 'swap' }, 'room_created');
+  const roomId = room.roomId;
+  const joined = await request(guest, 'join_room', { roomId, name: '乙' }, 'room_joined');
+  await request(guest, 'player_ready', {}, 'room_update');
+  let { state } = await request(host, 'start_game', {}, 'game_started');
+  // Play the public actions to 100, with or without a swap/bonus reel.
+  while (state.winner == null) {
+    const actor = [host, guest][state.currentPlayer];
+    const move = action => {
+      const advanced = receive(actor, 'game_state', state.revision);
+      actor.send(JSON.stringify({ type: 'game_move', data: { action, revision: state.revision } }));
+      return advanced;
+    };
+    ({ state } = await move('spin'));
+    if (state.task.swap) ({ state } = await move('confirm_swap'));
+    ({ state } = await move('complete'));
+  }
+  const score = state.scores;
+  const requested = receive(host, 'restart_requested');
+  await request(guest, 'request_restart', {}, 'restart_request_sent');
+  assert.equal((await requested).by, '乙');
+  const inbox = [];
+  host.on('message', raw => inbox.push(JSON.parse(raw)));
+  assert.equal((await request(guest, 'return_to_room', {}, 'result_room')).open, true);
+  await request(host, 'heartbeat', {}, 'heartbeat_ack');
+  assert.ok(!inbox.some(m => m.type === 'result_room' || m.phase === 'lobby'));
+  assert.equal((await request(host, 'return_to_room', { personal: true }, 'result_room')).open, true);
+  // Guest regroup cannot discard the table's results, even if sent by an old or stale UI.
+  guest.send(JSON.stringify({ type: 'return_to_room', data: { regroup: true } }));
+  await request(guest, 'heartbeat', {}, 'heartbeat_ack');
+  assert.ok(!inbox.some(m => m.phase === 'lobby'));
+  assert.equal((await request(host, 'view_result', {}, 'result_room')).open, false);
+  guest.close(); await once(guest, 'close');
+  const back = await connect();
+  const rejoined = await request(back, 'join_room', { roomId, resumeToken: joined.resumeToken }, 'room_joined');
+  assert.equal(rejoined.personalResultRoom, true);
+  assert.deepEqual(rejoined.state.scores, score);
+  assert.equal(rejoined.phase, 'playing');
+  const hostRejoin = await request(host, 'join_room', { roomId, resumeToken: room.resumeToken }, 'room_joined');
+  assert.deepEqual(hostRejoin.state.scores, score);
+  assert.equal(hostRejoin.personalResultRoom, undefined);
+
+  // Requesting/removing the personal view never starts a new game. Actual host
+  // restart clears every viewer's preference, including clients still in that view.
+  const guestNext = receive(back, 'game_state');
+  const next = await request(host, 'game_restart', {}, 'game_state');
+  assert.equal(next.state.winner, null);
+  assert.deepEqual(next.state.scores, [0, 0]);
+  assert.equal((await guestNext).personalResultRoom, undefined);
+  host.send(JSON.stringify({ type: 'return_to_room', data: { personal: true } }));
+  host.send(JSON.stringify({ type: 'return_to_room', data: { regroup: true } }));
+  assert.equal((await request(host, 'join_room', { roomId, resumeToken: room.resumeToken }, 'room_joined')).phase, 'playing');
+});
+
+test('auction host return preserves guest settlement and only explicit host regroup clears the table', { timeout: 15000 }, async t => {
+  const { connect, request, receive } = await startServer(t);
+  const host = await connect(), guest = await connect();
+  const { roomId } = await request(host, 'create_room', { game: 'desireauction', mode: 'swap' }, 'room_created');
+  const join = await request(guest, 'join_room', { roomId }, 'room_joined');
+  await request(guest, 'player_ready', {}, 'room_update');
+  let { state } = await request(host, 'start_game', {}, 'game_started');
+  ({ state } = await request(host, 'game_move', { action: 'freeze', revision: state.revision }, 'game_state'));
+  ({ state } = await request(host, 'game_move', { action: 'end', revision: state.revision }, 'game_state'));
+  assert.equal(state.phase, 'finished');
+  assert.equal((await request(host, 'return_to_room', {}, 'result_room')).open, true);
+  const guestView = await request(guest, 'join_room', { roomId, resumeToken: join.resumeToken }, 'room_joined');
+  assert.equal(guestView.personalResultRoom, undefined);
+  assert.deepEqual(guestView.state, state);
+  const regroupped = receive(guest, 'room_update');
+  await request(host, 'return_to_room', { regroup: true }, 'room_update');
+  assert.equal((await regroupped).phase, 'lobby');
+});

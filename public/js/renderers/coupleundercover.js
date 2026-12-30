@@ -358,10 +358,13 @@
   window.addEventListener('blur', conceal);
   window.addEventListener('pagehide', conceal);
   document.addEventListener('visibilitychange', () => { if (document.hidden) conceal(); });
-  if (local) restore();
-  else {
+  if (local) {
+    if (typeof PartyUI !== 'undefined') PartyUI.guardLocalLobbyExit?.(() => table && (table.winner === null || table.task), save);
+    restore();
+  } else {
     window.gameRenderers = window.gameRenderers || new Map();
     window.gameRenderers.set('coupleundercover', {
+      showRules() { PartyUI.dialog('谁是卧底 · 规则', rules); },
       render(next, container, seat) {
         const changed = view?.revision !== next.revision || me !== seat;
         const focusStage = changed && container.contains(document.activeElement);

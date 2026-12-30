@@ -423,6 +423,22 @@ const PartyUI = (() => {
     };
   }
 
+  // Only same-screen renderers register this. Capture dynamic board, header and
+  // pause-dialog exits before an old handler can navigate or cancel a move.
+  function guardLocalLobbyExit(active, save) {
+    document.addEventListener('click', event => {
+      const exit = event.target.closest?.('a[href="/"], a[href="/?mode=couple"], a[href="/?mode=swap"], button[data-ui="leave"]');
+      if (!exit || event.defaultPrevented || !active()) return;
+      if (exit.tagName === 'A' && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || exit.target === '_blank')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dialog('返回大厅', '本局尚未结束。返回大厅会保留进度，再次选择同一模式的同屏游戏即可继续。', () => {
+        save?.();
+        location.assign(PartyMode.withMode('/', PartyMode.readMode()));
+      }, true);
+    }, true);
+  }
+
   function consumeFreshLocal() {
     let fresh = false;
     try {
@@ -445,6 +461,48 @@ const PartyUI = (() => {
       }
     } catch {}
     return fresh;
+  }
+
+  // A small personal waiting room, separate from the table's actual lobby.
+  // Only the server acknowledges entry; it also restores this preference to
+  // the same resumed seat and clears it when the host actually starts a round.
+  function bindResultRoom(socket, standalone = false) {
+    let modal, id, seat, host = false;
+    const send = (type, data) => {
+      if (socket.readyState !== WebSocket.OPEN) return notice('正在重连，请稍后再试');
+      socket.send(JSON.stringify({ type, data }));
+    };
+    function close() { if (modal) { modal.remove(); modal = null; } }
+    function open() {
+      if (!modal) {
+        modal = document.createElement('dialog');
+        modal.className = 'party-dialog party-result-room';
+        modal.setAttribute('aria-label', '个人等待房');
+        modal.innerHTML = '<h2></h2><p>你已返回房间，其他玩家仍可查看本局结算。</p><div class="party-result-actions"><button data-view>查看本局结算</button><button data-next>再来一局</button><button data-regroup>全员返回等待房</button></div>';
+        modal.querySelector('h2').textContent = '房间 ' + id;
+        modal.querySelector('[data-view]').onclick = () => send('view_result');
+        modal.querySelector('[data-next]').onclick = () => send('game_restart');
+        modal.querySelector('[data-regroup]').onclick = () => send('return_to_room', { regroup: true });
+        modal.oncancel = e => { e.preventDefault(); send('view_result'); };
+        document.body.append(modal);
+        modal.showModal();
+      }
+      modal.querySelector('[data-next]').hidden = !host || standalone;
+      modal.querySelector('[data-regroup]').hidden = !host;
+    }
+    socket.addEventListener('message', event => {
+      const m = JSON.parse(event.data);
+      if (m.roomId) id = m.roomId;
+      if (Number.isInteger(m.playerIndex)) seat = m.playerIndex;
+      if (m.players) host = m.players.some(p => !p.isBot && p.index === seat && p.isHost);
+      if (m.type === 'host_changed') host = m.hostIndex === seat;
+      if (m.type === 'result_room') return m.open ? open() : close();
+      if (m.personalResultRoom) return open();
+      if (['game_started', 'game_state', 'room_joined', 'game_switched', 'kicked', 'seat_replaced'].includes(m.type) ||
+          (m.type === 'room_update' && m.phase !== 'playing')) return close();
+      if (modal && (m.players || m.type === 'host_changed')) open();
+    });
+    socket.addEventListener('close', close);
   }
 
   let boardBound = false;
@@ -483,8 +541,8 @@ const PartyUI = (() => {
   window.addEventListener('pageshow', event => { if (event.persisted) end(); });
   return {
     redirecting, enterRoom, get entering() { return !!entry; },
-    consumeFreshLocal,
+    consumeFreshLocal, guardLocalLobbyExit,
     begin, end, notice, dialog, avatar, avatarLabel, range, countOptions, seatLabel, leaveHint,
-    SWITCH_GAMES, openSwitchGame, handleGameSwitched, syncBoardSwitch, bindBoard
+    bindResultRoom, SWITCH_GAMES, openSwitchGame, handleGameSwitched, syncBoardSwitch, bindBoard
   };
 })();

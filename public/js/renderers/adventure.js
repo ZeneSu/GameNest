@@ -1361,6 +1361,7 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) connect(); });
     connect();
   } else {
+    if (typeof PartyUI !== 'undefined') PartyUI.guardLocalLobbyExit?.(() => ['setup', 'playing'].includes(local.phase), saveLocal);
     restoreLocal();
   }
 })();

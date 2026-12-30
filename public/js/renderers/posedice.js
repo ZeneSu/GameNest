@@ -267,6 +267,7 @@
   }
 
   if (local) {
+    if (typeof PartyUI !== 'undefined') PartyUI.guardLocalLobbyExit?.(() => state?.winner === null, save);
     const pause = document.getElementById('pdPaused');
     document.getElementById('pdFreeze').onclick = () => {
       setFrozen(true);

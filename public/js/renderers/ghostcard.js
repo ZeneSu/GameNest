@@ -309,7 +309,7 @@
       location.href = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', currentMode()) : '/';
     };
     if (!table || table.winner !== null) return navigate();
-    const message = '当前对局尚未结束。返回大厅后如果重新开局，本局及累计比分将会清空。确定离开吗？';
+    const message = '当前对局尚未结束。返回大厅会保留本局及累计比分，再次选择同一模式的同屏游戏即可继续。';
     if (typeof PartyUI !== 'undefined' && typeof PartyUI.dialog === 'function') {
       PartyUI.dialog('离开抽鬼牌', message, navigate);
     } else if (typeof window.confirm === 'function' && window.confirm(message)) navigate();

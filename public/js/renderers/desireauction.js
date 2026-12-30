@@ -192,7 +192,7 @@
     const seatDecision = !frozen && offlineSeat !== null && isHost() && view.phase !== 'finished'
       ? `<section><p>${offlineSeat + 1} 号离线</p><div class="row">
         ${button('remove-active', '移除离线座位')}${button('wait', '继续等待', false, true)}</div></section>` : '';
-    const again = view.phase === 'finished' && isHost()
+    const again = view.phase === 'finished' && (room || isHost())
       ? `<section>${button('restart', local ? '再玩一局' : '返回房间', false, true)}</section>` : '';
     const content = frozen
       ? `<section><h1>已暂停</h1><p>拍品已隐藏。</p>${canResolve ? button('end', '和平结束', false, true) : ''}</section>`
@@ -264,7 +264,7 @@
       return updateLocal();
     }
     if (action === 'restart') {
-      if (room) return send('return_to_room');
+      if (room) return send('return_to_room', { personal: true });
       return resetLocal();
     }
     if (action === 'remove') return send('kick_player', { playerIndex: Number(target.dataset.seat) });
@@ -311,6 +311,7 @@
     let joined = false;
     status.textContent = hasJoinedOnce ? '连接中断，正在重连…' : '正在连接房间…';
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+    PartyUI.bindResultRoom?.(socket, true);
     PartyUI.bindBoard(socket, 'desireauction', room, {
       reconnecting: hasJoinedOnce,
       // Evaluate the current phase at click time: a paused or resumed seated

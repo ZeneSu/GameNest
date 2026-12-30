@@ -243,3 +243,41 @@ test('ghostcard waiting-room insufficient-player copy avoids AI prompt and adult
   assert.equal(active, trigger);
   assert.equal(listeners.size, 0);
 });
+
+test('same-screen lobby exit captures only an active exit; save and navigation require confirmation', () => {
+  let listener, modal, active = false, saves = 0, destination = null;
+  const node = { append() {} };
+  const document = {
+    addEventListener(type, fn, capture) { if (type === 'click' && capture === true) listener = fn; },
+    createElement(tag) {
+      if (tag !== 'dialog') return {};
+      return { setAttribute() {}, querySelector: () => node, remove() {}, showModal() { modal = this; } };
+    },
+    body: { append() {} },
+  };
+  const ui = runInNewContext(readFileSync(require.resolve('../public/js/party-ui.js'), 'utf8') + '\nPartyUI', {
+    document, window: { addEventListener() {} }, URLSearchParams,
+    location: { pathname: '/lovedice.html', search: '?mode=swap', assign(href) { destination = href; } },
+    PartyMode: { readMode: () => 'swap', withMode: (path, mode) => path + '?mode=' + mode },
+  });
+  ui.guardLocalLobbyExit(() => active, () => { saves++; });
+  function click(exit, mods = {}) {
+    let stopped = false, prevented = false;
+    listener({ target: { closest: () => exit }, preventDefault() { prevented = true; },
+      stopPropagation() { stopped = true; }, ...mods });
+    assert.equal(stopped, prevented);
+    return prevented;
+  }
+  const anchor = { tagName: 'A' };
+  assert.equal(click(anchor), false); // empty setup or finished game
+  active = true;
+  assert.equal(click(null), false); // e.g. rules, credits, pause, another game
+  assert.equal(click(anchor, { ctrlKey: true }), false);
+  assert.equal(click(anchor, { defaultPrevented: true }), false);
+  assert.equal(click(anchor), true);
+  modal.returnValue = 'cancel'; modal.onclose();
+  assert.equal(saves, 0); assert.equal(destination, null);
+  assert.equal(click({ tagName: 'BUTTON' }), true); // same-screen handoff / pause exit
+  modal.returnValue = 'confirm'; modal.onclose();
+  assert.equal(saves, 1); assert.equal(destination, '/?mode=swap');
+});

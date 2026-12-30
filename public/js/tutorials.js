@@ -1381,7 +1381,16 @@
 
   function showTutorial(gameType) {
     var t = getTutorials()[gameType];
-    if (!t) return;
+    if (!t) {
+      // Some party games own their rules in the renderer, including before start.
+      var renderer = window.gameRenderers?.get(gameType);
+      if (renderer?.showRules) {
+        // The menu option disappears on close. Restore focus to its persistent trigger.
+        if (document.activeElement?.closest('#gameMenuSheet')) document.getElementById('gameMenuBtn')?.focus({ preventScroll: true });
+        renderer.showRules();
+      }
+      return;
+    }
 
     ensureTutorialStyles();
     if (activeDemo) {

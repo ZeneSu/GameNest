@@ -170,3 +170,27 @@ test('online renderer displays historical round names after roster removal, not 
   assert.match(root.innerHTML, /乙.*猜 40/);
   assert.doesNotMatch(root.innerHTML, /玩家1|新玩家/);
 });
+
+test('online help works before the board exists and describes the same single-button guess as the board', () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const window = { roomCommon: { mode: 'swap', seats: [] } };
+  let help;
+  const ctx = {
+    window, document: { getElementById: () => null, createElement: () => ({}) },
+    PartyUI: { avatarLabel: (_i, _n, label) => label, dialog: (_title, content) => { help = content.innerHTML; } },
+    setTimeout, clearTimeout,
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/renderers/couplebomb'), 'utf8'), ctx);
+  const renderer = window.gameRenderers.get('couplebomb');
+  renderer.showRules();
+  assert.match(help, /确认猜数/);
+  assert.doesNotMatch(help, /双指|同屏/);
+  const board = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };
+  for (const seat of [0, 1]) {
+    renderer.render(game.playerView(start(67)), board, seat);
+    assert.ok(board.innerHTML.includes(help), 'waiting and playing rules must not drift');
+    assert.doesNotMatch(board.innerHTML, /双指|同屏/);
+    assert.equal(/data-action="guess" disabled/.test(board.innerHTML), seat !== 0);
+  }
+});

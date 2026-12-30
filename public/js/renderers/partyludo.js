@@ -68,7 +68,9 @@
   }
 
   function setFrozen(nextFrozen, persist = true) {
-    if (!local) return;
+    // A saved board can coexist with the setup editor. Only the visible
+    // running board can be paused; pause is never an implicit resume action.
+    if (!local || (nextFrozen && (settings.configuring || state?.phase !== 'play' || state.winner !== null))) return;
     frozen = !!nextFrozen;
     pauseCondition = frozen ? 'explicit_resume' : null;
     if (persist) save();
@@ -177,7 +179,9 @@
   function editPack(theme) {
     const mode = currentMode();
     const visibleLibrary = mode === 'couple' ? permittedThemes() : library;
-    const current = visibleLibrary.includes(theme) ? theme : (visibleLibrary[0] || { name: '', audience: 'common', tasks: [] });
+    // Couple mode returns filtered copies. Match by id; “new” is a blank
+    // draft, not an alias for the first built-in theme.
+    const current = visibleLibrary.find(t => t.id === theme?.id) || { name: '', audience: 'common', tasks: [] };
     const audienceChoices = mode === 'couple' ? { common: '通用' } : { common: '通用', ...rules.roles };
     const modal = dialog(`<h2>主题库</h2>
       <select aria-label="主题">${options(Object.fromEntries(visibleLibrary.map(t => [t.id, t.name])), current.id)}
@@ -190,7 +194,7 @@
     const [picker, audience] = modal.querySelectorAll('select');
     picker.onchange = () => {
       modal.close();
-      editPack(visibleLibrary.find(t => t.id === picker.value) || { name: '', audience: 'common', tasks: [] });
+      editPack(visibleLibrary.find(t => t.id === picker.value));
     };
     modal.querySelector('button').onclick = () => modal.close();
     modal.querySelector('.primary').onclick = () => {
@@ -211,6 +215,7 @@
   }
 
   function setup() {
+    if (hasLocalPause) freezeBtn.disabled = true;
     const mode = currentMode();
     const isCouple = mode === 'couple';
     const indexes = local ? Array.from({ length: settings.count }, (_, i) => i) : me >= 0 ? [me] : [];
@@ -248,7 +253,7 @@
       }).join('')}
       ${!local && state.waitingForPlayers ? '<p role="status">人数不足，等待玩家重连后继续。</p>' : !local && state.players.filter(p => !p.left).length < 2 ? '<p>人数不足，请返回房间重新邀请玩家。</p>' : ''}
       ${indexes.length ? `<button class="primary" id="confirmFlight" ${!local && state.waitingForPlayers ? 'disabled' : ''}>${local ? '开始飞行' : '确认配置 · 全员确认后起飞'}</button>` : ''}
-      ${local && state.phase === 'play' && state.winner === null ? '<button id="resumeFlight">继续上次飞行</button>' : ''}
+      ${local && state.phase === 'play' ? `<button id="resumeFlight">${state.winner === null ? '继续上次飞行' : '查看上次结果'}</button>` : ''}
       <small>★ 及相邻格抽奖励 · 拒绝退后两步 · 相遇时由对方执行，拒绝回起点 · 先到 52 步获胜</small>
     </section>`;
     root.querySelectorAll('[data-count]').forEach(button => button.onclick = () => {
@@ -264,7 +269,11 @@
     });
     if (local) root.querySelector('#library').onclick = () => editPack(permitted[0] || library[0]);
     const resume = root.querySelector('#resumeFlight');
-    if (resume) resume.onclick = board;
+    if (resume) resume.onclick = () => {
+      delete settings.configuring;
+      save();
+      board();
+    };
     root.querySelectorAll('.pl-seat').forEach((row, j) => {
       const seat = settings.seats[indexes[j]];
       row.querySelector('input').oninput = e => {
@@ -291,6 +300,7 @@
       }
       frozen = false;
       pauseCondition = null;
+      delete settings.configuring;
       rules.initGame(state, settings.count);
       state._mode = mode;
       indexes.forEach(i => rules.handleMove({ action: 'configure', config: settings.seats[i] }, state, i, allowed, Math.random, mode));
@@ -438,6 +448,7 @@
   }
 
   function board() {
+    if (hasLocalPause) freezeBtn.disabled = state.winner !== null;
     clearTimeout(animation);
     clearTimeout(autoTimer);
     const { players, currentPlayer, card, winner } = state;
@@ -510,6 +521,8 @@
       clearTimeout(autoTimer);
       armedItem = null;
       lastRoll = state.roll?.number ?? 0;
+      settings.configuring = true;
+      save();
       setup();
     };
     root.querySelectorAll?.('[data-item]')?.forEach(btn => {
@@ -698,7 +711,7 @@
     if (!local && state.phase === 'play' && me >= 0 && !settings.seats[me]) {
       settings.seats[me] = { ...state.players[me].config, ids: state.players[me].config.ids.slice() };
     }
-    if (state.phase === 'setup') {
+    if (state.phase === 'setup' || (local && settings.configuring)) {
       clearTimeout(animation);
       clearTimeout(autoTimer);
       animation = pendingResult = null;
@@ -712,6 +725,7 @@
   }
 
   if (local) {
+    if (typeof PartyUI !== 'undefined') PartyUI.guardLocalLobbyExit?.(() => state?.phase === 'play' && state.winner === null, save);
     const freshEntry = typeof PartyUI !== 'undefined' && typeof PartyUI.consumeFreshLocal === 'function' && PartyUI.consumeFreshLocal();
     try { settings = JSON.parse(localStorage.getItem(key)) || settings; } catch {}
     if (hasLocalPause) {
@@ -724,12 +738,13 @@
       settings.state = rules.createState();
       settings.pause = null;
     }
-    if (freshEntry || (settings.state && settings.state.winner !== null)) {
-      settings.state = rules.createState();
+    if (freshEntry) {
+      state = settings.state = rules.createState();
+      delete settings.configuring;
       frozen = false;
       pauseCondition = null;
       save();
-    } else if (settings.pause && settings.pause.frozen === true && settings.state?.phase === 'play' && settings.state.winner === null) {
+    } else if (!settings.configuring && settings.pause?.frozen === true && settings.state?.phase === 'play' && settings.state.winner === null) {
       frozen = true;
       pauseCondition = settings.pause.condition || 'explicit_resume';
     }

@@ -260,11 +260,20 @@ const CoupleUndercover = (() => {
     return null;
   }
 
+  // Only public roster counts determine a neutral abort. A leave warning must
+  // never signal whether the departing seat secretly belongs to the winning side.
+  function leaveAbortsTable(state, seat) {
+    if (state.phase === 'over' || !Number.isInteger(seat) || state.departed[seat] !== false) return false;
+    return state.departed.filter(left => !left).length <= 3 ||
+      (state.alive[seat] && state.alive.filter(Boolean).length <= 3);
+  }
+
   // This runs only after the server has actually freed a room seat (release,
   // kick or grace expiry). A disconnected, resumable seat is still eligible.
   function onPlayerLeft(state, seat) {
     const table = tables.get(state);
     if (!table || !Number.isInteger(seat) || !state.roles[seat] || state.departed[seat]) return false;
+    const abort = leaveAbortsTable(state, seat);
     const wasAlive = state.alive[seat];
     state.departed[seat] = true;
     state.alive[seat] = false;
@@ -278,11 +287,8 @@ const CoupleUndercover = (() => {
       return true;
     }
 
-    const present = state.departed.filter(left => !left).length;
-    const alive = state.alive.filter(Boolean).length;
-    // A departure must not create a fake two-player win. Ordinary eliminations
-    // still use the normal win condition at settlement.
-    if (present < 3 || (wasAlive && alive < 3)) {
+    // Ordinary eliminations still use the normal win condition at settlement.
+    if (abort) {
       state.phase = 'over';
       state.winner = -1;
       state.speaker = null;
@@ -332,6 +338,7 @@ const CoupleUndercover = (() => {
       submitted, history, task, log, winner } = state;
     const view = { phase, roles, cap, revision, round, alive, departed, eliminated, descriptions, speaker,
       submitted, history, task, log, winner };
+    if (leaveAbortsTable(state, seat)) view.leaveAbortsTable = true;
     if (state.departedNames) view.departedNames = state.departedNames;
     if (winner !== -1 && Number.isInteger(seat) && !departed[seat] && table.assignments[seat]) view.myWord = table.assignments[seat].word;
     if (phase === 'over' && winner !== -1) {
