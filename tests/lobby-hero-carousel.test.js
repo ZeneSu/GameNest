@@ -341,7 +341,7 @@ test('1. CSS configures lobby hero card as left-image / right-text without legac
   assert.match(css, /:root\[data-theme="light"\]\s+\.party-feature-arrow\s*\{/);
 });
 
-test('2. hero carousel renders 3-5 featured games with left media, right text, real covers, and 21 grid cards below', () => {
+test('2. hero carousel renders 3-5 featured games with left media, right text, real covers, and 20 grid cards below', () => {
   const { html, featureCarousel, gameGrid } = bootLobbyEnv();
 
   const idsMatch = html.match(/const FEATURED_HERO_IDS = \[([^\]]+)\];/);
@@ -378,7 +378,7 @@ test('2. hero carousel renders 3-5 featured games with left media, right text, r
   const dots = featureCarousel.querySelectorAll('.party-feature-dot');
   assert.equal(dots.length, heroIds.length);
   assert.equal(featureCarousel.querySelector('.party-feature-counter').textContent.trim(), `1 / ${heroIds.length}`);
-  assert.equal(gameGrid.querySelectorAll('.party-card.party-plane').length, 21);
+  assert.equal(gameGrid.querySelectorAll('.party-card.party-plane').length, 20);
 });
 
 test('3. left/right arrows, dots, keyboard, touch swipe, and autoplay switch carousel slides cleanly', async () => {

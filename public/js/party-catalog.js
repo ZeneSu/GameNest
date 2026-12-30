@@ -13,7 +13,6 @@ const PartyCatalog = (() => {
     lovedice: { vibe: '棋盘博弈', swapPlayers: [3, 4], aliases: '大话骰 吹牛 色子' },
     posedice: { vibe: '亲密升温', swapPlayers: [3, 4], aliases: '姿势色子 姿势骰子' },
     partywheel: { vibe: '亲密升温', swapPlayers: [3, 4], aliases: '幸运轮盘 大转盘' },
-    crown: { vibe: '亲密升温', swapPlayers: [3, 4], aliases: '国王命令 抽签 king' },
     couplemono: { vibe: '棋盘博弈', swapPlayers: [3, 4], aliases: '情侣大富翁 心动大富翁 monopoly' },
     adventure: { vibe: '棋盘博弈', swapPlayers: [3, 4], aliases: '冒险飞行棋' },
     couplequiz: { vibe: '轻松破冰', swapPlayers: [3, 4], aliases: '默契测试' },
@@ -24,7 +23,7 @@ const PartyCatalog = (() => {
     permission: { vibe: '亲密升温', swapPlayers: [3, 4], aliases: '授权指令 许可卡 指令卡' },
     ledgeraffair: { vibe: '棋盘博弈', swapPlayers: [3, 4], aliases: '密室帐本 双盲对账 明账暗账' },
     greenhat: { vibe: '亲密升温', swapPlayers: [], aliases: '绿帽 NTR 心动试探 情侣试探' },
-    mooncourt: { vibe: '轻松破冰', swapPlayers: [3, 4], aliases: '国王庭院 月夜 敕令 Moon Court' },
+    mooncourt: { vibe: '轻松破冰', swapPlayers: [3, 4], aliases: '国王游戏 国王庭院 国王命令 抽签 king 月夜 敕令 Moon Court' },
     redline: { vibe: '棋盘博弈', swapPlayers: [3, 4], aliases: '红线口供 匿名供词 找伪装者' },
   };
 

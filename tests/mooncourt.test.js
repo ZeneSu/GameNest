@@ -135,7 +135,7 @@ test('direct entry defers to the homepage gate and assets use WebP', () => {
     location: { search: '?mode=couple', replace(url) { redirect = url; } }
   });
   assert.equal(redirect, '/?mode=couple');
-  for (const file of ['party/mooncourt', 'mooncourt/court', ...Array.from({ length: 9 }, (_, i) =>
+  for (const file of ['party/mooncourt', 'mooncourt/court', 'mooncourt/court-hd', 'mooncourt/court-mobile', ...Array.from({ length: 9 }, (_, i) =>
     ['mooncourt/face-' + i, 'mooncourt/seat-' + i]).flat()]) {
     assert.equal(readFileSync('public/assets/' + file + '.webp').toString('ascii', 8, 12), 'WEBP');
   }
@@ -203,7 +203,8 @@ test('live rooms isolate hands on reconnect, reject stale moves and block specta
     assert.doesNotMatch(JSON.stringify(error), /暗号|拍手/);
     const resumed = await request(third, 'join_room', { roomId, resumeToken: tokens[1 - king] }, 'room_joined');
     assert.doesNotMatch(JSON.stringify(resumed), /暗号|拍手|"hand"|"library"|"sex"/);
-    const royal = await request(await connect(), 'join_room', { roomId, resumeToken: tokens[king] }, 'room_joined');
+    const royalSocket = await connect();
+    const royal = await request(royalSocket, 'join_room', { roomId, resumeToken: tokens[king] }, 'room_joined');
     assert.equal(royal.state.card.title, '暗号');
     const publicRoom = await request(await connect(), 'create_room', {
       game: 'mooncourt', mode: 'swap', name: 'PrivateName'
@@ -219,6 +220,21 @@ test('live rooms isolate hands on reconnect, reject stale moves and block specta
     const started = await request(local, 'start_game', {}, 'game_started');
     assert.equal(started.state.players.length, 14);
     assert.doesNotMatch(JSON.stringify(started), /暗号|拍手/);
+
+    const disconnect = receive(royalSocket, 'player_left');
+    third.terminate();
+    const gone = (await disconnect).players.find(p => p.index === 1 - king);
+    assert.equal(gone.connected, false);
+    assert.ok(gone.rejoinMs > 0 && gone.rejoinMs <= 120000);
+    const returning = await connect();
+    const recovered = await request(returning, 'join_room', { roomId, resumeToken: tokens[1 - king] }, 'room_joined');
+    assert.equal(recovered.players.find(p => p.index === 1 - king).connected, true);
+    assert.equal(recovered.state.card, undefined);
+    const ending = receive(royalSocket, 'game_state', 'ended');
+    await request(returning, 'leave_room', {}, 'left_room');
+    const ended = (await ending).state;
+    assert.deepEqual(ended.endReason, { seat: 1 - king, kind: 'player_left' });
+    assert.equal(ended.card, undefined);
   });
 
 test('board renders online and shared room snapshots and hides private cards on blur', () => {
@@ -264,6 +280,8 @@ test('board renders online and shared room snapshots and hides private cards on 
     assert.doesNotMatch(elements.board.innerHTML, /data-action="choose"/);
     move(state, 'choose', { id: state.hand[0].id });
     update();
+    assert.doesNotMatch(elements.board.innerHTML, /颁布敕令/);
+    elements.board.onclick({ target: { closest: () => ({ dataset: { action: 'show' } }) } });
     assert.match(elements.board.innerHTML, /颁布敕令/);
     move(state, 'publish');
     while (state.phase === 'drawing') {
@@ -348,4 +366,170 @@ test('lobby count filters respect the two-seat couple limit', () => {
   context.activeMode = 'couple';
   context.activeCount = 2;
   assert.equal(matches(entry), true);
+});
+
+test('seating picker previews a selected character and submits only editable seats without losing the profile', () => {
+  const source = ['mooncourt-seats', 'renderers/mooncourt']
+    .map(file => readFileSync('public/js/' + file + '.js', 'utf8')).join('\n');
+  const page = readFileSync('public/mooncourt.html', 'utf8');
+  assert.doesNotMatch(page, /type=["']file|avatar-file/);
+  for (const shared of [true, false]) {
+    const mySeat = shared ? 0 : 1;
+    const elements = { board: { querySelector: () => ({ focus() {} }) }, status: {}, freeze: {}, leave: {},
+      'avatar-title': {}, 'avatar-choices': {}, 'avatar-picker': {
+        addEventListener(_, fn) { this.pick = fn; }, showModal() { this.open = true; },
+        close() { this.open = false; }, querySelector: () => ({ focus() {} })
+      } };
+    let ws, sent;
+    runInNewContext(source, { window: { innerWidth: 1200, addEventListener() {} },
+      document: { getElementById: id => elements[id], addEventListener() {} },
+      localStorage: { getItem: () => '1' }, sessionStorage: { getItem: () => 'token', setItem() {} },
+      location: { search: '?room=123456' }, history: { replaceState() {} }, URLSearchParams, clearTimeout,
+      PartyMode: { readMode: () => 'couple' }, PartyUI: { enterRoom() {}, end() {}, syncBoardSwitch() {} },
+      WebSocket: class { static OPEN = 1; constructor() { this.readyState = 1; ws = this; } send(raw) { sent = JSON.parse(raw); } }
+    });
+    const state = game.createState();
+    state._options = { shared, mode: 'couple' };
+    game.initGame(state, 2);
+    if (!shared) move(state, 'setup', { profiles: [profile(0)] });
+    const receive = msg => ws.onmessage({ data: JSON.stringify(msg) });
+    receive({ type: 'room_joined', roomId: '123456', playerIndex: mySeat, mode: 'couple',
+      players: [{ index: mySeat, connected: true }], options: { shared }, state: game.playerView(state, mySeat) });
+    const i = 1;
+    const board = elements.board, picker = elements['avatar-picker'];
+    const action = (action, seat) => board.onclick({ target: { closest: () => ({ dataset: { action, seat } }) } });
+    const change = (value, tag) => ({ target: { value, dataset: {}, matches: s => s === tag,
+      closest: () => ({ dataset: { seat: i } }) } });
+    board.oninput(change('云杉', 'input'));
+    board.onchange(change('f', 'select'));
+    action('avatar', i);
+    assert.equal(picker.open, true);
+    assert.equal((elements['avatar-choices'].innerHTML.match(/data-choice=/g) || []).length, 9);
+    picker.pick({ target: { closest: () => ({ dataset: { choice: '7' } }) } });
+    assert.equal(picker.open, false);
+    assert.match(board.innerHTML, /seat-7\.webp/);
+    assert.match(board.innerHTML, /value="云杉"/);
+    assert.match(board.innerHTML, /value="f" selected/);
+    action('setup');
+    assert.equal(sent.type, 'game_move');
+    assert.equal(sent.data.profiles.length, shared ? 2 : 1);
+    assert.deepEqual(sent.data.profiles.at(-1), { name: '云杉', sex: 'f', avatar: 7 });
+    move(state, 'setup', { profiles: sent.data.profiles });
+    assert.equal(game.playerView(state, mySeat).players[i].avatar, 7);
+  }
+});
+
+test('wide seats leave a horizontal gutter and front/back rows have separate height budgets', () => {
+  const source = readFileSync('public/js/mooncourt-seats.js', 'utf8');
+  const seats = runInNewContext(source + '\nMoonSeats;');
+  for (const narrow of [false, true]) {
+    for (let count = 2; count <= 14; count++) {
+      const points = Array.from({ length: count }, (_, i) => seats.seatPoint(i, count, narrow));
+      for (const point of points) {
+        assert.ok(point.left - point.maxWidth/2 >= 0 && point.left + point.maxWidth/2 <= 100);
+        const hand = seats.handPoint(point, narrow);
+        assert.equal(hand.left, point.left);
+        assert.ok(hand.top < point.top);
+      }
+      for (const row of ['single', 'back', 'front']) {
+        const same = points.filter(p => p.row === row).sort((a,b) => a.left-b.left);
+        for (let i = 1; i < same.length; i++) {
+          const gap = same[i].left - same[i-1].left;
+          assert.ok(gap - (same[i].maxWidth + same[i-1].maxWidth)/2 > 0, row + ' ' + count);
+        }
+      }
+      const back = points.filter(p => p.row === 'back');
+      const front = points.filter(p => p.row === 'front');
+      if (back.length && front.length) {
+        assert.ok(Math.min(...front.map(p => p.top - p.maxHeight)) > Math.max(...back.map(p => p.top)));
+      }
+    }
+  }
+});
+
+test('local custom decree draft survives layout and concealment, but never leaks to another round', () => {
+  const elements = { board: {}, status: {}, freeze: {}, leave: {} };
+  const listeners = {};
+  let socket;
+  const source = ['mooncourt-seats', 'renderers/mooncourt']
+    .map(file => readFileSync('public/js/' + file + '.js', 'utf8')).join('\n');
+  runInNewContext(source, {
+    window: { innerWidth: 1440, addEventListener(k, fn) { listeners[k] = fn; },
+      matchMedia() { return { addEventListener(k, fn) { listeners.resize = fn; } }; } },
+    document: { getElementById: key => elements[key], addEventListener() {} },
+    localStorage: { getItem: () => '1' }, sessionStorage: { getItem: () => 'token', setItem() {} },
+    location: { search: '' }, history: { replaceState() {} }, URLSearchParams, clearTimeout,
+    WebSocket: class { constructor() { socket = this; } },
+    PartyMode: { readMode: () => 'couple' },
+    PartyUI: { enterRoom() {}, end() {}, syncBoardSwitch() {} }
+  });
+  const state = table(2, { shared: true });
+  deal(state); move(state, 'accept');
+  const receive = msg => socket.onmessage({ data: JSON.stringify(msg) });
+  const update = () => receive({ type: 'game_state', state: game.playerView(state, 0) });
+  receive({ type: 'room_joined', mode: 'couple', roomId: '123456', playerIndex: 0,
+    options: { shared: true, count: 2 }, players: [{ index: 0, connected: true, isHost: true }],
+    state: game.playerView(state, 0) });
+  const type = (id, value) => elements.board.oninput({ target: { id, value, closest: () => null } });
+  type('custom-mode', 'all'); type('title', '私密草稿'); type('text', '{全员} 拍手 <测试>');
+  listeners.resize();
+  assert.match(elements.board.innerHTML, /value="私密草稿"/);
+  assert.match(elements.board.innerHTML, /拍手 &lt;测试&gt;/);
+  assert.match(elements.board.innerHTML, /value="all" selected/);
+  listeners.blur();
+  assert.doesNotMatch(elements.board.innerHTML, /私密草稿|拍手/);
+  update(); // incoming private state must not reveal the covered draft
+  assert.doesNotMatch(elements.board.innerHTML, /私密草稿|拍手/);
+  elements.board.onclick({ target: { closest: () => ({ dataset: { action: 'show' } }) } });
+  assert.match(elements.board.innerHTML, /私密草稿/);
+  move(state, 'freeze'); update();
+  assert.doesNotMatch(elements.board.innerHTML, /私密草稿/);
+  move(state, 'resume'); update(); move(state, 'accept'); update();
+  assert.match(elements.board.innerHTML, /私密草稿/);
+  move(state, 'choose', { id: state.hand[0].id }); update();
+  move(state, 'back'); update();
+  assert.match(elements.board.innerHTML, /私密草稿/);
+  move(state, 'choose', { id: state.hand[0].id }); update();
+  move(state, 'publish'); update();
+  assert.doesNotMatch(elements.board.innerHTML, /私密草稿/);
+  while (state.phase === 'drawing') game.advance(state);
+  move(state, 'complete'); update();
+  deal(state); move(state, 'accept'); update();
+  assert.doesNotMatch(elements.board.innerHTML, /私密草稿|拍手 &lt;测试&gt;/);
+});
+
+test('expired and departed seats end the game with a public reason but no private hand', () => {
+  for (const gaveUp of [false, true]) {
+    const state = table(4);
+    deal(state);
+    const departed = (state.king + 1) % state.players.length;
+    game.onPlayerLeft(state, departed, gaveUp);
+    for (const seat of [0, 1, 2, 3]) {
+      const view = game.playerView(state, seat);
+      assert.equal(view.phase, 'ended');
+      assert.deepEqual(view.endReason, { seat: departed, kind: gaveUp ? 'player_left' : 'reconnect_expired' });
+      assert.equal(view.hand, undefined);
+      assert.equal(view.card, undefined);
+    }
+  }
+  const state = table(2);
+  move(state, 'end');
+  assert.equal(game.playerView(state, 0).endReason, undefined);
+});
+
+test('single replacement King game uses the original lobby cover and board link', () => {
+  const ctx = { window: {} };
+  runInNewContext(readFileSync('public/js/game-catalog.js', 'utf8'), ctx);
+  const catalog = ctx.window.gameCatalog;
+  assert.equal(catalog.byId('crown'), null);
+  assert.equal(catalog.byId('mooncourt').name, '国王游戏');
+  assert.equal(catalog.byId('mooncourt').cover, '/assets/party/crown.webp');
+  assert.equal(catalog.list().filter(g => g.name === '国王游戏').length, 1);
+  const lobby = readFileSync('public/index.html', 'utf8');
+  assert.doesNotMatch(lobby, /byId\('crown'\)/);
+  assert.equal((lobby.match(/byId\('mooncourt'\)/g) || []).length, 1);
+  const switches = readFileSync('public/js/party-ui.js', 'utf8');
+  assert.doesNotMatch(switches, /id: 'crown'/);
+  assert.match(switches, /id: 'mooncourt', name: '国王游戏'/);
+  assert.match(readFileSync('public/mooncourt.html', 'utf8'), /<title>国王游戏/);
 });

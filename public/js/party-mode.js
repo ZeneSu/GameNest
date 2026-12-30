@@ -26,7 +26,7 @@ const PartyMode = (() => {
     desireauction: '欲望拍卖',
     adventure: '冒险棋',
     couplemono: '心动大富翁',
-    crown: '国王游戏',
+    mooncourt: '国王游戏',
     heartcards: '心动牌局',
     coupleundercover: '谁是卧底',
     couplebomb: '数字炸弹',

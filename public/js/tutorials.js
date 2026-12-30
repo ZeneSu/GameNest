@@ -394,10 +394,10 @@
         { h: '特殊格', p: '连锁完成后可额外转一次，转移由下一位接手，免罚格跳过时免记次数也不扣筹码。' }
       ]
     },
-    crown: {
+    mooncourt: {
       sections: [
-        { h: '抽签', p: '仅限自愿成年人。两人扮演恋人，三人加入单男，四人为两对夫妻。王冠和号码独立抽取。' },
-        { h: '下令', p: '国王也有隐藏号码。选两个不同号码和一条命令，揭晓后被点到的人自愿应答。任何人随时可跳过或暂停。' }
+        { h: '抽王', p: '仅限自愿成年人。每轮随机抽取国王，同屏轮玩时交给国王单独查看敕令。' },
+        { h: '颁令', p: '国王从三张敕令中选择，也可自拟任务；再由系统逐位点名。可跳过回合，任何玩家都能暂停。' }
       ]
     },
     ghostcard: {
@@ -741,9 +741,9 @@
         { h: 'Tips', p: 'Aim to leave the next player a range where every choice is bad, such as two numbers left, and avoid being that player yourself.' },
       ]
     },
-    crown: {
+    mooncourt: {
       sections: [
-        { h: 'Blind orders', p: 'Consenting adults only. The crown and numbers are drawn independently. Choose two numbers and a prompt. Even the king can be called. Anyone may skip or pause.' }
+        { h: 'Royal decrees', p: 'Consenting adults only. Draw a king each round, choose or write a decree, and reveal its players. The king can skip; anyone can pause.' }
       ]
     },
     ghostcard: {

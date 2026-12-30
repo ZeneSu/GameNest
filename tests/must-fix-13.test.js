@@ -69,8 +69,8 @@ async function startServer(t) {
   return { port, connect };
 }
 
-test('invariants: keeps 21 launched games, dual couple/swap modules, and unchanged pairquiz question count', () => {
-  assert.equal(LAUNCHED_GAMES.size, 21);
+test('invariants: keeps 20 launched games, dual couple/swap modules, and unchanged pairquiz question count', () => {
+  assert.equal(LAUNCHED_GAMES.size, 20);
   const indexHtml = fs.readFileSync(path.join(rootDir, 'public/index.html'), 'utf8');
   assert.match(indexHtml, /data-mode="couple"/);
   assert.match(indexHtml, /data-mode="swap"/);

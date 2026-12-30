@@ -434,7 +434,7 @@
       cover: '/assets/party/greenhat.webp'
     },
     mooncourt: {
-      name: '国王庭院',
+      name: '国王游戏',
       icon: '♛',
       subtitle: '月下抽王，三选一颁令',
       description: '轮流加冕国王，从三张敕令中挑选或自拟任务，逐位揭晓登场角色。',
@@ -442,7 +442,7 @@
       category: '派对同乐',
       tags: ['情侣', '聚会', '传机'],
       supportsAI: false,
-      cover: '/assets/party/mooncourt.webp'
+      cover: '/assets/party/crown.webp'
     },
     redline: {
       name: '红线供词',
@@ -509,17 +509,6 @@
       tags: ['棋盘', '情侣'],
       supportsAI: false,
       cover: ''
-    },
-    crown: {
-      name: '国王游戏',
-      icon: '♛',
-      subtitle: '暗抽王冠，盲点双号',
-      description: '国王按号码发出分级邀请，仅限成年人自愿互动，随时可跳过。',
-      duration: '约10分钟',
-      category: '派对同乐',
-      tags: ['暗签', '角色扮演'],
-      supportsAI: false,
-      cover: '/assets/party/crown.webp'
     },
     heartcards: {
       name: '心动牌局',
@@ -887,7 +876,7 @@
     'partyludo',
     'pairquiz',
     'peachslots',
-    'crown',
+    'mooncourt',
     'couplemono',
     'adventure',
     'permission',
@@ -903,7 +892,6 @@
     'posedice',
     'partywheel',
     'redline',
-    'mooncourt',
     'werewolf',
     'sanguo',
     'snakebattle',

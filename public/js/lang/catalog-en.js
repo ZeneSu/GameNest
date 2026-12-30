@@ -2,12 +2,12 @@
   if (!window.__LANG) window.__LANG = {};
   if (!window.__LANG.en) window.__LANG.en = {};
   window.__LANG.en.catalog = {
-    crown: {
+    mooncourt: {
       name: "King’s Game",
-      subtitle: 'Draw a secret number and give a blind order',
-      description: 'Optional prompts for consenting adults.',
-      players: '2–4 Players', duration: '~10 min', category: 'Party Games',
-      tags: ['Secret draw', 'Roleplay']
+      subtitle: 'Draw the king, choose a decree and reveal its players',
+      description: 'Optional prompts for consenting adults, with a fresh king each round.',
+      players: '2–14 Players', duration: 'Open-ended', category: 'Party Games',
+      tags: ['Party', 'Roleplay']
     },
     ghostcard: {
       name: 'Old Maid · Midnight Ball',

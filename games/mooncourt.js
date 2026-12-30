@@ -94,8 +94,8 @@ function settle(state, completed) {
     king: null, hiddenPhase: null, hand: [], card: null, cast: null, revealed: 0 });
 }
 
-function finish(state) {
-  Object.assign(state, { phase: 'ended', currentPlayer: -1, winner: -1, frozenBy: null,
+function finish(state, endReason = null) {
+  Object.assign(state, { phase: 'ended', currentPlayer: -1, winner: -1, frozenBy: null, endReason,
     hand: [], card: null, cast: null, bag: [], library: [] });
 }
 
@@ -203,6 +203,7 @@ function playerView(state, seat) {
   const players = state.players.map(({ name, avatar }) => ({ name, avatar }));
   const active = seat === getCurrentActor(state);
   const view = { revision, phase: state.phase, winner: state.winner, players, shared, round, chapter, king, currentPlayer, active, history };
+  if (state.phase === 'ended' && state.endReason) view.endReason = state.endReason;
   if (active && state.phase === 'pick') {
     view.hand = state.hand;
     view.library = state.library;
@@ -236,8 +237,8 @@ function allows(room, ws, type, data) {
 module.exports = {
   name: 'mooncourt', minPlayers: rules.MIN_PLAYERS, maxPlayers: rules.MAX_PLAYERS,
   capacity, createState, initGame, handleMove, playerView, getCurrentActor, allows, delay, advance, conceal,
-  onPlayerLeft(state) {
-    finish(state);
+  onPlayerLeft(state, seat, gaveUp = false) {
+    finish(state, { seat, kind: gaveUp ? 'player_left' : 'reconnect_expired' });
     state.revision++;
   }
 };

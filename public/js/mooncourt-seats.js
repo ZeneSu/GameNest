@@ -7,86 +7,49 @@ const MoonSeats = (() => {
   function usesTwoRows(count, narrow) {
     return count >= 9 || (narrow && count >= 7);
   }
-  function arcSeat(index, count, narrow, row, spread) {
+  function arcSeat(index, count, narrow, row, spread, middleGap = 0) {
     const t = count <= 1 ? 0.5 : index / (count - 1);
     const edge = Math.abs(t - 0.5) * 2;
-    const curve = edge * edge;
-    const far = narrow
-      ? row === 'back'
-        ? 50.2
-        : row === 'front'
-          ? 60.6
-          : count <= 2
-            ? 62.6
-            : count <= 4
-              ? 63.4
-              : 63.2
-      : row === 'back'
-        ? 58.4
-        : row === 'front'
-          ? 66.3
-          : count <= 2
-            ? 68.8
-            : count <= 4
-              ? 69.4
-              : 69.3;
-    const drop = narrow
-      ? row === 'single'
-        ? count <= 2
-          ? 0.5
-          : 0.8
-        : 0.6
-      : row === 'single'
-        ? count <= 2
-          ? 0.5
-          : count <= 4
-            ? 0.7
-            : 0.8
-        : row === 'back'
-          ? 0.5
-          : 0.6;
+    const back = row === 'back', front = row === 'front';
+    // Seat feet follow a widened arc; two rows have independent depth so that
+    // rear characters and names remain visible at crowded tables.
+    const far = back ? (narrow ? 57 : 58.5) : front ? (narrow ? 75.5 : 77) : (narrow ? 63 : 66.5);
+    const drop = back ? 1 : front ? 1.5 : (narrow ? 6 : 6.5);
     const scale = narrow
-      ? row === 'back'
-        ? 0.44
-        : row === 'front'
-          ? 0.48
-          : count >= 8
-            ? 0.46
-            : count >= 6
-              ? 0.56
-              : count >= 4
-                ? 0.72
-                : 0.8
-      : row === 'back'
-        ? 0.62
-        : row === 'front'
-          ? 0.66
-          : count >= 8
-            ? 0.64
-            : count >= 6
-              ? 1.08
-              : count >= 4
-                ? 1.2
-                : 1.22;
+      ? back ? 0.54 : front ? 0.60 : count >= 6 ? 0.69 : count >= 4 ? 0.76 : 0.82
+      : back ? 0.69 : front ? 0.85 : count >= 7 ? 0.9 : count >= 5 ? 1.10 : 1.2;
+    let left = 50 + (t - 0.5) * spread;
+    let gap = count <= 1 ? 56 : spread / (count - 1);
+    if (middleGap && count > 1) {
+      // Leave the central deck open and place the second row on the carpet.
+      const leftCount = Math.ceil(count / 2), rightCount = count - leftCount;
+      const halfSpan = (spread - middleGap) / 2;
+      const isLeft = index < leftCount;
+      const groupCount = isLeft ? leftCount : rightCount;
+      const groupIndex = isLeft ? index : index - leftCount;
+      const start = isLeft ? 50 - spread / 2 : 50 + middleGap / 2;
+      left = start + (groupCount === 1 ? halfSpan / 2 : groupIndex * halfSpan / (groupCount - 1));
+      gap = Math.min(middleGap, halfSpan / Math.max(1, Math.max(leftCount, rightCount) - 1));
+    }
     return {
-      left: 50 + (t - 0.5) * spread,
-      top: far + curve * drop,
+      left,
+      top: far + edge * edge * drop,
       scale,
-      z: (row === 'back' ? 6 : 12) + Math.round(edge * 4) + index,
+      // Width is capped by the nearest same-row seat gap. The renderer also
+      // caps character height relative to the stage for short/landscape screens.
+      maxWidth: Math.min(24, gap * 0.83),
+      maxHeight: front && narrow ? 13 : back || front ? 15 : 36,
+      row,
+      z: (back ? 6 : 16) + Math.round(edge * 2),
     };
   }
   function singleSpread(count, narrow) {
-    if (narrow) {
-      if (count <= 2) return 30;
-      if (count <= 4) return 52;
-      if (count <= 6) return 68;
-      return 78;
-    }
-    if (count <= 2) return 18;
-    if (count <= 4) return 26;
-    if (count <= 6) return 32;
-    if (count <= 8) return 54;
-    return 62;
+    if (count <= 1) return 0;
+    if (count === 2) return narrow ? 42 : 38;
+    if (count === 3) return narrow ? 63 : 54;
+    if (count === 4) return narrow ? 75 : 64;
+    if (count <= 6) return 80;
+    return 84;
   }
   function seatPoint(index, total, narrow) {
     const count = Math.max(1, total);
@@ -96,15 +59,12 @@ const MoonSeats = (() => {
     const backCount = Math.ceil(count / 2);
     const frontCount = count - backCount;
     if (index < backCount) {
-      const spread = narrow ? 70 : 44;
-      return arcSeat(index, backCount, narrow, 'back', spread);
+      return arcSeat(index, backCount, narrow, 'back', backCount >= 6 ? 84 : 76);
     }
-    const spread = narrow ? 56 : 34;
-    return arcSeat(index - backCount, frontCount, narrow, 'front', spread);
+    return arcSeat(index - backCount, frontCount, narrow, 'front', frontCount >= 6 ? 84 : 76, 28);
   }
   function handPoint(seat, narrow) {
-    const farRow = seat.top < (narrow ? 56 : 62);
-    const lift = farRow ? (narrow ? 3.4 : 3.8) : (narrow ? 8.8 : 10.2) * Math.max(seat.scale, 0.86);
+    const lift = seat.row === 'back' ? (narrow ? 3.4 : 3.8) : (narrow ? 8.8 : 10.2) * Math.max(seat.scale, 0.86);
     return {
       left: seat.left,
       top: seat.top - lift,

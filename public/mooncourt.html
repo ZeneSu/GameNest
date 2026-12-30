@@ -2,8 +2,8 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>国王庭院 | 烛光小聚</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>国王游戏 | 烛光小聚</title>
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/css/mooncourt.css">
   <link rel="stylesheet" href="/party-ui.css">
@@ -12,13 +12,19 @@
 </head>
 <body>
   <nav class="topbar">
-    <a class="brand" id="leave" href="/">返回大厅</a>
+    <a class="brand" id="leave" href="/">‹ 返回大厅</a>
     <span id="status" role="status">正在进入庭院…</span>
+    <span id="rejoin-status" hidden></span>
     <button class="pill-btn" id="freeze" hidden>暂停一下</button>
   </nav>
   <main class="page">
     <div class="board" id="board"></div>
   </main>
+  <dialog class="avatar-picker" id="avatar-picker" aria-labelledby="avatar-title">
+    <header class="picker-head"><div><span class="eyebrow">座位设置</span><h2 id="avatar-title">选择头像</h2></div>
+      <form method="dialog"><button class="pill-btn" aria-label="关闭头像选择">关闭</button></form></header>
+    <div id="avatar-choices" class="avatar-grid"></div>
+  </dialog>
   <script src="/party-limits.js"></script>
   <script src="/js/ui/avatar.js"></script>
   <script src="/js/mooncourt-seats.js"></script>
