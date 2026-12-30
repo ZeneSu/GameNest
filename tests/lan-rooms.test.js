@@ -808,6 +808,9 @@ test('peach slots settles a host departure by score and lets the successor retur
     assert.equal(state.winner, 1);
     assert.deepEqual(state.scores, scored.scores);
     guest.send({ type: 'return_to_room' });
+    assert.equal((await waitForMessage(guest, 'result_room')).open, true);
+    // The promoted host is free to regroup the remaining table explicitly.
+    guest.send({ type: 'return_to_room', data: { regroup: true } });
     assert.equal((await waitForMessage(guest, 'room_update')).phase, 'lobby');
     host.ws.close();
     guest.ws.close();
