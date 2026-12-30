@@ -167,7 +167,7 @@
     const isCouple = currentMode() === 'couple';
     const defaultCount = roles ? roles.length : (isCouple ? 2 : 3);
     root.innerHTML = `<section class="ps-panel ps-slots ps-slots-setup">
-      <div class="ps-setup-hero"><img class="ps-cover" alt="" src="/assets/party/peachslots.webp"></div>
+      <div class="ps-setup-hero"><img class="ps-cover" alt="桃色老虎机：显示三颗红心的金色三列老虎机" src="/assets/party/peachslots.webp"></div>
       <div class="ps-setup-title">
         <h1>桃色老虎机</h1>
         <p class="ps-setup-sub">18+ · 先约定边界。每次互动都需双方同意，任何人可暂停。</p>

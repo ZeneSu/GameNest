@@ -124,7 +124,7 @@
     const isCouple = mode === 'couple';
     const backHref = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', mode) : '/';
     root.innerHTML = `<section class="gc gc-setup">
-      <a href="${backHref}">返回大厅</a><img src="/assets/party/ghostcard.svg" alt="">
+      <a href="${backHref}">返回大厅</a><img src="/assets/party/ghostcard.svg" alt="抽鬼牌：酒红色背景上黑色鬼牌与金边纸牌">
       <h1>抽鬼牌</h1><b>${isCouple ? '情侣模式 · 同屏传机' : '情侣 / 绿帽版 · 同屏传机'}</b>${consent}
       <label>人数 <select id="gcCount">${(currentMode() === 'couple' ? [2] : [2, 3, 4]).map(n => `<option>${n}</option>`).join('')}</select></label>
       <label>${mode === 'couple' ? '双方' : '全员'}上限 <select id="gcCap"><option value="light">轻松 · 隔空</option>

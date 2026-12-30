@@ -243,7 +243,8 @@ const lobbyCovers = new Map();
 for (const game of catalog) {
   if (iconGames.has(game.id)) continue;
   const img = new Image();
-  img.alt = '';
+  img.alt = coverLabel(game);
+  img.decoding = 'async';
   img.src = game.cover;
   lobbyCovers.set(game.id, img);
 }
@@ -278,6 +279,50 @@ function getSocketURL() {
   return protocol + location.host;
 }
 
+// All lobby surfaces use the same cover asset and its semantic description.
+function coverName(game) {
+  return window.PartyMode ? PartyMode.gameName(game.id, game.name, activeMode) : game.name;
+}
+function coverLabel(game) {
+  return coverName(game) + (game.coverAlt ? '：' + game.coverAlt : '封面');
+}
+function coverFallbackLabel(game) {
+  return iconGames.has(game.id) ? coverLabel(game) : coverName(game) + '：封面暂不可用，游戏图标占位';
+}
+function partyArtFallback(game, hidden) {
+  return '<span class="party-art-fallback" role="img" aria-label="' + escapeHtml(coverFallbackLabel(game)) + '"' + (hidden ? ' hidden' : '') + '>' +
+    '<span aria-hidden="true">' + escapeHtml(game.icon || '◇') + '</span></span>';
+}
+function buildPartyArt(game, featured = false) {
+  if (iconGames.has(game.id) || !game.cover) {
+    return '<span class="party-art party-art-placeholder" role="img" aria-label="' + escapeHtml(coverFallbackLabel(game)) + '">' +
+      '<span class="mono-dice" aria-hidden="true">' + escapeHtml(game.icon || '◇') + '</span></span>';
+  }
+  return '<span class="party-art pending-art" ' + (featured ? 'data-feature-cover' : 'data-cover') + '="' + escapeHtml(game.id) + '">' +
+    (featured ? '<img class="party-feature-img" src="' + escapeHtml(game.cover) + '" alt="' + escapeHtml(coverLabel(game)) + '" decoding="async">' : '') +
+    partyArtFallback(game, true) + '</span>';
+}
+function wirePartyArt(art, img) {
+  const fallback = art.querySelector('.party-art-fallback');
+  const done = () => {
+    img.hidden = false;
+    if (fallback) fallback.hidden = true;
+    art.classList.remove('pending-art', 'missing-art');
+  };
+  const fail = () => {
+    img.hidden = true;
+    if (fallback) fallback.hidden = false;
+    art.classList.remove('pending-art');
+    art.classList.add('missing-art');
+  };
+  img.onload = done;
+  img.onerror = fail;
+  if (img.complete) {
+    if (img.naturalWidth > 0) { art.classList.add('cached-art'); done(); }
+    else fail();
+  }
+}
+
 // Cards and the resume row show a 576px version; only the big hero needs the 1536px cover (6 MB each once decoded)
 function smallCover(url) { return url.replace('/game-covers/', '/game-covers/s/'); }
 
@@ -285,11 +330,10 @@ function buildCoverMedia(game, opts) {
   const cls = opts && opts.hero ? 'lb-hero-img' : 'lb-card-img';
   const fbCls = opts && opts.hero ? 'lb-hero-fallback' : 'lb-card-fallback';
   const loadingAttr = opts && opts.eager ? '' : ' loading="lazy"';
-  if (game.cover) {
-    return '<img class="' + cls + '" src="' + escapeHtml(opts && opts.hero ? game.cover : smallCover(game.cover)) + '" alt="' + escapeHtml(game.name) + '"' + loadingAttr + ' decoding="async">' +
-      '<div class="' + fbCls + '" style="display:none">' + escapeHtml(game.icon) + '</div>';
-  }
-  return '<div class="' + fbCls + '">' + escapeHtml(game.icon) + '</div>';
+  const placeholder = iconGames.has(game.id) || !game.cover;
+  const fallback = '<div class="' + fbCls + '" role="img" aria-label="' + escapeHtml(coverFallbackLabel(game)) + '"' + (placeholder ? '' : ' style="display:none"') + '>' + escapeHtml(game.icon || '◇') + '</div>';
+  if (placeholder) return fallback;
+  return '<img class="' + cls + '" src="' + escapeHtml(opts && opts.hero ? game.cover : smallCover(game.cover)) + '" alt="' + escapeHtml(coverLabel(game)) + '"' + loadingAttr + ' decoding="async">' + fallback;
 }
 
 function wireCoverImages(container) {
@@ -471,11 +515,7 @@ function renderFeatureCarousel() {
     const cardMeta = isCoupleLobby() ? (game.vibe || '') : (game.players || '');
     const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
     const tabIdx = isActive ? '0' : '-1';
-    const mediaHtml = iconGames.has(game.id)
-      ? '<span class="mono-dice" aria-hidden="true">' + escapeHtml(game.icon) + '</span>'
-      : '<span class="party-art pending-art" data-feature-cover="' + escapeHtml(game.id) + '">' +
-          '<img class="party-feature-img" src="' + escapeHtml(game.cover || '') + '" alt="' + escapeHtml(displayName) + '" decoding="async">' +
-        '</span>';
+    const mediaHtml = buildPartyArt(game, true);
     return '<article class="party-feature-slide' + (isActive ? ' is-active' : '') + '" data-game="' + escapeHtml(game.id) + '" data-index="' + i + '" aria-hidden="' + (isActive ? 'false' : 'true') + '">' +
       '<div class="party-feature-media">' + mediaHtml + '</div>' +
       '<div class="party-feature-body">' +
@@ -556,19 +596,7 @@ function renderFeatureCarousel() {
   featureEl.querySelectorAll('.party-feature-media img').forEach(function(img) {
     const art = img.closest ? img.closest('.party-art') : img.parentElement;
     if (!art) return;
-    const done = function() { art.classList.remove('pending-art'); };
-    const fail = function() { art.classList.add('missing-art'); };
-    if (img.complete) {
-      if (img.naturalWidth) {
-        art.classList.add('cached-art');
-        done();
-      } else {
-        fail();
-      }
-    } else {
-      img.addEventListener('load', done, { once: true });
-      img.addEventListener('error', fail, { once: true });
-    }
+    wirePartyArt(art, img);
   });
 
   featureEl.querySelectorAll('.party-feature-arrow').forEach(function(btn) {
@@ -661,15 +689,12 @@ function renderFeatureCarousel() {
 }
 
 function buildBrowseCard(game) {
-  const art = '<span class="party-art pending-art" aria-hidden="true" data-cover="' + game.id + '"></span>';
   const displayName = window.PartyMode ? PartyMode.gameName(game.id, game.name, activeMode) : game.name;
   const title = '<strong>' + escapeHtml(displayName) + '</strong>';
   const modeQuery = '?mode=' + encodeURIComponent(activeMode);
   const cardMeta = isCoupleLobby() ? (game.vibe || '') : (game.players || '');
   const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
-  const cover = iconGames.has(game.id)
-    ? '<span class="mono-dice" aria-hidden="true">' + escapeHtml(game.icon) + '</span>' :
-    art;
+  const cover = buildPartyArt(game);
   return '<div class="party-card party-plane">' + cover +
     title + '<small>' + escapeHtml(cardMeta) + '</small>' +
     (!networkLobby() ? '' : '<button data-game="' + game.id + '">联机开房</button>') +
@@ -951,15 +976,9 @@ function renderCatalog(opts) {
   document.getElementById('emptyState').style.display = filtered.length ? 'none' : '';
   grid.querySelectorAll('[data-cover]').forEach(art => {
     const img = lobbyCovers.get(art.dataset.cover);
+    img.alt = coverLabel(getGameInfo(art.dataset.cover));
     art.appendChild(img);
-    img.onload = () => art.classList.remove('pending-art');
-    img.onerror = () => art.classList.add('missing-art');
-    if (img.complete) {
-      if (img.naturalWidth) {
-        art.classList.add('cached-art');
-        art.classList.remove('pending-art');
-      } else img.onerror();
-    }
+    wirePartyArt(art, img);
   });
   grid.querySelectorAll('a[href]').forEach(link => {
     link.onclick = event => {
@@ -1513,8 +1532,10 @@ function renderResumeBanner() {
   if (sub) sub.textContent = (typeof _t === 'function' ? _t('resume_subtitle') : '\u4f60\u5df2\u5728\u8fd9\u95f4\u623f\u4e2d\uff0c\u70b9\u51fb\u8fd4\u56de');
   if (cover && fb) {
     fb.textContent = game.icon || '🎮';
-    if (game.cover) {
-      cover.alt = game.name || '';
+    fb.setAttribute('role', 'img');
+    fb.setAttribute('aria-label', coverFallbackLabel(game));
+    if (game.cover && !iconGames.has(game.id)) {
+      cover.alt = coverLabel(game);
       cover.onload = function() { cover.style.display = 'block'; fb.style.display = 'none'; };
       cover.onerror = function() { cover.style.display = 'none'; fb.style.display = 'flex'; };
       cover.src = smallCover(game.cover);

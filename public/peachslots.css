@@ -1143,3 +1143,35 @@ body.gn-in-play:has(.ps-slots-play) #playerBar {
 :root[data-theme="light"] .ps-score-val b {
   color: #6B1829;
 }
+
+/* P2 setup illustration: use the full 16:9 frame instead of the old
+ * 68–152px crop. Let setup content scroll normally on short screens, without
+ * changing the active cabinet's viewport lock, reels or controls. */
+body.ps-slots-page #psLocal:has(> .ps-slots-setup) {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+body.ps-slots-page .ps-panel.ps-slots-setup {
+  flex: 0 0 auto;
+  min-height: 100%;
+  overflow: visible;
+}
+.ps-slots-setup .ps-setup-hero {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  flex: 0 0 auto;
+  border-radius: 12px;
+  border: 1px solid rgba(223,192,134,.22);
+}
+.ps-slots-setup .ps-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  border-radius: inherit;
+}
+.ps-slots-setup .ps-setup-hero::after { background: none; }
+:root[data-theme="light"] .ps-slots-setup .ps-setup-hero {
+  border: 1px solid rgba(184,146,85,.30);
+  box-shadow: 0 8px 24px rgba(59,35,40,.08);
+}
