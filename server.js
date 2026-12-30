@@ -672,7 +672,7 @@ function roomPlayersList(room) {
       avatar: info.avatar || '😊',
       ready: room.readyPlayers.has(info.index),
       isHost,
-      connected: client.readyState === 1,
+      connected: client.readyState === 1 && (room.game !== 'partyludo' || !info.disconnectedAt),
       ...(room.game === 'mooncourt' && room.phase === 'playing' && info.disconnectedAt &&
         Number.isFinite(info._disconnectUntil) && {
           rejoinMs: Math.max(0, info._disconnectUntil - Date.now()),
@@ -1011,6 +1011,7 @@ function isYourTurn(room, gameMod, index) {
   try {
     const state = room.state;
     if (!state || room.phase !== 'playing' || (state.winner !== null && state.winner !== undefined)) return false;
+    if (room.game === 'partyludo' && (room.common.frozenBy || state.waitingForPlayers)) return false;
     if (room.game === 'truthdare') return gameMod.getPendingActors(state).includes(index);
     if (getCurrentActor(state, gameMod) === index) return true;
     if (typeof gameMod.getPendingActors === 'function') return (gameMod.getPendingActors(state) || []).includes(index);
@@ -1513,6 +1514,32 @@ function scheduleBattleshipPlacements(room) {
   }, delay);
 }
 
+// Partyludo clocks stop both for a manual whole-room pause and when only
+// one connected seat remains. A reserved disconnected seat is never removed
+// here; its reconnect/expiry path decides whether to resume or end the table.
+function partyLudoConnectedCount(room) {
+  return [...room.players].filter(([client, info]) =>
+    !info.spectator && !info.disconnectedAt && !info._left && client.readyState === 1).length;
+}
+
+function syncPartyLudoClock(room, now = Date.now()) {
+  if (room.game !== 'partyludo' || !isGameRunning(room)) return false;
+  const state = room.state;
+  const waiting = partyLudoConnectedCount(room) < gameRegistry.partyludo.minPlayers;
+  const changed = !!state.waitingForPlayers !== waiting;
+  if (changed) state.waitingForPlayers = waiting;
+  const clockChanged = gameRegistry.partyludo.setClockPaused(state, !!room.common.frozenBy || waiting, now);
+  return changed || clockChanged;
+}
+
+function publishPartyLudoClock(room, changed) {
+  if (!changed) return;
+  // getPhaseDeadline() now returns zero while paused; cancel the old timeout
+  // and re-arm from the preserved remaining time only when fully resumed.
+  scheduleBotMove(room);
+  broadcastGameView(room);
+}
+
 // ---- Seat / room helpers ----
 
 // A finished game (any of the shapes the modules use) - only then may a non-host leave the table.
@@ -1669,6 +1696,26 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
     const hostLeft = room.hostWS === ws;
     if (!removeSeat(room, roomId, ws, info)) return;
     if (room.game === 'adventure' && wasRunning) room.common.frozenBy = null;
+    if (room.game === 'partyludo' && wasRunning) {
+      // Keep an explicit freeze if a playable table remains; the existing
+      // host-override rule still controls an absent pause owner.
+      // Permanent removal (explicit release, kick or grace expiry) below the
+      // two-seat minimum ends this round without declaring a false winner.
+      const remaining = [...room.players.values()].filter(p => !p.spectator).length;
+      if (remaining < gameRegistry.partyludo.minPlayers) {
+        clearAllRoomTimers(room);
+        room.phase = 'lobby';
+        room.state = null;
+        room.common.started = false;
+        room.common.frozenBy = null;
+        room.readyPlayers = new Set();
+        seatSpectators(room);
+        compactSeats(room);
+        broadcastSeatChange(room, info, hostLeft);
+        broadcastRoom(room, { type: 'room_update', phase: 'lobby', players: roomPlayersList(room), options: room.options });
+        return;
+      }
+    }
     if (room.game === 'couplemono') return gameRegistry[room.game].syncRoom(room, broadcastGameView);
     if (LAUNCHED_GAMES.has(room.game)) broadcastCommon(room);
     if (room.game === 'greenhat' && room.phase === 'lobby') {
@@ -1691,9 +1738,10 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
       if (room.game === 'mooncourt') gameMod.onPlayerLeft(room.state, info.index, gaveUp);
       else gameMod.onPlayerLeft(room.state, info.index);
     }
+    const ludoClockChanged = syncPartyLudoClock(room);
     const skipped = room.phase === 'playing' && skipDisconnectedTurn(room);
     broadcastSeatChange(room, info, hostLeft && ['crown', 'posedice', 'lovedice'].includes(room.game));
-    if (room.phase === 'playing' && room.state && (skipped || dropped)) broadcastGameView(room);
+    if (room.phase === 'playing' && room.state && (skipped || dropped || ludoClockChanged)) broadcastGameView(room);
     scheduleBotMove(room);
   } catch (e) {
     console.error('[expireSeat]', e && e.message);
@@ -1883,12 +1931,14 @@ wss.on('connection', (ws) => {
 
     if (typeof type === 'string' && type.startsWith('common:')) {
       if (!currentRoom) return;
+      if (currentRoom.game === 'partyludo' && currentRoom.players.get(ws)?.disconnectedAt) return;
       const prevCap = common.effectiveCap(currentRoom);
       if (currentRoom.game === 'adventure' && type === 'common:freeze' &&
           (currentRoom.state?.frozenBy != null || !isGameRunning(currentRoom))) {
         return ws.send(JSON.stringify({ type: 'common:error', code: 'ERR_COMMON_ACTION' }));
       }
-      const code = common.update(currentRoom, ws, type, data || {});
+      const commonNow = Date.now();
+      const code = common.update(currentRoom, ws, type, data || {}, commonNow);
       if (code) return ws.send(JSON.stringify({ type: 'common:error', code }));
       if (currentRoom.game === 'adventure') {
         if (['common:set_count', 'common:set_preset'].includes(type)) {
@@ -1906,10 +1956,13 @@ wss.on('connection', (ws) => {
       }
       // A vacant low seat can leave a player outside the newly selected table.
       if (currentRoom.game === 'crown' && type === 'common:set_count') compactSeats(currentRoom);
+      let ludoChanged = false;
       if (['partyludo', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(currentRoom.game) && currentRoom.phase === 'playing' &&
           gameRegistry[currentRoom.game].limit(currentRoom.state, common.effectiveCap(currentRoom))) {
-        broadcastGameView(currentRoom, 'game_state');
+        if (currentRoom.game === 'partyludo') ludoChanged = true;
+        else broadcastGameView(currentRoom, 'game_state');
       }
+      ludoChanged = syncPartyLudoClock(currentRoom, commonNow) || ludoChanged;
       if (type === 'common:set_nickname') {
         const info = currentRoom.players.get(ws);
         info.name = uniqueRoomName(currentRoom, ws, info.name);
@@ -1917,6 +1970,7 @@ wss.on('connection', (ws) => {
       } else if (type === 'common:calibration' && common.effectiveCap(currentRoom) === prevCap) {
         sendCommon(currentRoom, ws, currentRoom.players.get(ws));
       } else broadcastCommon(currentRoom);
+      publishPartyLudoClock(currentRoom, ludoChanged);
       return;
     }
 
@@ -2208,6 +2262,7 @@ wss.on('connection', (ws) => {
         currentRoom = room;
         if (room.game === 'mooncourt') gameRegistry.mooncourt.conceal(room.state);
         if (room.game === 'couplemono') gameRegistry.couplemono.syncRoom(room);
+        const ludoClockChanged = syncPartyLudoClock(room);
         ws.send(JSON.stringify({ type: 'room_joined', roomId, game: room.game, mode: room.mode, maxPlayers: room.maxPlayers, minPlayers: minPlayersOf(room), botNightmare: hasNightmareBot(room),
           standalone: STANDALONE_BOARD_GAMES.has(room.game),
           common: common.publicSnapshot(room, info),
@@ -2226,6 +2281,7 @@ wss.on('connection', (ws) => {
         if (newHost) broadcastHostChanged(room);
         if (room.game === 'couplemono') broadcastGameView(room);
         else if (isGameRunning(room)) rearmOfflineSeats(room); // someone is waiting again for those who left
+        publishPartyLudoClock(room, ludoClockChanged);
         if (reclaimed) {
           sendToRoom(room, { type: 'seat_returned', index: info.index, name: info.name, players: roomPlayersList(room), phase: room.phase }, ws);
           broadcastGameView(room);
@@ -2244,6 +2300,7 @@ wss.on('connection', (ws) => {
         currentRoomId = roomId;
         currentRoom = room;
         if (room.game === 'mooncourt') gameRegistry.mooncourt.conceal(room.state);
+        const ludoClockChanged = syncPartyLudoClock(room);
         ws.send(JSON.stringify({
           type: 'room_joined',
           common: common.publicSnapshot(room, existing[1]),
@@ -2260,6 +2317,7 @@ wss.on('connection', (ws) => {
           isPrivate: !!room.isPrivate,
           resumeToken: info.resumeToken,
         }));
+        publishPartyLudoClock(room, ludoClockChanged);
         return;
       }
       // Find next available slot after handling seat recovery.
@@ -2413,7 +2471,7 @@ wss.on('connection', (ws) => {
         : currentRoom.players.size + (currentRoom.bots ? currentRoom.bots.size : 0);
       const minPlayers = (gameMod && gameMod.minPlayers) || 2;
       if (totalPlayers > (currentRoom.maxPlayers || totalPlayers)) return;
-      if (totalPlayers < minPlayers) {
+      if (totalPlayers < minPlayers || (currentRoom.game === 'partyludo' && partyLudoConnectedCount(currentRoom) < minPlayers)) {
         const msgKey = botRegistry[currentRoom.game] ? 'min_players' : (minPlayers === 2 ? 'min_players_two_no_ai' : 'min_players_no_ai');
         ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, msgKey).replace('%s', minPlayers) }));
         return;
@@ -2457,6 +2515,7 @@ wss.on('connection', (ws) => {
       }
 
       ensureMatch(currentRoom, true);
+      syncPartyLudoClock(currentRoom);
       broadcastGameView(currentRoom, 'game_started');
       scheduleRealtimeGame(currentRoom);
       scheduleBotMove(currentRoom);
@@ -2669,7 +2728,7 @@ wss.on('connection', (ws) => {
       const gameMod = gameRegistry[currentRoom.game];
       if (!gameMod) return;
       const playerInfo = currentRoom.players.get(ws);
-      if (!playerInfo || (['coupleundercover', 'adventure'].includes(currentRoom.game) && playerInfo.disconnectedAt)) return;
+      if (!playerInfo || (['coupleundercover', 'adventure', 'partyludo'].includes(currentRoom.game) && playerInfo.disconnectedAt)) return;
       if (playerInfo.spectator) {
         ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'spectator_wait'), code: 'spectator_wait' }));
         return;
@@ -2678,6 +2737,11 @@ wss.on('connection', (ws) => {
       if (currentRoom.phase !== 'playing' || !currentRoom.state) {
         ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'game_not_playing'), code: 'game_not_playing' }));
         return;
+      }
+
+      if (currentRoom.game === 'partyludo' && partyLudoConnectedCount(currentRoom) < gameMod.minPlayers) {
+        publishPartyLudoClock(currentRoom, syncPartyLudoClock(currentRoom));
+        return ws.send(JSON.stringify({ type: 'error', code: 'min_players_two_no_ai', message: serverT(currentRoom, 'min_players_two_no_ai') }));
       }
 
       syncAbsentSeats(currentRoom);
@@ -2783,6 +2847,9 @@ wss.on('connection', (ws) => {
             ? 'coupleundercover_settings' : null;
         if (error) return ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, error) }));
       }
+      if (currentRoom.game === 'partyludo' && partyLudoConnectedCount(currentRoom) < gameMod.minPlayers) {
+        return ws.send(JSON.stringify({ type: 'error', code: 'min_players_two_no_ai', message: serverT(currentRoom, 'min_players_two_no_ai') }));
+      }
       clearAllRoomTimers(currentRoom); // old bot / phase / 24-point timers must not leak into the new game
       const minPlayersR = gameMod.minPlayers || 2;
       if (totalPlayers < minPlayersR) {
@@ -2874,6 +2941,7 @@ wss.on('connection', (ws) => {
 
       currentRoom.phase = 'playing';
       ensureMatch(currentRoom, false);
+      syncPartyLudoClock(currentRoom);
 
       broadcastGameView(currentRoom, 'game_state');
       scheduleRealtimeGame(currentRoom);
@@ -2906,6 +2974,7 @@ wss.on('connection', (ws) => {
       info._left = true; // the socket close that follows must not re-arm this timer
       armSeatTimer(currentRoom, ws, info, inGame && pickNewHost(currentRoom) ? LEAVE_GRACE_MS : LOBBY_GRACE_MS);
       ws.send(JSON.stringify({ type: 'left_room' }));
+      publishPartyLudoClock(currentRoom, syncPartyLudoClock(currentRoom));
       announceAbsentSeats(currentRoom);
       // Nothing is running: the others need a host who is there
       if (!inGame && ws === currentRoom.hostWS) {
@@ -2922,6 +2991,13 @@ wss.on('connection', (ws) => {
     // --- return_to_room ---
     if (type === 'return_to_room') {
       if (!currentRoom) return;
+      // Adventure's results belong to each viewer. A guest on an older client
+      // also gets a personal return; only an explicit host regroup resets the room.
+      if (currentRoom.game === 'adventure' &&
+          (data?.personal === true || (ws !== currentRoom.hostWS && currentRoom.state?.phase === 'finished'))) {
+        if (currentRoom.state?.phase === 'finished') ws.send(JSON.stringify({ type: 'adventure:personal_room' }));
+        return;
+      }
       // Mid-game only the host may abort the table; anyone may leave once the game is over.
       if (currentRoom.phase === 'playing' && ws !== currentRoom.hostWS && !isGameOver(currentRoom.state)) {
         ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'host_only_return_midgame') }));
@@ -2929,7 +3005,7 @@ wss.on('connection', (ws) => {
       }
       currentRoom.phase = 'lobby';
       currentRoom.common.started = false;
-      if (currentRoom.game === 'adventure') currentRoom.common.frozenBy = null;
+      if (['adventure', 'partyludo'].includes(currentRoom.game)) currentRoom.common.frozenBy = null;
       currentRoom.readyPlayers = new Set();
       currentRoom.state = null;
       clearAllRoomTimers(currentRoom);
@@ -3018,7 +3094,9 @@ wss.on('connection', (ws) => {
         armSeatTimer(room, ws, info, disconnectGraceMs(room));
         if (room.game === 'couplemono') return gameRegistry.couplemono.syncRoom(room, broadcastGameView);
       }
+      const ludoClockChanged = syncPartyLudoClock(room);
       broadcastSeatChange(room, info);
+      publishPartyLudoClock(room, ludoClockChanged);
     }
   });
 });

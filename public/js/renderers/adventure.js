@@ -163,6 +163,7 @@
   let roster = [];
   let spectators = 0;
   let view = local;
+  let inPersonalRoom = false;
   let socket;
   let revealed = false;
   let positions = [];
@@ -722,7 +723,7 @@
     if (tile === '突袭' || tile === '雷区') return `完成：${l} 退 3 格，你 +1 格。`;
     if (tile === '追捕') return `完成：夺走${l} 1 颗红心（还剩 ${link.hearts} 颗）。`;
     if (M.mode === 'escape') return friend ? `完成：你 +${1 + inner} 格，带${l} +1 格。` : hostileTile(tile) ? `完成：你 +${1 + inner} 格，${l} −1 格。` : `完成：你 +${1 + inner} 格，${l} +1 分。`;
-    if (M.mode === 'clash' && !friend && !hostileTile(tile)) return `完成：你 +${1 + inner} 格，${l} +1 分。`;
+    if (M.mode === 'clash' && (tile === '点名' || (!friend && !hostileTile(tile)))) return '完成：' + Adventure.companionText(view, friend, l) + '。';
     if (M.mode === 'maze') return `完成：攒 1 枚宝印，满 2 枚换 1 件秘宝。${l} ${hostileTile(tile) && !friend ? '−' : '+'}1 分。`;
     if (tile === '抓捕') return `完成：你得 1 枚猎印并 +1 格，${l} 退 2 格 −1 分。`;
     if (tile === '挑战' || tile === '决斗') return friend
@@ -952,10 +953,15 @@
     const frozen = view.frozenBy != null;
     freeze.disabled = frozen && view.frozenBy !== seat;
     freeze.textContent = frozen ? '继续' : '暂停';
-    const inGame = !frozen && ['playing', 'finished'].includes(view.phase);
+    const inGame = !inPersonalRoom && !frozen && ['playing', 'finished'].includes(view.phase);
     document.body?.classList?.toggle('adv-in-game', inGame);
 
-    if (frozen) {
+    if (inPersonalRoom) {
+      const next = isHost()
+        ? button('restart', '再来一局', roster.length + spectators < 2) + button('regroup', '全员返回等待房', false, true)
+        : '<p>等待房主开启下一局。</p>';
+      root.innerHTML = `<section class="adv-card"><h1>房间 ${escape(room)}</h1><p>本局已结束。</p>${next}${button('results', '查看本局结算', false, true)}</section>`;
+    } else if (frozen) {
       root.innerHTML = `<section class="adv-card"><h2>游戏已暂停</h2><p>等待 ${view.frozenBy + 1} 号玩家恢复游戏。</p></section>`;
     } else if (view.phase === 'lobby') {
       root.innerHTML = lobby();
@@ -1154,7 +1160,9 @@
     if (room && action === 'start' && !PartyUI.begin('正在开局')) return;
     if (action === 'start') return send('start_game');
     if (action === 'restart') return send('game_restart');
-    if (action === 'lobby') return send('return_to_room');
+    if (action === 'lobby') return send('return_to_room', { personal: true });
+    if (action === 'regroup' && isHost()) return send('return_to_room');
+    if (action === 'results') { inPersonalRoom = false; return render(); }
     if (action === 'level') return move(action, { level: Number(document.getElementById('level').value), map: mapDraft });
     if (action === 'boost') return move('roll', { boost: true });
     if (action === 'choose') {
@@ -1232,6 +1240,10 @@
         status.textContent = '座位已失效，请回大厅重新加入。';
         return;
       }
+      if (msg.type === 'adventure:personal_room' && view?.phase === 'finished') {
+        inPersonalRoom = true;
+        return render();
+      }
       if (msg.type === 'error' || msg.type === 'common:error') {
         pendingMove = null;
         status.textContent = msg.message || msg.code;
@@ -1258,6 +1270,7 @@
       }
       if (msg.type === 'room_update' && msg.phase === 'lobby') {
         view = Adventure.createState();
+        inPersonalRoom = false;
         pendingMove = null;
         positions = [];
       }
@@ -1274,6 +1287,7 @@
           lastRevision = null;
         }
         view = msg.state || Adventure.createState();
+        if (view.phase !== 'finished') inPersonalRoom = false;
         if (pendingMove && view.revision !== pendingMove.revision) pendingMove = null;
         if (joinedNow && pendingMove) send('game_move', pendingMove);
         status.textContent = '';

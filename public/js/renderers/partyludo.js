@@ -246,8 +246,8 @@
           ${isCouple ? '' : `<select aria-label="角色">${options(rules.roles, seat.role)}</select>`}
           <button class="pl-pack-btn${names.length ? ' is-selected' : ''}">${escape(names.join(' + ') || '选择主题')}</button></div>`;
       }).join('')}
-      ${!local && state.players.filter(p => !p.left).length < 2 ? '<p>人数不足，请返回房间重新邀请玩家。</p>' : ''}
-      ${indexes.length ? `<button class="primary" id="confirmFlight">${local ? '开始飞行' : '确认配置 · 全员确认后起飞'}</button>` : ''}
+      ${!local && state.waitingForPlayers ? '<p role="status">人数不足，等待玩家重连后继续。</p>' : !local && state.players.filter(p => !p.left).length < 2 ? '<p>人数不足，请返回房间重新邀请玩家。</p>' : ''}
+      ${indexes.length ? `<button class="primary" id="confirmFlight" ${!local && state.waitingForPlayers ? 'disabled' : ''}>${local ? '开始飞行' : '确认配置 · 全员确认后起飞'}</button>` : ''}
       ${local && state.phase === 'play' && state.winner === null ? '<button id="resumeFlight">继续上次飞行</button>' : ''}
       <small>★ 及相邻格抽奖励 · 拒绝退后两步 · 相遇时由对方执行，拒绝回起点 · 先到 52 步获胜</small>
     </section>`;
@@ -285,7 +285,10 @@
       const allowed = permittedThemes();
       const invalid = indexes.find(i => !rules.valid(settings.seats[i], allowed, mode));
       if (invalid !== undefined) return PartyUI.dialog('飞行棋', '请为玩家 ' + (invalid + 1) + ' 填写昵称并选择主题，混合模式需选两包。');
-      if (!local) return window.makeGameMove({ action: 'configure', config: settings.seats[me] });
+      if (!local) {
+        if (!playBlocked()) window.makeGameMove({ action: 'configure', config: settings.seats[me] });
+        return;
+      }
       frozen = false;
       pauseCondition = null;
       rules.initGame(state, settings.count);
@@ -333,8 +336,12 @@
     return html + '<div class="pl-goal" role="img" aria-label="终点" style="grid-area:7/7"></div>';
   }
 
+  function playBlocked() {
+    return local ? frozen : !!(window.roomCommon?.frozen || state?.waitingForPlayers);
+  }
+
   function move(action, extra = {}) {
-    if (local && frozen) return;
+    if (playBlocked()) return;
     const payload = { action, ...extra };
     if (!local) return window.makeGameMove(payload);
     const mode = currentMode();
@@ -444,9 +451,10 @@
     const turnSeat = winner ?? active;
     const turnName = players[turnSeat].config.name;
     const turnDisplay = seatTag(turnSeat, turnName);
-    const isFrozen = !!local && frozen;
+    const waiting = !local && state.waitingForPlayers;
+    const isFrozen = playBlocked();
     const prefix = card ? '执行 · ' : (roll || state.rollCount ? '轮到 ' : '先手 · ');
-    const turn = isFrozen ? '已暂停 · ' + escape(turnDisplay) : winner !== null ? escape(turnDisplay) + ' 获胜' : prefix + escape(turnDisplay);
+    const turn = waiting ? '等待玩家重连 · ' + escape(turnDisplay) : isFrozen ? '已暂停 · ' + escape(turnDisplay) : winner !== null ? escape(turnDisplay) + ' 获胜' : prefix + escape(turnDisplay);
     const canAct = !isFrozen && (!!local || me === active);
     const canRoll = canAct && !card && winner === null;
     const landingPreview = pending && preview(roll);
@@ -459,7 +467,7 @@
     const faceLabel = roll
       ? (isSwapRoll ? '换位' : (roll.bonus ? `${face}+${roll.bonus} 点` : `${face} 点`))
       : '';
-    const buttonText = isFrozen ? '已暂停 · 请解除暂停' : roll ? `${faceLabel} · ${winner !== null ? '已到达' : action}` : (canAct ? action : '等待掷骰');
+    const buttonText = waiting ? '等待玩家重连' : isFrozen ? '已暂停 · 请解除暂停' : roll ? `${faceLabel} · ${winner !== null ? '已到达' : action}` : (canAct ? action : '等待掷骰');
     const backHref = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', currentMode()) : '/';
     lastRoll = pending ? roll.number - 1 : roll?.number ?? 0;
     root.innerHTML = `<section class="pl-board">
@@ -480,7 +488,7 @@
         </div>
         <div class="pl-options">
           <label><input type="checkbox" id="autoFlight" ${autoFly ? 'checked' : ''}>唯一解自动走</label>
-          <span aria-live="polite">${landingPreview ? landingPreview.label : !local && winner === null ? '每步 15 秒超时跳过' : ''}</span>
+          <span aria-live="polite">${waiting ? '回合计时已暂停，重连后继续' : isFrozen ? '当前回合已保留' : landingPreview ? landingPreview.label : !local && winner === null ? '每步 15 秒超时跳过' : ''}</span>
         </div>
         ${itemsPanel(active, canAct)}
         <footer>${players.map((p, i) => p.left ? '' :
@@ -616,7 +624,7 @@
       const score = root?.querySelector(`.pl-score[data-score-seat="${state.roll.seat}"] small`);
       if (score && state.players[state.roll.seat]) score.textContent = state.players[state.roll.seat].step + '/52';
     }
-    if (state.card && !(local && frozen)) {
+    if (state.card && !playBlocked()) {
       if (dice) dice.disabled = false;
       if (dismissedRoll !== state.roll.number) showCard(canAct);
     }
@@ -626,7 +634,7 @@
   }
 
   function showCard(canAct) {
-    if (local && frozen) return;
+    if (playBlocked()) return;
     const card = state.card;
     if (!card) return;
     const executor = state.players[card.executor];
@@ -659,6 +667,7 @@
   }
 
   function render(next, container, index) {
+    const waitingChanged = !!state?.waitingForPlayers !== !!next.waitingForPlayers;
     state = next;
     me = index;
     root = container;
@@ -694,7 +703,7 @@
       clearTimeout(autoTimer);
       animation = pendingResult = null;
       dismissedRoll = lastRoll = lastFace = null;
-      if (root.querySelector('.pl-packs')) return;
+      if (!waitingChanged && root.querySelector('.pl-packs')) return;
       if (!local && me >= 0 && state.players[me].config && !settings.seats[me]) {
         settings.seats[me] = JSON.parse(JSON.stringify(state.players[me].config));
       }
@@ -731,6 +740,10 @@
       render,
       onSafety(common) {
         if (root && library && state.phase === 'setup' && setupCap !== common.effectiveCap) setup();
+        if (root && state.phase === 'play' && common.frozen) {
+          clearTimeout(animation);
+          clearTimeout(autoTimer);
+        }
       },
       onReturnToLobby() {
         if (!root) return;

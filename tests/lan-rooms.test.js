@@ -653,12 +653,21 @@ test('party flying chess synchronizes seat configuration, server roll, task, rec
     assert.ok(rolled.roll.face >= 1 && rolled.roll.face <= 6);
     assert.equal(rolled.players[start.first].step, rolled.roll.face);
     assert.ok(rolled.card.text);
+    async function waitForClock(peer, waiting) {
+      const match = m => m.type === 'game_state' && m.state?.waitingForPlayers === waiting &&
+        (waiting ? m.state.deadline === 0 : m.state.deadline > 0);
+      const signal = AbortSignal.timeout(3000);
+      while (!peer.msgs.some(match)) await once(peer.ws, 'message', { signal });
+      return peer.msgs.find(match).state;
+    }
     peers[1].ws.close();
+    await waitForClock(peers[0], true);
     peers[1] = await client();
     peers[1].send({ type: 'join_room', data: { roomId: room.roomId, resumeToken: guest.resumeToken } });
     const resumed = await waitForMessage(peers[1], 'room_joined');
     assert.equal(resumed.playerIndex, 1);
     assert.deepEqual(resumed.state.card, rolled.card);
+    await Promise.all(peers.map(p => waitForClock(p, false)));
     const next = await move(start.first, { action: 'accept' });
     assert.equal(next.currentPlayer, 1 - start.first);
     assert.equal(next.card, null);
@@ -667,11 +676,13 @@ test('party flying chess synchronizes seat configuration, server roll, task, rec
     assert.equal(pending.players[next.currentPlayer].step, 0);
     assert.ok(pending.deadline > Date.now());
     peers[1].ws.close();
+    await waitForClock(peers[0], true);
     peers[1] = await client();
     peers[1].send({ type: 'join_room', data: { roomId: room.roomId, resumeToken: resumed.resumeToken } });
     const restored = await waitForMessage(peers[1], 'room_joined');
     assert.deepEqual(restored.state.roll, pending.roll);
-    assert.equal(restored.state.deadline, pending.deadline);
+    assert.ok(restored.state.deadline >= pending.deadline && restored.state.deadline - pending.deadline < 3000, 'reconnect preserves remaining time, adding only the time spent waiting');
+    await Promise.all(peers.map(p => waitForClock(p, false)));
     const landed = await move(next.currentPlayer, { action: 'fly', number: pending.roll.number });
     assert.equal(landed.players[next.currentPlayer].step, pending.roll.face);
     peers.forEach(p => p.ws.close());

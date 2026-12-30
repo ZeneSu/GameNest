@@ -701,7 +701,7 @@ const Adventure = (() => {
     if (M.mode === 'realm') return base;
     return base + (M.mode === 'swamp' ? n - 2 : n - 4);
   }
-  const rewardOf = state => (M.reward || 0) + (state.players[state.currentPlayer].kind === 'cuck' && !state.teams ? (M.single || 1) : 0);
+  const rewardOf = (state, map = M) => (map.reward || 0) + (state.players[state.currentPlayer].kind === 'cuck' && !state.teams ? (map.single || 1) : 0);
 
   function roll(state, player, move, random) {
     state.die = move.face || random(6) + 1;
@@ -1170,7 +1170,15 @@ const Adventure = (() => {
       if (type === '追击') return askTarget(state, 'chase', mark, '追击谁', chaseText(state, cell), random);
       if (type === '决斗') return askTarget(state, 'duel', mark, '向谁决斗', '完成挑战就抢走对方 2 枚金币。', random);
       if (type === '点名' && (state.play === 'trio' || state.play === 'quad')) return askTarget(state, 'call', [player.pal], '点谁作伴', '', random);
-      if (type === '点名') return askTarget(state, 'call', pool, '点谁作伴', M.coins ? '完成真心话，你们各得 1 枚金币。' : M.mode === 'maze' ? '完成真心话攒 1 枚宝印，对方 +1 分。' : '完成真心话，你们各前进 1 格。', random);
+      if (type === '点名') {
+        const text = M.mode === 'clash'
+          ? [...new Set(pool.map(i => allied(state, seat, i)))].map(friend => {
+            const who = friend ? '队友' : '对手';
+            return '点' + who + '：' + companionText(state, friend, who);
+          }).join('；') + '。'
+          : M.coins ? '完成真心话，你们各得 1 枚金币。' : M.mode === 'maze' ? '完成真心话攒 1 枚宝印，对方 +1 分。' : '完成真心话，你们各前进 1 格。';
+        return askTarget(state, 'call', pool, '点谁作伴', text, random);
+      }
     }
 
     if (CARD_FOR[type]) {
@@ -1895,6 +1903,30 @@ const Adventure = (() => {
     endTurn(state);
   }
 
+  // Peaceful movement tasks: in clash an opposing target scores instead of moving.
+  function companionReward(state, friend) {
+    const map = mapOf(state), actor = state.players[state.currentPlayer];
+    const clashFoe = map.mode === 'clash' && !friend;
+    const justScore = clashFoe || (!friend && state.players.length > 2 && state.play !== 'party');
+    const self = 1 + (map.cellAt(actor.position)?.bonus || 0) + rewardOf(state, map) + (actor.double && !clashFoe ? 2 : 0);
+    return { self, targetSteps: justScore ? 0 : 1, targetScore: 1 };
+  }
+
+  function companionText(state, friend, name) {
+    const r = companionReward(state, friend);
+    return '你 +' + r.self + ' 格，' + name + (r.targetSteps ? ' +' + r.targetSteps + ' 格' : ' +' + r.targetScore + ' 分');
+  }
+
+  function settleCompanion(state, r) {
+    const seat = state.currentPlayer, link = state.link;
+    state.players[seat].score += 2;
+    state.players[link].score += r.targetScore;
+    shift(state, seat, r.self);
+    if (r.targetSteps) shift(state, link, r.targetSteps);
+    state.notice = name(state, seat) + ' 完成 +' + r.self + ' 格 · ' + name(state, link)
+      + (r.targetSteps ? ' 同进 +' + r.targetSteps + ' 格' : ' +' + r.targetScore + ' 分');
+  }
+
   function resolve(state, completed, by = state.currentPlayer) {
     const seat = state.currentPlayer;
     const player = state.players[seat];
@@ -2052,12 +2084,9 @@ const Adventure = (() => {
       return endTurn(state);
     }
 
+    const companion = companionReward(state, friend);
     if (M.mode === 'clash' && !friend && !HOSTILE.has(tile)) {
-      const gain = 1 + inner;
-      player.score += 2;
-      link.score += 1;
-      shift(state, seat, gain);
-      state.notice = player.name + ' 完成 +' + gain + ' 格 · ' + link.name + ' +1 分';
+      settleCompanion(state, companion);
       return endTurn(state);
     }
     const chase = tile === '追击' ? chaseSpec(state, cellAt(player.position)) : null;
@@ -2103,19 +2132,8 @@ const Adventure = (() => {
         const scoreTail = chase.foeScore ? ' −' + Math.abs(chase.foeScore) + ' 分' : '';
         state.notice = player.name + ' 追上 ' + link.name + ' · 自己 +' + gain + ' 格，对方 −' + chase.foeBack + ' 格' + scoreTail;
       }
-    } else if (!friend && state.players.length > 2 && state.play !== 'party') {
-      const gain = 1 + inner;
-      player.score += 2;
-      link.score += 1;
-      shift(state, seat, gain);
-      state.notice = player.name + ' 完成 +' + gain + ' 格 · ' + link.name + ' +1 分';
     } else {
-      const gain = 1 + inner;
-      player.score += 2;
-      link.score += 1;
-      shift(state, seat, gain);
-      shift(state, linkSeat, 1);
-      state.notice = player.name + ' 完成 +' + gain + ' 格 · ' + link.name + ' 同进 +1 格';
+      settleCompanion(state, companion);
     }
     const helper = player.ally ?? (state.players.length > 2 && player.mate != null && allied(state, seat, player.mate) ? player.mate : null);
     if (helper != null && helper !== linkSeat) {
@@ -2245,7 +2263,7 @@ const Adventure = (() => {
   return {
     createState, initGame, handleMove, expireVote, lowerLevel, playerView, cards, BOOST_COST, WHEEL, HANDS, ITEMS,
     seatsFor, maps: mapLib.list, mapOf, DEFAULT_MAP, doorOpen, MODES, modeFor,
-    chaseSpec,
+    chaseSpec, companionText,
     rewardOf: state => { bind(state); return rewardOf(state); },
     allied: (state, a, b) => { bind(state); return allied(state, a, b); },
     track: base.cells.map(cell => cell.type), board: base.cells, GOAL: base.goal,
