@@ -241,7 +241,7 @@
       ${indexes.map(i => {
         const seat = settings.seats[i];
         const names = permitted.filter(t => seat.ids.includes(t.id)).map(t => t.name);
-        return `<div class="pl-seat" style="border-color:${colors[i]}">
+        return `<div class="pl-seat" data-gn-seat="${i}"${isCouple ? '' : ` style="border-color:${colors[i]}"`}>
           <input aria-label="玩家${i + 1}昵称" maxlength="20" value="${escape(seat.name)}">
           ${isCouple ? '' : `<select aria-label="角色">${options(rules.roles, seat.role)}</select>`}
           <button class="pl-pack-btn${names.length ? ' is-selected' : ''}">${escape(names.join(' + ') || '选择主题')}</button></div>`;

@@ -24,6 +24,105 @@ const PartyUI = (() => {
 
   const redirecting = routeInvite();
 
+  // One same-screen lounge chrome. Keep the existing game-owned handlers and
+  // state; the header delegates to their actual pause control, never a move.
+  const LOUNGE_NAMES = {
+    ghostcard: '抽鬼牌', coupleundercover: '谁是卧底', couplebomb: '数字炸弹',
+    couplequiz: '情侣默契问答', heartcards: '心动牌局', 'party-ludo': '飞行棋',
+    desireauction: '欲望拍卖', truthdare: '真心话大冒险', pairquiz: '色心成双',
+    lovedice: '吹牛骰', couplemono: '心动大富翁', partywheel: '情趣转盘',
+    adventure: '冒险棋', peachslots: '桃色老虎机', posedice: '姿势骰',
+  };
+  const loungePage = location.pathname?.match(/^\/([a-z0-9-]+)\.html$/i)?.[1];
+  const loungeMode = !redirecting && Object.hasOwn(LOUNGE_NAMES, loungePage) &&
+    typeof PartyMode !== 'undefined' && PartyMode.readMode() === 'couple' &&
+    !new URLSearchParams(location.search).has('room') && loungePage !== 'coupleundercover';
+  if (loungeMode && document.documentElement?.dataset) {
+    document.documentElement.dataset.partyMode = 'couple';
+    document.documentElement.dataset.gnLounge = loungePage;
+  }
+
+  function mountLounge() {
+    if (!loungeMode || !document.body || !document.createElement || !document.querySelector) return;
+    const main = document.querySelector('body > main');
+    if (!main) return;
+    let nav = document.querySelector('body > nav');
+    if (!nav) { nav = document.createElement('nav'); document.body.insertBefore(nav, main); }
+    if (nav.classList.contains('gn-lounge-nav')) return;
+    const back = nav.querySelector('a') || document.createElement('a');
+    back.href = PartyMode.withMode('/', 'couple');
+    back.textContent = '‹ 返回大厅';
+    back.classList.add('gn-nav-back');
+    const title = nav.querySelector('strong') || document.createElement('strong');
+    const namePart = document.createElement('span');
+    const modePart = document.createElement('span');
+    namePart.textContent = LOUNGE_NAMES[loungePage];
+    modePart.textContent = '· 情侣模式';
+    title.replaceChildren(namePart, ' ', modePart);
+    title.classList.add('gn-nav-title');
+    const source = nav.querySelector('button[id]') || (loungePage === 'party-ludo' ? document.getElementById('localFreeze') : null);
+    const extras = [...nav.children].filter(node => node !== back && node !== title && node !== source);
+    const actions = document.createElement('div');
+    actions.className = 'gn-nav-actions';
+    const theme = document.createElement('button');
+    theme.type = 'button'; theme.className = 'gn-nav-theme';
+    const syncTheme = () => {
+      const dark = document.documentElement.dataset.theme !== 'light';
+      theme.textContent = dark ? '☀ 日间' : '☾ 夜间';
+      theme.setAttribute('aria-label', dark ? '切换到浅色模式' : '切换到深色模式');
+    };
+    theme.onclick = () => { window.GNTheme?.toggle(); syncTheme(); };
+    window.addEventListener('gnthemechange', syncTheme);
+    syncTheme();
+    const pause = document.createElement('button');
+    pause.type = 'button'; pause.className = 'gn-nav-pause'; pause.textContent = '暂停';
+    if (source) { source.classList.add('gn-lounge-pause-source'); actions.append(source); }
+    actions.append(theme, pause, ...extras);
+    nav.classList.add('gn-lounge-nav');
+    nav.classList.toggle('gn-nav-extra', extras.length > 0);
+    nav.setAttribute('aria-label', '游戏工具');
+    nav.replaceChildren(back, title, actions);
+
+    const dynamicPause = () => main.querySelector('button[data-ui="freeze"], button[data-action="freeze"], button[data-ui="thaw"], button[data-action="thaw"]');
+    const currentPause = () => source && !source.hidden ? source : dynamicPause();
+    const truthRestart = loungePage === 'truthdare' ? document.getElementById('restart') : null;
+    const syncPause = () => {
+      const button = currentPause();
+      // Keep the original controls reachable within handoff/pause masks. The
+      // header proxy handles the normal board; the game still owns all state.
+      pause.disabled = button ? !!button.disabled : !(truthRestart && !truthRestart.hidden);
+      pause.textContent = button && /解除暂停|继续|恢复|同意继续/.test(button.textContent) ? '继续' : '暂停';
+      pause.setAttribute('aria-label', pause.textContent === '继续' ? '解除暂停' : '暂停游戏');
+      if (!source && button) button.classList.toggle('gn-lounge-inner-pause', !button.closest('.gc-mask'));
+    };
+    pause.onclick = () => {
+      const button = currentPause();
+      if (button && !button.disabled) return button.click();
+      // Truth-or-dare previously had no separate pause state. A native modal
+      // temporarily conceals its current screen, without changing the card or turn.
+      if (!truthRestart || truthRestart.hidden) return;
+      const modal = document.createElement('dialog');
+      modal.className = 'party-dialog gn-pause-dialog';
+      modal.setAttribute('aria-label', '已暂停');
+      modal.innerHTML = '<h2>已暂停</h2><p>双方都愿意后再继续。</p><form method="dialog"><button>继续游戏</button></form>';
+      main.style.visibility = 'hidden';
+      modal.onclose = () => { main.style.visibility = ''; modal.remove(); };
+      document.body.append(modal);
+      modal.showModal();
+    };
+    syncPause();
+    if (typeof MutationObserver === 'function') {
+      const observer = new MutationObserver(syncPause);
+      observer.observe(main, { childList: true, subtree: true });
+      if (source) observer.observe(source, { attributes: true, attributeFilter: ['hidden', 'disabled'], childList: true, subtree: true });
+      if (truthRestart) observer.observe(truthRestart, { attributes: true, attributeFilter: ['hidden'] });
+    }
+  }
+  if (loungeMode) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountLounge, { once: true });
+    else mountLounge();
+  }
+
   function message(text) {
     const node = document.createElement('div');
     node.className = 'party-message';
