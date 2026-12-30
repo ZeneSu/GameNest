@@ -67,8 +67,8 @@
 .pw-settings { display: flex; justify-content: center; gap: 4px; }
 .pw-settings button[aria-pressed="true"] { color: #191310; background: #ffdfa4; }
 .pw-settings button[aria-pressed="true"]::before { content: "✓ "; }
-.pw-panel.pw-night, .pw-night .pw-full { background: #090a0e; color: #f7f4ef; }
-.pw-panel.pw-night small, .pw-night .ps-credit { color: #e1d8cb; }
+:root .ps-panel.pw-panel.pw-night, .pw-night .pw-full { background: #090a0e; color: #f7f4ef; }
+:root .ps-panel.pw-panel.pw-night :is(h1, h2, .ps-credit, small:not(.pw-bet-outcome, .pw-effect, .pw-bet-hint)) { color: #e1d8cb; }
 .pw-night .pw-stage { box-shadow: none; }
 .pw-full {
   box-sizing: border-box;
