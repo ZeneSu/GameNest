@@ -681,3 +681,61 @@ test('攻城玩法说明明确真心话/点名对手不移动、队友同行', (
   assert.match(text, /真心话或点名[^<]*对象是对手时，[^；]*你 \+2 格，[^；]*对手 \+1 分[^；]*位置不变/);
   assert.match(text, /对象是队友时，[^；]*你 \+2 格，[^；]*队友 \+1 格/);
 });
+
+test('攻城当前人数即时列出实际 A/B 队；其他地图保留各自为战说明', () => {
+  for (const [count, play] of [[2, 'couple'], [3, 'trio'], [4, 'quad'], [3, 'party'], [4, 'party'], [5, 'party'], [6, 'party'], [7, 'party'], [8, 'party']]) {
+    const h = createHarness([], true);
+    const state = Adventure.createState();
+    Adventure.initGame(state, count, count === 2 ? 'couple' : 'swap', play);
+    const viewRules = () => h.fields['map-rules'].innerHTML;
+    showOnline(h, state, 0);
+    h.clickAction('pick-map', { data: { map: 'clash' } });
+    const teams = [[], []];
+    const assertTeams = html => {
+      assert.doesNotMatch(html, /各自为战/);
+      for (const [team, seats] of teams.entries()) assert.ok(html.includes((team ? 'B 队：' : 'A 队：') + seats.join('、') + ' 号'));
+      if (count % 2) assert.ok(html.includes('每次掷骰额外前进 ' + (count === 3 ? 2 : 1) + ' 步'));
+      else assert.doesNotMatch(html, /人数较少的/);
+    };
+    // Let the actual authoritative game state tell us the expected camps.
+    assert.equal(Adventure.handleMove({ action: 'level', level: 1, map: 'clash', revision: state.revision }, state, 0, () => 0), null);
+    state.players.forEach((player, i) => teams[player.team].push(i + 1));
+    assertTeams(viewRules());
+    assertTeams(h.board.innerHTML);
+    showOnline(h, state, 0, 'game_state');
+    assertTeams(viewRules());
+    const guest = createHarness([], true);
+    showOnline(guest, state, count - 1);
+    assertTeams(guest.fields['map-rules'].innerHTML);
+  }
+  const ordinary = createHarness();
+  ordinary.board.onchange({ target: { id: 'count', value: 'party' } });
+  ordinary.clickAction('setup');
+  ordinary.clickAction('pick-map', { data: { map: 'clash' } });
+  assert.doesNotMatch(ordinary.fields['map-rules'].innerHTML, /各自为战/);
+  ordinary.clickAction('pick-map', { data: { map: 'race' } });
+  assert.match(ordinary.fields['map-rules'].innerHTML, /各自为战/);
+});
+
+test('攻城房间调整同一聚会玩法人数时，规则缓存与配置预览随之变化', () => {
+  const h = createHarness([], true);
+  const state = Adventure.createState();
+  Adventure.initGame(state, 5, 'swap', 'party');
+  showOnline(h, state, 0);
+  h.clickAction('pick-map', { data: { map: 'clash' } });
+  const players = [{ index: 0, name: '甲', isHost: true, connected: true }];
+  const lobby = count => h.socket.onmessage({ data: JSON.stringify({
+    type: 'room_update', phase: 'lobby', players, options: { play: 'party', count },
+  }) });
+  lobby(5);
+  for (const html of [h.fields['map-rules'].innerHTML, h.board.innerHTML]) {
+    assert.match(html, /A 队：1、3、5 号/);
+    assert.match(html, /B 队：2、4 号/);
+  }
+  lobby(8);
+  for (const html of [h.fields['map-rules'].innerHTML, h.board.innerHTML]) {
+    assert.match(html, /A 队：1、3、5、7 号/);
+    assert.match(html, /B 队：2、4、6、8 号/);
+    assert.doesNotMatch(html, /人数较少的/);
+  }
+});

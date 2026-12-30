@@ -1,0 +1,143 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const net = require('node:net');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const WebSocket = require('ws');
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+test('live undercover retains a disconnected seat but removes permanent departures from ballots and aborts below three', { timeout: 30000 }, async t => {
+  const probe = net.createServer().listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const { port } = probe.address();
+  await new Promise(resolve => probe.close(resolve));
+  const server = spawn(process.execPath, ['-e', "require('./server').server.once('listening',()=>process.send('ready'))"], {
+    env: { ...process.env, PORT: String(port), GAMENEST_GRACE_SCALE: '0.04' },
+    stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+  });
+  const sockets = [];
+  t.after(() => { sockets.forEach(w => w.terminate()); server.kill(); });
+  await once(server, 'message');
+  async function connect() {
+    const w = new WebSocket('ws://127.0.0.1:' + port);
+    sockets.push(w);
+    const msgs = [];
+    w.on('message', raw => msgs.push(JSON.parse(raw)));
+    await once(w, 'open');
+    return { w, msgs, send: (type, data = {}) => w.send(JSON.stringify({ type, data })) };
+  }
+  async function until(peer, predicate, mark = 0) {
+    for (let i = 0; i < 900; i++) {
+      const result = peer.msgs.slice(mark).find(predicate);
+      if (result) return result;
+      await delay(10);
+    }
+    throw Error('Timed out waiting for room message');
+  }
+  const byType = (peer, type, mark = 0) => until(peer, msg => msg.type === type, mark);
+  async function start(n) {
+    const peers = await Promise.all(Array.from({ length: n }, connect));
+    const host = peers[0];
+    host.send('create_room', { game: 'coupleundercover', mode: 'swap', name: '甲' });
+    const { roomId } = await byType(host, 'room_created');
+    const tokens = [];
+    for (let i = 1; i < n; i++) {
+      peers[i].send('join_room', { roomId, name: '访客' + i });
+      tokens[i] = (await byType(peers[i], 'room_joined')).resumeToken;
+      const mark = host.msgs.length;
+      peers[i].send('player_ready');
+      await until(host, m => m.type === 'room_update' && m.players.some(p => p.index === i && p.ready), mark);
+    }
+    host.send('start_game');
+    const deals = await Promise.all(peers.map(p => byType(p, 'game_started')));
+    let view = deals[0].state;
+    async function move(seat, action, fields = {}) {
+      const mark = host.msgs.length;
+      peers[seat].send('game_move', { action, revision: view.revision, ...fields });
+      view = (await byType(host, 'game_state', mark)).state;
+      return view;
+    }
+    await move(0, 'force');
+    for (let i = 0; i < n; i++) await move(0, 'force');
+    return { peers, host, roomId, tokens, deals, move, getView: () => view, setView: next => { view = next; } };
+  }
+
+  const four = await start(4);
+  const { peers, host, roomId, tokens, deals, move } = four;
+  const words = deals.map(d => d.state.myWord);
+  const undercover = words.findIndex(word => words.filter(w => w === word).length === 1);
+  const leaving = [1, 2, 3].find(i => i !== undercover);
+  const voter = [1, 2, 3].find(i => i !== leaving);
+  await move(0, 'vote', { target: leaving });
+  await move(voter, 'vote', { target: leaving });
+  await move(leaving, 'vote', { target: 0 });
+
+  const old = peers[voter];
+  old.w.close();
+  await once(old.w, 'close');
+  const resumed = peers[voter] = await connect();
+  resumed.send('join_room', { roomId, resumeToken: tokens[voter] });
+  const joined = await byType(resumed, 'room_joined');
+  assert.equal(joined.playerIndex, voter);
+  assert.equal(joined.state.myWord, words[voter]);
+  assert.equal(joined.state.revision, four.getView().revision);
+  assert.equal(joined.state.submitted[voter], true);
+  assert.ok(joined.state.alive[voter]);
+
+  let mark = host.msgs.length;
+  peers[leaving].send('leave_room', { release: true });
+  await until(host, m => m.type === 'player_left' && !m.players.some(p => p.index === leaving), mark);
+  const after = (await byType(host, 'game_state', mark)).state;
+  four.setView(after);
+  assert.equal(after.alive[leaving], false);
+  assert.equal(after.departed[leaving], true);
+  assert.equal(after.submitted[leaving], false);
+  assert.equal(after.eliminated[leaving], null);
+  assert.equal(after.submitted[0], false);
+  assert.equal(after.submitted[voter], false);
+  assert.doesNotMatch(JSON.stringify(after), /assignments|votes/);
+  mark = host.msgs.length;
+  host.send('game_move', { action: 'vote', revision: after.revision, target: leaving });
+  assert.equal((await byType(host, 'error', mark)).code, 'g_invalid_action');
+  const oldSeat = await connect();
+  oldSeat.send('join_room', { roomId, resumeToken: tokens[leaving] });
+  assert.match((await byType(oldSeat, 'error')).message, /座位已失效/);
+  oldSeat.w.terminate();
+
+  const active = [0, 1, 2, 3].filter(i => i !== leaving);
+  for (const i of active) await move(i, 'vote', { target: i === undercover ? active.find(j => j !== i) : undercover });
+  let view = four.getView();
+  assert.equal(view.history[0].counts[leaving], null);
+  assert.equal(view.history[0].out, undercover);
+  await move(0, 'next');
+  assert.notEqual(four.getView().task.partner, leaving);
+  await move(0, 'skip');
+  view = four.getView();
+  assert.equal(view.winner, 'civilian');
+  assert.equal(view.history[0].votes[leaving], null);
+  assert.equal(view.assignments[leaving], null);
+  peers.forEach(p => p.w.terminate());
+
+  // A lost connection stays reserved briefly. Once that grace actually expires,
+  // an initially three-person game ends neutrally, not as a fictitious two-player win.
+  const three = await start(3);
+  // A paused insufficient-seat round should not remain trapped behind the
+  // pause modal after the owner has expired and the table is aborted.
+  mark = three.host.msgs.length;
+  three.peers[1].send('common:freeze');
+  await until(three.host, m => m.type === 'common:snapshot' && m.common.frozen, mark);
+  mark = three.host.msgs.length;
+  three.peers[1].w.close();
+  await once(three.peers[1].w, 'close');
+  assert.equal(three.getView().alive[1], true);
+  await until(three.host, m => m.type === 'player_left' && !m.players.some(p => p.index === 1), mark);
+  const aborted = (await byType(three.host, 'game_state', mark)).state;
+  assert.equal(aborted.phase, 'over');
+  assert.equal(aborted.winner, -1);
+  assert.equal(aborted.task, null);
+  assert.equal(Object.hasOwn(aborted, 'assignments'), false);
+  assert.equal(Object.hasOwn(aborted, 'myWord'), false);
+  assert.equal(aborted.departed[1], true);
+  await until(three.host, m => m.type === 'common:snapshot' && m.common.frozen === false, mark);
+});

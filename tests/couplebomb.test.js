@@ -101,3 +101,72 @@ test('raw state, broadcast and reconnect views omit the bomb until a hit', () =>
   game.onPlayerLeft(abandoned);
   assert.equal(Object.hasOwn(game.playerView(abandoned, 0), 'bomb'), false);
 });
+
+test('validated same-screen snapshot retains the exact hidden target, bounds, turn and history', () => {
+  const table = start(67, 3);
+  move(table, 'guess', 30); move(table, 'guess', 70);
+  const saved = JSON.parse(JSON.stringify(table));
+  const secret = game.exportLocalSecret(table);
+  assert.equal(secret, 67);
+  const resumed = JSON.parse(JSON.stringify(saved));
+  assert.ok(game.restoreLocal(resumed, secret, 'swap'));
+  assert.deepEqual(game.playerView(resumed), game.playerView(table));
+  assert.doesNotMatch(JSON.stringify(game.playerView(resumed)), /"bomb":/);
+  assert.doesNotMatch(JSON.stringify(resumed), /"bomb":/);
+  assert.equal(game.restoreLocal({ ...saved, low: 10 }, secret, 'swap'), false);
+  assert.equal(game.restoreLocal(JSON.parse(JSON.stringify(saved)), 95, 'swap'), false);
+  assert.equal(game.restoreLocal({ ...saved, currentPlayer: 0 }, secret, 'swap'), false);
+  assert.equal(game.restoreLocal(JSON.parse(JSON.stringify(saved)), secret, 'couple'), false);
+  assert.equal(game.restoreLocal({ ...saved, history: [{ ...saved.history[0], hit: true }] }, secret, 'swap'), false);
+  const priorRevision = resumed.revision;
+  assert.equal(move(resumed, 'guess', 67), undefined);
+  assert.equal(resumed.phase, 'task');
+  assert.ok(resumed.revision > priorRevision);
+  assert.equal(game.exportLocalSecret(resumed), null);
+  const task = JSON.parse(JSON.stringify(resumed));
+  assert.ok(game.restoreLocal(task, null, 'swap'));
+  assert.deepEqual(game.playerView(task), game.playerView(resumed));
+  assert.equal(move(task, 'skip', undefined, task.task.partner), undefined);
+  const finished = JSON.parse(JSON.stringify(task));
+  assert.ok(game.restoreLocal(finished, null, 'swap'));
+  assert.deepEqual(game.playerView(finished), game.playerView(task));
+  assert.equal(game.restoreLocal({ ...finished, winner: 0 }, null, 'swap'), false);
+});
+
+test('online historical labels come from authoritative round identities and not the current seat roster', () => {
+  const players = [
+    { index: 0, name: '甲', resumeToken: 'private-a' },
+    { index: 1, name: '乙', resumeToken: 'private-b' },
+    { index: 2, name: '丙', resumeToken: 'private-c' },
+  ];
+  const room = { state: { _mode: 'swap' }, players: new Map(players.map((p, i) => [i, p])) };
+  game.initRoomRound(room, 3, 'light');
+  assert.deepEqual(game.playerView(room.state).seatNames, ['甲', '乙', '丙']);
+  players[0].name = '原昵称甲';
+  assert.equal(game.updateRoundName(room, players[0]), true);
+  assert.equal(game.updateRoundName(room, { index: 0, name: '替代人', resumeToken: 'private-new' }), false);
+  move(room.state, 'guess', 50);
+  room.players.delete(0);
+  game.onPlayerLeft(room.state);
+  assert.deepEqual(game.playerView(room.state).seatNames, ['原昵称甲', '乙', '丙']);
+  assert.equal(game.playerView(room.state).history[0].seat, 0);
+  assert.doesNotMatch(JSON.stringify(game.playerView(room.state)), /private-/);
+});
+
+test('online renderer displays historical round names after roster removal, not a placeholder or new occupant', () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const root = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };
+  const window = { roomCommon: { mode: 'swap', seats: [{ index: 1, nickname: '新玩家' }], frozen: false } };
+  const ctx = { window, document: { getElementById: () => null }, PartyUI: { avatarLabel: (i, n, text) => text }, setTimeout, clearTimeout };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/renderers/couplebomb'), 'utf8'), ctx);
+  const state = start(67, 3);
+  state.seatNames = ['原昵称甲', '乙', '丙'];
+  move(state, 'guess', 30);
+  move(state, 'guess', 40);
+  game.onPlayerLeft(state);
+  window.gameRenderers.get('couplebomb').render(game.playerView(state), root, 2);
+  assert.match(root.innerHTML, /原昵称甲.*猜 30/);
+  assert.match(root.innerHTML, /乙.*猜 40/);
+  assert.doesNotMatch(root.innerHTML, /玩家1|新玩家/);
+});

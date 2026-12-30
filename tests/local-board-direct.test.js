@@ -74,9 +74,11 @@ test('all five direct boards initialize and play through their existing reducers
         assert.equal(local.value.state.phase, 'dealing');
         local.advance(); local.advance();
         assert.equal(local.value.state.phase, 'handoff');
+        assert.equal(local.value.state.customModes, undefined);
         await local.move('accept');
         assert.equal(local.value.state.phase, 'pick');
         assert.ok(local.value.state.hand.length);
+        assert.deepEqual([...local.value.state.customModes], ['roles', 'rest', 'all']);
       } else if (game === 'permission') {
         assert.equal(local.value.state.phase, 'apply');
         await local.move('apply');

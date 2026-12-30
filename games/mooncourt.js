@@ -62,15 +62,22 @@ function pick(state) {
   state.card = null;
 }
 
-function customCard(move) {
-  if (!['roles', 'all', 'rest', 'opposite'].includes(move.mode) ||
-      typeof move.title !== 'string' || typeof move.text !== 'string') return null;
+const customModes = ['roles', 'opposite', 'rest', 'all'];
+
+function customTemplate(mode) {
+  if (!customModes.includes(mode)) return null;
   const roles = [];
-  if (move.mode !== 'all') roles.push({ label: '主角', sex: 'any' });
-  if (move.mode === 'roles' || move.mode === 'opposite') {
-    roles.push({ label: '搭档', sex: 'any', relation: move.mode === 'opposite' ? 'opposite' : undefined });
+  if (mode !== 'all') roles.push({ label: '主角', sex: 'any' });
+  if (mode === 'roles' || mode === 'opposite') {
+    roles.push({ label: '搭档', sex: 'any', relation: mode === 'opposite' ? 'opposite' : undefined });
   }
-  const card = { id: 'custom', title: move.title.trim(), text: move.text.trim(), tier: 1, mode: move.mode, minPlayers: 2, roles };
+  return { id: 'custom', tier: 1, mode, minPlayers: 2, roles };
+}
+
+function customCard(move) {
+  const template = customTemplate(move.mode);
+  if (!template || typeof move.title !== 'string' || typeof move.text !== 'string') return null;
+  const card = { ...template, title: move.title.trim(), text: move.text.trim() };
   return rules.validateCustomCard(card) ? null : card;
 }
 
@@ -207,6 +214,8 @@ function playerView(state, seat) {
   if (active && state.phase === 'pick') {
     view.hand = state.hand;
     view.library = state.library;
+    // Only the active king needs template availability. Never expose player preferences.
+    view.customModes = customModes.filter(mode => rules.assignCast(customTemplate(mode), state.players));
   }
   if (active && state.phase === 'confirm') view.card = state.card;
   if (['ready', 'drawing', 'reveal'].includes(state.phase)) {

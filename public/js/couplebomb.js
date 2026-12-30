@@ -65,7 +65,7 @@ const CoupleBomb = (() => {
   function playerView(state) {
     if (!state.roles) return null;
     const { roles, cap, phase, currentPlayer, low, high, revision, history, loser, winner, task, log } = state;
-    const view = { roles, cap, phase, currentPlayer, low, high, revision, history, loser, winner, task, log };
+    const view = { roles, cap, phase, currentPlayer, low, high, revision, history, loser, winner, task, log, seatNames: state.seatNames };
     if (loser != null) view.bomb = history[history.length - 1].guess;
     return view;
   }
@@ -86,6 +86,51 @@ const CoupleBomb = (() => {
     state.revision = ++revision;
   }
 
-  return { initGame, resolveGuess, handleMove, playerView, limit, onPlayerLeft };
+  // The same-screen browser must keep the secret over a reload. It stays
+  // separate from the public reducer state and playerView, and is never sent
+  // on a room socket or rendered before a hit.
+  function exportLocalSecret(state) {
+    return state.phase === 'guess' ? (bombs.get(state) ?? null) : null;
+  }
+
+  function restoreLocal(state, secret, mode) {
+    if (!state || state._mode !== mode || !['couple', 'swap'].includes(mode) || !levels.includes(state.cap) ||
+        !Array.isArray(state.roles) || !(mode === 'couple' ? [2] : [2, 3, 4]).includes(state.roles.length) ||
+        !Number.isSafeInteger(state.revision) || state.revision < 1 || state.revision > Number.MAX_SAFE_INTEGER - 1000 ||
+        !Array.isArray(state.history) || state.history.length > 100 || !Array.isArray(state.log) ||
+        !['guess', 'task', 'over'].includes(state.phase)) return false;
+    const n = state.roles.length;
+    if (maid.roles(n, mode).some((role, index) => role !== state.roles[index])) return false;
+    // Recompute every public turn against the saved private target (or the
+    // already revealed final guess), rather than trusting arbitrary bounds.
+    const target = state.phase === 'guess' ? secret : state.history.at(-1)?.guess;
+    if (!Number.isInteger(target) || target < 1 || target > 100 || (state.phase !== 'guess' && secret !== null)) return false;
+    const cursor = { low: 1, high: 100, currentPlayer: 0, roles: state.roles, phase: 'guess', loser: null };
+    for (const entry of state.history) {
+      if (!entry || cursor.phase !== 'guess' || entry.seat !== cursor.currentPlayer) return false;
+      const next = resolveGuess(cursor, entry.guess, target);
+      if (!next) return false;
+      Object.assign(cursor, next);
+      if (entry.low !== cursor.low || entry.high !== cursor.high || entry.hit !== (cursor.phase === 'task')) return false;
+    }
+    if (state.low !== cursor.low || state.high !== cursor.high || state.currentPlayer !== cursor.currentPlayer ||
+        state.loser !== cursor.loser || state.revision <= state.history.length) return false;
+    const partner = (cursor.loser + n - 1) % n;
+    const validTask = task => task && task.seat === cursor.loser && task.partner === partner && levels.includes(task.level) &&
+      levels.indexOf(task.level) <= levels.indexOf(state.cap) && ['part', 'action'].every(key =>
+        typeof task[key] === 'string' && task[key].length > 0 && task[key].length <= 64);
+    if (state.phase === 'guess') {
+      if (cursor.phase !== 'guess' || state.winner !== null || state.task !== null || state.log.length) return false;
+      bombs.set(state, target);
+    } else if (cursor.phase !== 'task') return false;
+    else if (state.phase === 'task') {
+      if (state.winner !== null || !validTask(state.task) || state.log.length) return false;
+    } else if (state.winner !== partner || state.task !== null || state.log.length !== 1 ||
+        !validTask(state.log[0]) || typeof state.log[0].skipped !== 'boolean') return false;
+    revision = Math.max(revision, state.revision);
+    return true;
+  }
+
+  return { initGame, resolveGuess, handleMove, playerView, limit, onPlayerLeft, exportLocalSecret, restoreLocal };
 })();
 if (typeof module === 'object') module.exports = CoupleBomb;
