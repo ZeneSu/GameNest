@@ -253,3 +253,14 @@ test('adventure validates room names, permits duplicates and tracks unnamed seat
   const cleared = await request(host, 'set_name', { name: '  ' }, 'room_update');
   assert.equal(cleared.players[0].name, '娇妻');
 });
+
+test('adventure admits players while a high seat is occupied and lower seats are vacant', { timeout: 15000 }, async t => {
+  const { connect, request } = await startServer(t);
+  const host = await connect();
+  const { roomId } = await request(host, 'create_room', { game: 'adventure' }, 'room_created');
+  const swapped = await request(host, 'swap_seat', { fromIndex: 0, toIndex: 7 }, 'room_update');
+  assert.equal(swapped.players[0].name, 'DJ');
+  const guest = await connect();
+  const joined = await request(guest, 'join_room', { roomId }, 'room_joined');
+  assert.deepEqual(joined.players.map(p => [p.index, p.name]), [[0, '麦霸'], [7, 'DJ']]);
+});

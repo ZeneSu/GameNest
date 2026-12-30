@@ -1169,6 +1169,7 @@
       }
       if (Number.isInteger(msg.playerIndex) && ['room_joined', 'player_index_updated'].includes(msg.type)) {
         seat = msg.playerIndex;
+        if (msg.type === 'player_index_updated' && view?.phase === 'lobby') render();
       }
       if (msg.players) roster = msg.players;
       if (msg.spectators) spectators = msg.spectators.length;

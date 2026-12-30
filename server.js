@@ -639,7 +639,8 @@ function hasNightmareBot(room) {
 // Unnamed players follow the selected mode and seat order, including on restart.
 function refreshAdventureNames(room) {
   if (room.game !== 'adventure') return;
-  const count = Math.max(2, room.options.count || 0, room.players.size + room.bots.size);
+  const indices = [...room.players.values()].map(p => p.index).concat([...room.bots.keys()]);
+  const count = Math.max(2, room.options.count || 0, ...indices.map(i => i + 1));
   const seats = gameRegistry.adventure.seatsFor(count, room.options.play);
   for (const info of room.players.values()) {
     if (info.useSeatName) info.name = seats[info.index][0];
@@ -2497,6 +2498,7 @@ wss.on('connection', (ws) => {
       if (toReady) currentRoom.readyPlayers.add(fromIndex);
 
       // Transfer host: not needed - hostWS is a socket, not a seat index, so the host follows its player.
+      refreshAdventureNames(currentRoom);
 
       broadcastRoom(currentRoom, {
         type: 'room_update',
