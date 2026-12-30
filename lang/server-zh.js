@@ -18,6 +18,8 @@ module.exports = {
   'game_started': '游戏已经开始',
   'host_only_start': '只有房主可以开始游戏',
   'min_players': '至少需要 %s 名玩家（人不够可以添加 AI）',
+  'min_players_two_no_ai': '至少需要两位玩家，请邀请好友加入',
+  'min_players_no_ai': '至少需要 %s 位玩家，请邀请好友加入',
   'all_ready_required': '所有玩家就绪后才能开始',
   'game_started_no_swap': '游戏已经开始，不能换位',
   'host_only_settings': '只有房主可以修改设置',

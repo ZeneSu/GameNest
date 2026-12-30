@@ -206,7 +206,7 @@ test('same-device renderer returns to saved setup and can resume the board after
   }
 
   let local = await open();
-  assert.match(local.innerHTML, /先手 · 小云/);
+  assert.match(local.innerHTML, /先手 · 1号·小云/);
   assert.equal(local.innerHTML.match(/class="pl-star"/g).length, rules.stars.length);
   assert.doesNotMatch(local.innerHTML, /ϟ/);
   assert.match(local.innerHTML, /class="pl-camp pl-active"/);
@@ -926,4 +926,162 @@ test('manual flight keeps a six in preview until confirmed and limits controls t
   assert.doesNotMatch(root.innerHTML, /role="button" tabindex="0"/);
   assert.match(root.innerHTML, /pl-wait/);
   assert.match(root.innerHTML, /等待移动/);
+});
+
+test('local partyludo persists pause across refresh, blocks task card and actions until explicit resume', async () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const renderer = fs.readFileSync(require.resolve('../public/js/renderers/partyludo'), 'utf8');
+  const active = start();
+  roll(active, 3);
+  assert.ok(active.card);
+  const seats = active.players.map(p => p.config);
+  let storage = JSON.stringify({ count: 2, seats, edits: [], state: active });
+
+  async function mount() {
+    const controls = new Map();
+    const modals = [];
+    let html = '';
+    const freezeBtn = {};
+    const pauseModal = {
+      open: false,
+      showCalls: 0,
+      showModal() { this.open = true; this.showCalls++; },
+      close() { this.open = false; this.onclose?.(); },
+    };
+    const surface = { inert: false };
+    const local = {
+      classList: { add() {} },
+      set innerHTML(value) {
+        html = value;
+        controls.clear();
+        for (const [, id] of value.matchAll(/id="([^"]+)"/g)) {
+          controls.set('#' + id, { classList: { add() {}, remove() {} }, disabled: value.includes(`id="${id}"`) && value.includes('disabled') });
+        }
+      },
+      get innerHTML() { return html; },
+      querySelector: selector => selector === '.pl-board, .pl-setup' ? surface : controls.get(selector),
+      querySelectorAll: selector => selector === '.pl-dialog' ? modals : [],
+      append(modal) { modals.push(modal); },
+    };
+    vm.runInNewContext(renderer, {
+      PartyUI: { avatar: () => '', dialog() {} },
+      PartyLudo: rules,
+      window: {},
+      document: {
+        getElementById: id => id === 'localFlight' ? local : id === 'localFreeze' ? freezeBtn : id === 'localPause' ? pauseModal : null,
+        createElement: () => ({
+          show() { this.open = true; },
+          remove() { const idx = modals.indexOf(this); if (idx >= 0) modals.splice(idx, 1); },
+          addEventListener() {},
+          querySelector: () => ({}),
+        }),
+      },
+      localStorage: { getItem: () => storage, setItem: (_, value) => { storage = value; } },
+      fetch: async () => ({ json: async () => structuredClone(themes) }),
+      clearTimeout,
+      setTimeout: () => {},
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    return { local, freezeBtn, pauseModal, modals, surface };
+  }
+
+  const first = await mount();
+  assert.equal(first.modals.length, 1);
+  first.freezeBtn.onclick();
+  assert.equal(first.pauseModal.open, true);
+  assert.equal(first.modals.length, 0);
+  assert.equal(JSON.parse(storage).pause.frozen, true);
+
+  // Refresh while paused: must NOT open task card, must re-open pause dialog, and must block roll/task actions.
+  const reloaded = await mount();
+  assert.equal(reloaded.pauseModal.open, true);
+  assert.equal(reloaded.modals.length, 0);
+  assert.match(reloaded.local.innerHTML, /已暂停/);
+  const rollBefore = JSON.parse(storage).state.rollCount;
+  reloaded.local.querySelector('#rollFlight').onclick();
+  assert.equal(reloaded.modals.length, 0);
+  assert.equal(JSON.parse(storage).state.rollCount, rollBefore);
+
+  // Refresh a second time: still paused.
+  const reloadedAgain = await mount();
+  assert.equal(reloadedAgain.pauseModal.open, true);
+  assert.equal(reloadedAgain.modals.length, 0);
+
+  // Explicitly resume: pause flag clears and pending task card re-opens.
+  reloadedAgain.pauseModal.close();
+  assert.equal(JSON.parse(storage).pause, null);
+  assert.equal(reloadedAgain.modals.length, 1);
+  assert.match(reloadedAgain.modals[0].innerHTML, /接受任务/);
+});
+
+test('local partyludo shows stable seat numbers for identically named players across board, task, swap and winner', async () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const renderer = fs.readFileSync(require.resolve('../public/js/renderers/partyludo'), 'utf8');
+  const sameName = { name: '小林', role: 'GENTLEMAN', mixed: false, ids: ['sweet'] };
+  const state = game.createState();
+  game.initGame(state, 2);
+  rules.handleMove({ action: 'configure', config: sameName }, state, 0, themes, () => 0);
+  rules.handleMove({ action: 'configure', config: sameName }, state, 1, themes, () => 0);
+  state.players[0].step = 10;
+  state.players[1].step = 20;
+
+  let modal = null;
+  let swapBtn = null;
+  let html = '';
+  const root = {
+    classList: { add() {} },
+    set innerHTML(v) {
+      html = v;
+      swapBtn = v.includes('data-item="swap"') ? { dataset: { item: 'swap' } } : null;
+    },
+    get innerHTML() { return html; },
+    querySelector: sel => sel === '.pl-board, .pl-setup' ? root : ({ classList: { add() {}, remove() {} } }),
+    querySelectorAll: sel => sel === '[data-item]' && swapBtn ? [swapBtn] : [],
+    append(dialog) { modal = dialog; },
+  };
+  let storage = JSON.stringify({ count: 2, seats: [sameName, sameName], edits: [], state });
+  vm.runInNewContext(renderer, {
+    PartyUI: { avatar: () => '', dialog() {} },
+    PartyLudo: rules,
+    window: {},
+    document: {
+      getElementById: id => id === 'localFlight' ? root : null,
+      createElement: () => ({ show() {}, addEventListener() {}, querySelector: () => ({}) }),
+    },
+    localStorage: { getItem: () => storage, setItem: (_, v) => { storage = v; } },
+    fetch: async () => ({ json: async () => structuredClone(themes) }),
+    clearTimeout,
+    setTimeout: () => {},
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(html, /1号·小林/);
+  assert.match(html, /2号·小林/);
+  swapBtn.onclick();
+  assert.match(html, /2号·小林 \(20\/52\)/);
+
+  // Collision transfers task execution to seat 1 -> task title must show 2号·小林.
+  state.players[0].step = 12;
+  state.players[1].step = 1;
+  roll(state, 1);
+  assert.equal(state.card.executor, 1);
+  storage = JSON.stringify({ count: 2, seats: [sameName, sameName], edits: [], state });
+  modal = null;
+  vm.runInNewContext(renderer, {
+    PartyUI: { avatar: () => '', dialog() {} },
+    PartyLudo: rules,
+    window: {},
+    document: {
+      getElementById: id => id === 'localFlight' ? root : null,
+      createElement: () => ({ show() {}, addEventListener() {}, querySelector: () => ({}) }),
+    },
+    localStorage: { getItem: () => storage, setItem: (_, v) => { storage = v; } },
+    fetch: async () => ({ json: async () => structuredClone(themes) }),
+    clearTimeout,
+    setTimeout: () => {},
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(html, /执行 · 2号·小林/);
+  assert.match(modal.innerHTML, /<h2>2号·小林 执行<\/h2>/);
 });

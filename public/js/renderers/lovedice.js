@@ -30,6 +30,7 @@
       const hands = state && !state.result ? LoveDice.exportHands(state) : null;
       localStorage.setItem(saveKey, JSON.stringify({
         count: count || names?.length || 2, cap: cap || 'light', names: names || null, state, hands,
+        pause: frozen ? { frozen: true, condition: 'all_agree', screen } : null,
       }));
     } catch {
       // Storage can be disabled in private browsing.
@@ -89,6 +90,8 @@
     if (Array.isArray(saved?.names) && saved.names.length === count &&
         saved.names.every(label => typeof label === 'string')) names = saved.names.slice();
     if (freshEntry || !validGame(saved)) {
+      frozen = false;
+      screen = 'handoff';
       if (freshEntry) {
         state = null;
         save();
@@ -97,17 +100,20 @@
     }
     state = saved.state;
     if (!state.result) LoveDice.restoreHands(state, saved.hands);
+    frozen = !!(saved.pause && saved.pause.frozen === true);
+    screen = saved.pause?.screen === 'play' ? 'play' : (state.result ? 'play' : 'handoff');
     pause.hidden = false;
-    pause.onclick = () => { conceal(); frozen = true; handoff(); };
+    pause.onclick = () => { conceal(); frozen = true; save(); handoff(); };
     me = state.currentPlayer;
-    if (state.result) draw();
+    if (frozen) handoff();
+    else if (state.result) draw();
     else handoff();
   }
 
   function name(i) {
     const value = local ? names[i] : window.getPlayerName(i);
-    const safe = escape(value);
-    return PartyUI.avatarLabel(i, value, safe);
+    const tagged = (i + 1) + '号·' + value;
+    return PartyUI.avatarLabel(i, value, escape(tagged));
   }
 
   function setup() {
@@ -140,7 +146,7 @@
       root.querySelector('#ldNames').innerHTML = `<h2>${heading}</h2>` +
         roles.map((role, i) => {
           const savedName = preserved && preserved[i] && preserved[i] !== role ? preserved[i] : '';
-          return `<label>${role} <input maxlength="12" placeholder="${role}" value="${escape(savedName)}"></label>`;
+          return `<label>${i + 1}号 · ${role} <input maxlength="12" placeholder="${role}" value="${escape(savedName)}"></label>`;
         }).join('');
       for (const input of root.querySelectorAll('input')) {
         input.oninput = () => { names = readNames(); save(); };
@@ -158,14 +164,15 @@
       count = Number(countSelect.value);
       names = readNames();
       cap = capSelect.value;
+      frozen = false;
+      screen = 'handoff';
       state = { _mode: currentMode() };
       LoveDice.initGame(state, names.length, currentMode());
       save();
       pause.hidden = false;
-      screen = 'handoff';
       handoff();
     };
-    pause.onclick = () => { conceal(); frozen = true; handoff(); };
+    pause.onclick = () => { conceal(); frozen = true; save(); handoff(); };
   }
 
   function handoff() {
@@ -180,7 +187,8 @@
     root.querySelector('button').onclick = () => {
       if (frozen) {
         frozen = false;
-        if (screen === 'play') draw();
+        save();
+        if (screen === 'play' || state.result) draw();
         else handoff();
       } else draw();
     };
@@ -268,11 +276,20 @@
     if (!local) root.querySelector('#ldLeave').onclick = window.doLeaveRoom;
     const again = root.querySelector('[data-again]');
     if (again) again.onclick = () => {
-      state = null;
-      frozen = false;
-      pause.hidden = true;
-      save();
-      setup();
+      if (frozen) return;
+      const reset = () => {
+        state = null;
+        frozen = false;
+        screen = 'handoff';
+        pause.hidden = true;
+        save();
+        setup();
+      };
+      if (typeof PartyUI !== 'undefined' && typeof PartyUI.dialog === 'function') {
+        PartyUI.dialog('重新开局', '确定重新开局吗？当前累计战绩将会清零。', reset);
+      } else {
+        reset();
+      }
     };
     const cup = root.querySelector('.ld-hold');
     if (cup) bindCup(cup);

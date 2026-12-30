@@ -132,7 +132,7 @@ test('local handoff, hold to peek, blur and global pause never leave dice visibl
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + file), 'utf8'), context);
   }
   controls.button.onclick();
-  assert.match(root.innerHTML, /请把设备交给 Alice/);
+  assert.match(root.innerHTML, /请把设备交给 1号·Alice/);
   assert.doesNotMatch(root.innerHTML, /ld-die|ld-hold/);
   controls.button.onclick();
   for (const hide of [cup.onpointerup, cup.onpointerleave, cup.onpointercancel, listeners.blur]) {
@@ -146,18 +146,18 @@ test('local handoff, hold to peek, blur and global pause never leave dice visibl
   assert.match(root.innerHTML, /全桌已暂停/);
   // Unpausing from the bidding page returns directly to the bidding page, not handoff, with dice concealed.
   controls.button.onclick();
-  assert.match(root.innerHTML, /轮到 Alice/);
+  assert.match(root.innerHTML, /轮到 1号·Alice/);
   assert.match(root.innerHTML, /ld-hold/);
-  assert.doesNotMatch(root.innerHTML, /请把设备交给 Alice/);
+  assert.doesNotMatch(root.innerHTML, /请把设备交给 1号·Alice/);
   assert.equal(tray.innerHTML, '');
   bid.onclick();
-  assert.match(root.innerHTML, /请把设备交给 Bob/);
+  assert.match(root.innerHTML, /请把设备交给 2号·Bob/);
   assert.doesNotMatch(root.innerHTML, /ld-die|ld-hold/);
   // Pausing while on handoff returns to handoff after unpausing.
   controls['#ldStop'].onclick();
   assert.match(root.innerHTML, /全桌已暂停/);
   controls.button.onclick();
-  assert.match(root.innerHTML, /请把设备交给 Bob/);
+  assert.match(root.innerHTML, /请把设备交给 2号·Bob/);
 });
 
 test('local refresh restores lovedice round and hands behind handoff, restart keeps settings', () => {
@@ -202,14 +202,14 @@ test('local refresh restores lovedice round and hands behind handoff, restart ke
   first.controls.button.onclick();
   assert.match(first.root.innerHTML, /至少叫 4 个/);
   first.bid.onclick();
-  assert.match(first.root.innerHTML, /请把设备交给 阿美/);
+  assert.match(first.root.innerHTML, /请把设备交给 2号·阿美/);
 
   const resumed = localPage();
-  assert.match(resumed.root.innerHTML, /请把设备交给 阿美/);
+  assert.match(resumed.root.innerHTML, /请把设备交给 2号·阿美/);
   assert.doesNotMatch(resumed.root.innerHTML, /ld-die|ld-hold/);
   assert.equal(resumed.pause.hidden, false);
   resumed.controls.button.onclick();
-  assert.match(resumed.root.innerHTML, /上一叫 · 阿明 叫 4 个 5 点/);
+  assert.match(resumed.root.innerHTML, /上一叫 · 1号·阿明 叫 4 个 5 点/);
   resumed.cup.onpointerdown({ button: 0, isPrimary: true });
   assert.equal(resumed.tray.innerHTML.match(/ld-die/g).length, 5);
 
@@ -223,4 +223,98 @@ test('local refresh restores lovedice round and hands behind handoff, restart ke
 
   storage.setItem('lovedice.local.v1', '{');
   assert.match(localPage().root.innerHTML, /全员同意，摇骰/);
+});
+
+test('local lovedice persists pause across refresh, distinguishes duplicate names, and confirms restart without losing history on next round', () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const data = new Map();
+  const storage = { setItem: (k, v) => data.set(k, v), getItem: k => data.get(k) };
+  let lastDialog = null;
+
+  function mount(inputs = [{ value: '小林' }, { value: '小林' }]) {
+    const cup = { isConnected: true };
+    const tray = { replaceChildren() { this.innerHTML = ''; } };
+    const actions = {
+      bid: { dataset: { action: 'bid' }, isConnected: true },
+      open: { dataset: { action: 'open' }, isConnected: true },
+      next: { dataset: { action: 'next' }, isConnected: true },
+    };
+    const again = {};
+    const controls = {
+      '#ldCount': { value: '2' }, '#ldNames': {}, '#ldCap': { value: 'light' },
+      button: {}, '#ldStop': {}, '.ld-hold': cup, '.ld-secret': tray,
+      '#ldQty': { value: '2' }, '#ldFace': { value: '2' }, '[data-again]': again,
+    };
+    const root = {
+      querySelector: key => controls[key],
+      querySelectorAll: key => key === 'input' ? inputs : Object.values(actions),
+    };
+    const pause = {};
+    const context = {
+      localStorage: storage,
+      PartyUI: {
+        avatarLabel: (seat, name, label) => label,
+        dialog(title, content, confirm) { lastDialog = { title, content, confirm }; },
+      },
+      window: { addEventListener() {} },
+      document: { getElementById: id => id === 'ldLocal' ? root : pause, addEventListener() {} },
+    };
+    for (const file of ['lovedice', 'renderers/lovedice']) {
+      vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + file), 'utf8'), context);
+    }
+    return { controls, root, pause, cup, tray, actions, again };
+  }
+
+  const p1 = mount();
+  p1.controls.button.onclick();
+  assert.match(p1.root.innerHTML, /请把设备交给 1号·小林/);
+  // Take turn and pause during bidding.
+  p1.controls.button.onclick();
+  assert.match(p1.root.innerHTML, /轮到 1号·小林/);
+  p1.pause.onclick();
+  assert.match(p1.root.innerHTML, /全桌已暂停/);
+  assert.equal(JSON.parse(data.get('lovedice.local.v1')).pause.frozen, true);
+
+  // Refresh while paused: must stay on 全桌已暂停, NOT handoff/已接手, and bidding controls are not rendered.
+  const p2 = mount();
+  assert.match(p2.root.innerHTML, /全桌已暂停/);
+  assert.match(p2.root.innerHTML, /全员同意解除暂停/);
+  assert.doesNotMatch(p2.root.innerHTML, /已接手|data-action="bid"/);
+  assert.equal(p2.actions.bid.onclick, undefined);
+  assert.equal(JSON.parse(data.get('lovedice.local.v1')).state.bid, null);
+
+  // Explicitly resume -> returns to bidding screen and allows bidding & opening.
+  p2.controls.button.onclick();
+  assert.match(p2.root.innerHTML, /轮到 1号·小林/);
+  p2.actions.bid.onclick();
+  assert.match(p2.root.innerHTML, /请把设备交给 2号·小林/);
+  p2.controls.button.onclick();
+  assert.match(p2.root.innerHTML, /上一叫 · 1号·小林 叫 2 个 2 点/);
+  p2.actions.open.onclick();
+  assert.match(p2.root.innerHTML, /2号·小林 开盅/);
+  assert.match(p2.root.innerHTML, /输家 · [12]号·小林/);
+  assert.match(p2.root.innerHTML, /1号·小林/);
+  assert.match(p2.root.innerHTML, /2号·小林/);
+
+  // Next round preserves cumulative losses history.
+  const lossesBeforeNext = JSON.parse(data.get('lovedice.local.v1')).state.losses.slice();
+  assert.equal(lossesBeforeNext.reduce((a, b) => a + b, 0), 1);
+  p2.actions.next.onclick();
+  const afterNext = JSON.parse(data.get('lovedice.local.v1')).state;
+  assert.equal(afterNext.round, 2);
+  assert.deepEqual(afterNext.losses, lossesBeforeNext);
+
+  // Enter round 2 play screen and test 重新开局 confirmation (cancel keeps history, confirm resets).
+  p2.controls.button.onclick();
+  lastDialog = null;
+  p2.again.onclick();
+  assert.ok(lastDialog && lastDialog.title === '重新开局');
+  // Cancel (do not invoke confirm): losses and round remain intact.
+  assert.deepEqual(JSON.parse(data.get('lovedice.local.v1')).state.losses, lossesBeforeNext);
+  assert.equal(JSON.parse(data.get('lovedice.local.v1')).state.round, 2);
+  // Confirm: clears match state and returns to setup.
+  lastDialog.confirm();
+  assert.equal(JSON.parse(data.get('lovedice.local.v1')).state, null);
+  assert.match(p2.root.innerHTML, /全员同意，摇骰/);
 });

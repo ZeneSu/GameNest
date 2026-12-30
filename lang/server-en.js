@@ -18,6 +18,8 @@ module.exports = {
   'game_started': 'Game already started',
   'host_only_start': 'Only the host can start the game',
   'min_players': 'At least %s players needed (add AI to fill seats)',
+  'min_players_two_no_ai': 'At least two players are needed. Please invite a friend to join.',
+  'min_players_no_ai': 'At least %s players are needed. Please invite friends to join.',
   'all_ready_required': 'All players must be ready before starting',
   'game_started_no_swap': 'Game already started, cannot swap seats',
   'host_only_settings': 'Only the host can change settings',

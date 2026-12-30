@@ -203,3 +203,86 @@ for (const local of [true, false]) {
     assert.match(root.innerHTML, /我的手牌 · 5 张/);
   });
 }
+
+test('local ghostcard persists round 2 deal, custom names, hands and scores across refresh without resetting or double-scoring', () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const store = new Map();
+  const localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+
+  function mount({ fresh = false, inputs = [{ value: '小岚' }, { value: '小舟' }] } = {}) {
+    let freshFlag = fresh;
+    const controls = { '#gcCount': { value: '2' }, '#gcNames': {}, '#gcCap': { value: 'light' }, button: {} };
+    let buttons = [];
+    const root = {
+      set innerHTML(value) {
+        this.html = value;
+        for (const button of buttons) button.isConnected = false;
+        buttons = Array.from(value.matchAll(/<button[^>]*>/g), ([tag]) => ({
+          dataset: Object.fromEntries(Array.from(tag.matchAll(/data-(\w+)="([^"]+)"/g),
+            ([, key, entry]) => [key, entry])),
+          isConnected: true, disabled: tag.includes('disabled'),
+        }));
+      },
+      get innerHTML() { return this.html; },
+      querySelector: key => controls[key],
+      querySelectorAll: key => key === 'input' ? inputs : buttons,
+    };
+    const context = {
+      localStorage,
+      PartyUI: {
+        avatarLabel: (seat, name, label) => label,
+        consumeFreshLocal: () => { const was = freshFlag; freshFlag = false; return was; },
+      },
+      window: { addEventListener() {} },
+      document: { getElementById: () => root, addEventListener() {} },
+    };
+    vm.runInNewContext('Math.random = () => 0.2', context);
+    for (const file of ['ghostcard', 'renderers/ghostcard']) {
+      vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + file), 'utf8'), context);
+    }
+    const click = action => {
+      const button = buttons.find(({ dataset }) => (dataset.ui || dataset.action) === action);
+      assert.ok(button && !button.disabled, action);
+      button.onclick();
+    };
+    return { root, controls, click };
+  }
+
+  // Round 1: play to completion so a score is awarded, then deal Round 2.
+  const first = mount({ fresh: true });
+  first.controls.button.onclick();
+  for (let steps = 0; steps < 200; steps++) {
+    const snap = JSON.parse(store.get('ghostcard.local.v1'));
+    if (snap.table.winner !== null) break;
+    if (first.root.innerHTML.includes('data-ui="show"')) first.click('show');
+    else if (first.root.innerHTML.includes('data-action="complete"')) first.click('complete');
+    else if (first.root.innerHTML.includes('data-action="draw"')) first.click('draw');
+  }
+  const settled = JSON.parse(store.get('ghostcard.local.v1'));
+  assert.equal(settled.table.phase, 'over');
+  assert.equal(settled.table.scores.reduce((a, b) => a + b, 0), 1);
+
+  // Deal round 2, then refresh immediately.
+  first.click('again');
+  const round2BeforeReload = JSON.parse(store.get('ghostcard.local.v1'));
+  assert.equal(round2BeforeReload.table.round, 2);
+  assert.deepEqual(round2BeforeReload.names, ['小岚', '小舟']);
+  assert.deepEqual(round2BeforeReload.table.scores, settled.table.scores);
+
+  const resumed = mount();
+  assert.doesNotMatch(resumed.root.innerHTML, /全员同意，洗牌开局/);
+  assert.match(resumed.root.innerHTML, /请把设备交给/);
+  resumed.click('show');
+  assert.match(resumed.root.innerHTML, /第 2 局/);
+  assert.match(resumed.root.innerHTML, /小岚/);
+  assert.match(resumed.root.innerHTML, /小舟/);
+  const round2AfterReload = JSON.parse(store.get('ghostcard.local.v1'));
+  assert.deepEqual(round2AfterReload.table.scores, round2BeforeReload.table.scores);
+  assert.deepEqual(round2AfterReload.secret.hands, round2BeforeReload.secret.hands);
+
+  // Fresh entry clears previous match back to setup.
+  const freshPage = mount({ fresh: true });
+  assert.match(freshPage.root.innerHTML, /全员同意，洗牌开局/);
+  assert.equal(JSON.parse(store.get('ghostcard.local.v1')).table, null);
+});

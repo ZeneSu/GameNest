@@ -430,3 +430,128 @@ test('lobby passes the home nickname to adventure creation and code entry', () =
   assert.equal(messages[0].data.name, '小星');
   assert.equal(ctx.PartyMode.cleanPlayerName(messages[1].data.name), '小星');
 });
+
+test('local adventure persists roll, route, score and turn across refresh, separates fresh entry and explicit replay', () => {
+  const store = new Map();
+  const localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+
+  function mountLocal({ rolls = [], fresh = false } = {}) {
+    const rollQueue = [...rolls];
+    const fields = { count: { value: '2' }, level: { value: '1' } };
+    const board = { innerHTML: '', replaceChildren() { this.innerHTML = ''; }, querySelector() { return null; } };
+    const status = { textContent: '' };
+    const freeze = { hidden: true, disabled: false, textContent: '暂停' };
+    let freshFlag = fresh;
+    const StubAdventure = {
+      ...Adventure,
+      handleMove(move, state, seat) {
+        return Adventure.handleMove(move, state, seat, n => (n === 6 && rollQueue.length ? rollQueue.shift() - 1 : 0));
+      },
+    };
+    const ctx = {
+      Adventure: StubAdventure,
+      AdventureCards,
+      localStorage,
+      PartyMode: { ...require('../public/js/party-mode'), readMode: () => 'swap', isValid: () => true, syncUrl() {} },
+      PartyUI: {
+        redirecting: false,
+        consumeFreshLocal: () => { const was = freshFlag; freshFlag = false; return was; },
+        avatar: (i, n) => `<span class="av">${n || i}</span>`,
+        avatarLabel: (_i, _n, l) => l,
+        range: () => '2–4 人',
+      },
+      URLSearchParams,
+      location: { search: fresh ? '?fresh=1' : '', protocol: 'http:', host: 'localhost:3000' },
+      matchMedia: () => ({ matches: true }),
+      window: { localStorage: { getItem: () => null }, addEventListener() {} },
+      document: {
+        body: { classList: { toggle() {}, remove() {} } },
+        hidden: false,
+        getElementById: id => id === 'board' ? board : id === 'status' ? status : id === 'freeze' ? freeze : fields[id] || null,
+        addEventListener() {},
+      },
+      setTimeout,
+      clearTimeout,
+    };
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/session-store'), 'utf8'), ctx);
+    vm.runInNewContext(rendererSrc, ctx);
+    const click = (action, data = {}) => board.onclick({
+      target: { dataset: { action, ...data }, disabled: false, closest: sel => sel === '[data-action]' ? { dataset: { action, ...data }, disabled: false } : null },
+    });
+    return { board, click };
+  }
+
+  // First entry with fresh=1 starts on setup lobby, consumes fresh, then starts playing.
+  const first = mountLocal({ rolls: [4], fresh: true });
+  assert.match(first.board.innerHTML, /分配角色/);
+  first.click('setup');
+  first.click('level');
+  first.click('roll');
+  // Roll 4 passes fork on race map -> route choice.
+  first.click('choose', { option: 'inner' });
+  first.click('reveal');
+  first.click('complete');
+  const savedAfterTurn = JSON.parse(store.get('adventure.local.v1')).state;
+  assert.equal(savedAfterTurn.phase, 'playing');
+  assert.equal(savedAfterTurn.currentPlayer, 1);
+  assert.ok(savedAfterTurn.players[0].position > 0);
+  assert.ok(savedAfterTurn.players[0].score > 0);
+
+  // Refresh without fresh=1 restores exact currentPlayer, positions and scores without double-scoring.
+  const resumed = mountLocal();
+  assert.doesNotMatch(resumed.board.innerHTML, /分配角色/);
+  assert.match(resumed.board.innerHTML, /轮到 · 月亮/);
+  const afterReload = JSON.parse(store.get('adventure.local.v1')).state;
+  assert.deepEqual(afterReload.players.map(p => [p.position, p.score]), savedAfterTurn.players.map(p => [p.position, p.score]));
+  assert.equal(afterReload.currentPlayer, 1);
+
+  // Explicit replay clears the match snapshot back to lobby.
+  resumed.click('replay');
+  assert.equal(JSON.parse(store.get('adventure.local.v1')).state, null);
+  assert.match(resumed.board.innerHTML, /分配角色/);
+});
+
+test('adventure chase tile value stays consistent across board label, modal, rules help and settlement', () => {
+  const clashMap = Adventure.maps.find(m => m.id === 'clash');
+  const cell18 = clashMap.cellAt(18);
+  assert.equal(cell18.type, '追击');
+  const spec = Adventure.chaseSpec(clashMap, cell18);
+  assert.equal(spec.self, 3);
+  assert.equal(spec.foeBack, 2);
+
+  // Board label, rules help, target modal, task card stakeText, and actual settlement all report/apply +3.
+  const h = createHarness([], false);
+  const rulesBox = { innerHTML: '' };
+  h.board.onchange({ target: { id: 'count', value: '3' } });
+  h.clickAction('setup');
+  h.clickAction('pick-map', { data: { map: 'clash' } });
+  h.clickAction('level');
+  assert.match(h.board.innerHTML, /data-pos="18"[^>]*>[\s\S]*?<span class="adv-cell-hint"[^>]*>\+3格<\/span>/);
+
+  // Run engine directly on clash map (4p party mode so team B has 2 foes -> opens chase target modal).
+  const state = Adventure.createState();
+  Adventure.initGame(state, 4, 'swap', 'party');
+  Adventure.handleMove({ action: 'level', level: 1, map: 'clash', revision: state.revision }, state, 0);
+  state.players[0].position = 15;
+  state.players[1].position = 35;
+  state.players[2].position = 5;
+  state.players[3].position = 38;
+  // On clash, stride for 4 players is 2, so face=1 moves 3 steps (15 -> 18).
+  assert.equal(Adventure.handleMove({ action: 'roll', revision: state.revision }, state, 0, n => n === 6 ? 0 : 0), null);
+  assert.equal(state.players[0].position, 18);
+  assert.equal(state.step, 'choice');
+  assert.equal(state.choice.purpose, 'chase');
+  assert.match(state.choice.text, /你前进 3 格/);
+  assert.doesNotMatch(state.choice.text, /你前进 2 格/);
+  assert.equal(Adventure.handleMove({ action: 'choose', option: 1, revision: state.revision }, state, 0, () => 0), null);
+  assert.equal(Adventure.handleMove({ action: 'complete', revision: state.revision }, state, 0, () => 0), null);
+  assert.equal(state.players[0].position, 21);
+  assert.match(state.notice, /自己 \+3 格/);
+
+  // Escape map chase tile uses +1格 consistently too.
+  const escapeMap = Adventure.maps.find(m => m.id === 'escape');
+  const escChase = escapeMap.cells.find(c => c.type === '追击');
+  assert.equal(Adventure.chaseSpec(escapeMap, escChase).self, 1);
+  assert.equal(Adventure.chaseSpec(escapeMap, escChase).foeBack, 1);
+  void rulesBox;
+});

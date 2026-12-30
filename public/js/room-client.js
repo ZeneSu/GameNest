@@ -2640,8 +2640,11 @@
         const canStart = enoughSeats && waiting.length === 0;
         startBtn.disabled = !canStart;
         startBtn.classList.toggle('disabled', !canStart);
+        const hintKey = gameInfo.supportsAI === false
+          ? (needSeats === 2 ? 'need_more_two_humans' : 'need_more_humans')
+          : 'need_more_players';
         const hint = chooseCount ? '请先选择人数' :
-          _t(gameInfo.supportsAI === false ? 'need_more_humans' : 'need_more_players').replace('%s', needSeats);
+          _t(hintKey).replace('%s', needSeats);
         setInlineHint(startBtn, 'startHint', enoughSeats || chooseCount ? '' : hint);
       } else {
         setInlineHint(startBtn, 'startHint', '');

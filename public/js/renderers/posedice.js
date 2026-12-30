@@ -33,7 +33,12 @@
 
   function save() {
     try {
-      localStorage.setItem(saveKey, JSON.stringify({ count: roles.length, cap, state }));
+      localStorage.setItem(saveKey, JSON.stringify({
+        count: roles.length,
+        cap,
+        state,
+        pause: frozen ? { frozen: true, condition: 'explicit_resume' } : null,
+      }));
     } catch {
       // Storage can be disabled in private browsing.
     }
@@ -68,12 +73,18 @@
     cap = saved.cap;
     if (freshEntry || saved.state?.winner !== null || !validGame(saved.state, saved.count)) {
       state = null;
+      frozen = false;
       if (freshEntry || saved.state?.winner !== null) save();
       return setup();
     }
     state = saved.state;
+    frozen = !!(saved.pause && saved.pause.frozen === true);
     document.getElementById('pdFreeze').hidden = false;
     draw(false);
+    if (frozen) {
+      const pause = document.getElementById('pdPaused');
+      if (pause && !pause.open && typeof pause.showModal === 'function') pause.showModal();
+    }
   }
 
   function name(index) {
@@ -127,6 +138,7 @@
     count.onchange();
     root.querySelector('button').onclick = () => {
       cap = intensity.value;
+      frozen = false;
       state = PoseDice.createState();
       PoseDice.initGame(state, roles.length);
       document.getElementById('pdFreeze').hidden = false;
@@ -148,14 +160,15 @@
   function controls() {
     const { task, currentPlayer } = state;
     if (state.winner !== null) return local ? '<button data-again>再玩一局</button>' : '';
+    const disabled = frozen ? ' disabled' : '';
     const active = local || me === currentPlayer;
-    if (!task) return active ? '<button class="ps-primary" data-action="roll">摇四骰</button>' : '等待摇骰';
+    if (!task) return active ? `<button class="ps-primary" data-action="roll"${disabled}>摇四骰</button>` : '等待摇骰';
     const die = task.faces.indexOf(6);
-    const skip = '<button data-action="skip">跳过</button>';
+    const skip = `<button data-action="skip"${disabled}>跳过</button>`;
     if (!active) return (die < 0 ? '等待双方确认' : '等待摇骰者选择') + (me === task.partner ? skip : '');
-    if (die < 0) return skip + '<button class="ps-primary" data-action="complete">双方已完成</button>';
+    if (die < 0) return skip + `<button class="ps-primary" data-action="complete"${disabled}>双方已完成</button>`;
     const options = deck[task.tier][die].slice(0, 5).map((word, i) =>
-      `<button data-choice="${i + 1}">${escape(word)}</button>`).join('');
+      `<button data-choice="${i + 1}"${disabled}>${escape(word)}</button>`).join('');
     return `<p>一起选一个${labels[die]}</p><div>${options}</div>${skip}`;
   }
 
@@ -165,7 +178,7 @@
     const done = winner !== null;
     if (local) document.getElementById('pdFreeze').hidden = done;
     const shortTable = !local && state.left.filter(left => !left).length < 2;
-    const title = done ? (shortTable ? '人数不足，本局结束' : '本局结束') : '轮到 ' + name(currentPlayer);
+    const title = done ? (shortTable ? '人数不足，本局结束' : '本局结束') : (frozen ? '已暂停 · ' : '轮到 ') + name(currentPlayer);
     let detail = '每人三轮 · 与下一位搭档';
     if (task) {
       const words = Array.isArray(task.words) && task.words.length === 4
@@ -183,7 +196,7 @@
       }
     }
     root.innerHTML = `<section class="ps-panel pd-panel">
-      <small>姿势骰 · ${done ? '谢谢参与' : '第 ' + round + ' / ' + PoseDice.rounds + ' 轮'}</small>
+      <small>姿势骰 · ${done ? '谢谢参与' : (frozen ? '已暂停 · ' : '') + '第 ' + round + ' / ' + PoseDice.rounds + ' 轮'}</small>
       <h2>${title}</h2>
       ${task ? dice(task.tier, task.faces, rolling, task.words) : ''}
       <div class="pd-detail" aria-live="polite">${done ? '' : detail}</div>
@@ -232,10 +245,20 @@
     const pause = document.getElementById('pdPaused');
     document.getElementById('pdFreeze').onclick = () => {
       setFrozen(true);
-      pause.showModal();
+      if (state && state.winner === null) {
+        save();
+        draw(false);
+      }
+      if (!pause.open && typeof pause.showModal === 'function') pause.showModal();
     };
     pause.oncancel = event => event.preventDefault();
-    pause.onclose = () => setFrozen(false);
+    pause.onclose = () => {
+      setFrozen(false);
+      if (state && state.winner === null) {
+        save();
+        draw(false);
+      }
+    };
     load();
   } else {
     window.gameRenderers = window.gameRenderers || new Map();

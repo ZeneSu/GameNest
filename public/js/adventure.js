@@ -1167,7 +1167,7 @@ const Adventure = (() => {
     }
     if (!fixed) {
       const mark = state.play === 'quad' && foes.includes(player.pal) ? [player.pal] : foes.length ? foes : pool;
-      if (type === '追击') return askTarget(state, 'chase', mark, '追击谁', chaseText(), random);
+      if (type === '追击') return askTarget(state, 'chase', mark, '追击谁', chaseText(state, cell), random);
       if (type === '决斗') return askTarget(state, 'duel', mark, '向谁决斗', '完成挑战就抢走对方 2 枚金币。', random);
       if (type === '点名' && (state.play === 'trio' || state.play === 'quad')) return askTarget(state, 'call', [player.pal], '点谁作伴', '', random);
       if (type === '点名') return askTarget(state, 'call', pool, '点谁作伴', M.coins ? '完成真心话，你们各得 1 枚金币。' : M.mode === 'maze' ? '完成真心话攒 1 枚宝印，对方 +1 分。' : '完成真心话，你们各前进 1 格。', random);
@@ -1750,11 +1750,34 @@ const Adventure = (() => {
     }
   }
 
-  function chaseText() {
-    if (M.mode === 'maze') return '完成挑战攒 1 枚宝印，对方 −1 分。';
-    if (M.coins) return '完成挑战就抢走对方 2 枚金币。';
-    if (M.homes) return '完成挑战：你前进 2 格并得 1 枚猎印，对方退 2 格。';
-    return '完成挑战：你前进 2 格，对方退 2 格 −1 分。';
+  function chaseSpec(stateOrMap, cell = null) {
+    const isState = !!(stateOrMap && Array.isArray(stateOrMap.players));
+    const map = isState ? mapOf(stateOrMap) : (stateOrMap || M);
+    const tileCell = cell || (isState && stateOrMap.players[stateOrMap.currentPlayer]?.position
+      ? map.cellAt(stateOrMap.players[stateOrMap.currentPlayer].position)
+      : null);
+    if (map.mode === 'maze') return { kind: 'maze', marks: 1, foeScore: -1 };
+    if (map.coins) return { kind: 'coins', gain: 1, steal: 2 };
+    const prevM = M;
+    M = map;
+    const baseReward = isState
+      ? rewardOf(stateOrMap) + (stateOrMap.players[stateOrMap.currentPlayer]?.double ? 2 : 0)
+      : (map.reward || 0);
+    M = prevM;
+    const bonus = tileCell?.bonus || 0;
+    if (map.mode === 'escape') {
+      return { kind: 'steps', self: 1 + bonus + baseReward, foeBack: 1, foeScore: 0, marks: 0 };
+    }
+    return { kind: 'steps', self: 2 + bonus + baseReward, foeBack: 2, foeScore: -1, marks: map.homes ? 1 : 0 };
+  }
+
+  function chaseText(state, cell) {
+    const spec = chaseSpec(state, cell);
+    if (spec.kind === 'maze') return `完成挑战攒 ${spec.marks} 枚宝印，对方 −${Math.abs(spec.foeScore)} 分。`;
+    if (spec.kind === 'coins') return `完成挑战就抢走对方 ${spec.steal} 枚金币。`;
+    const markPart = spec.marks ? `并得 ${spec.marks} 枚猎印` : '';
+    const scorePart = spec.foeScore ? ` −${Math.abs(spec.foeScore)} 分` : '';
+    return `完成挑战：你前进 ${spec.self} 格${markPart}，对方退 ${spec.foeBack} 格${scorePart}。`;
   }
 
   function formAlly(state, target) {
@@ -2037,6 +2060,7 @@ const Adventure = (() => {
       state.notice = player.name + ' 完成 +' + gain + ' 格 · ' + link.name + ' +1 分';
       return endTurn(state);
     }
+    const chase = tile === '追击' ? chaseSpec(state, cellAt(player.position)) : null;
     if (player.double) { inner += 2; player.double = false; }
     if (M.mode === 'spiral' && !player.item) {
       const keys = Object.keys(ITEMS);
@@ -2065,7 +2089,7 @@ const Adventure = (() => {
         state.notice = player.name + ' 完成 +' + gain + ' 格 · ' + link.name + ' −1 格';
       }
     } else if (tile === '追击') {
-      const gain = 2 + inner;
+      const gain = chase.self;
       shift(state, seat, gain);
       if (friend) {
         player.score += 2;
@@ -2073,10 +2097,11 @@ const Adventure = (() => {
         state.notice = player.name + ' 追击完成 +' + gain + ' 格 · 盟友' + link.name + ' +1 格';
       } else {
         player.score += 2;
-        link.score -= 1;
-        if (M.homes) player.marks += 1;
-        shift(state, linkSeat, -2);
-        state.notice = player.name + ' 追上 ' + link.name + ' · 自己 +' + gain + ' 格，对方 −2 格 −1 分';
+        link.score += chase.foeScore;
+        if (chase.marks) player.marks += chase.marks;
+        shift(state, linkSeat, -chase.foeBack);
+        const scoreTail = chase.foeScore ? ' −' + Math.abs(chase.foeScore) + ' 分' : '';
+        state.notice = player.name + ' 追上 ' + link.name + ' · 自己 +' + gain + ' 格，对方 −' + chase.foeBack + ' 格' + scoreTail;
       }
     } else if (!friend && state.players.length > 2 && state.play !== 'party') {
       const gain = 1 + inner;
@@ -2220,6 +2245,7 @@ const Adventure = (() => {
   return {
     createState, initGame, handleMove, expireVote, lowerLevel, playerView, cards, BOOST_COST, WHEEL, HANDS, ITEMS,
     seatsFor, maps: mapLib.list, mapOf, DEFAULT_MAP, doorOpen, MODES, modeFor,
+    chaseSpec,
     rewardOf: state => { bind(state); return rewardOf(state); },
     allied: (state, a, b) => { bind(state); return allied(state, a, b); },
     track: base.cells.map(cell => cell.type), board: base.cells, GOAL: base.goal,

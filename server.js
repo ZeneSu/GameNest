@@ -2405,7 +2405,8 @@ wss.on('connection', (ws) => {
       const minPlayers = (gameMod && gameMod.minPlayers) || 2;
       if (totalPlayers > (currentRoom.maxPlayers || totalPlayers)) return;
       if (totalPlayers < minPlayers) {
-        ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'min_players').replace('%s', minPlayers) }));
+        const msgKey = botRegistry[currentRoom.game] ? 'min_players' : (minPlayers === 2 ? 'min_players_two_no_ai' : 'min_players_no_ai');
+        ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, msgKey).replace('%s', minPlayers) }));
         return;
       }
       if (currentRoom.game === 'coupleundercover' &&
@@ -2777,7 +2778,8 @@ wss.on('connection', (ws) => {
       const minPlayersR = gameMod.minPlayers || 2;
       if (totalPlayers < minPlayersR) {
         scheduleBotMove(currentRoom);
-        ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'min_players').replace('%s', minPlayersR) }));
+        const msgKey = botRegistry[currentRoom.game] ? 'min_players' : (minPlayersR === 2 ? 'min_players_two_no_ai' : 'min_players_no_ai');
+        ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, msgKey).replace('%s', minPlayersR) }));
         return;
       }
 
