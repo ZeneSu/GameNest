@@ -124,13 +124,18 @@ const PartyWheel = (() => {
     advance(state);
   }
 
-  function settleBets(state, landedId) {
+  function settleBets(state, landedId, sectors) {
     const results = [];
     for (const [seatKey, bet] of Object.entries(state.bets)) {
       const betSeat = Number(seatKey);
       if (!Number.isInteger(betSeat) || state.left[betSeat] !== false) continue;
       const stake = Math.min(bet.stake, state.chips[betSeat] || 0);
       if (stake <= 0) continue;
+      // A tier change can make a previously placed side bet impossible.
+      if (!sectors.some(sector => betMatches(bet.target, sector.id))) {
+        results.push({ seat: betSeat, label: bet.label, voided: true, delta: 0 });
+        continue;
+      }
       const won = betMatches(bet.target, landedId);
       const delta = won ? stake * (bet.mult - 1) : -stake;
       state.chips[betSeat] = Math.max(0, state.chips[betSeat] + delta);
@@ -187,6 +192,7 @@ const PartyWheel = (() => {
     const delta = (target - currentMod + 360) % 360;
     state.prevAngle = prev;
     state.angle = prev + 1080 + delta;
+    return sectors;
   }
 
   function handleMove(move, state, seat, deck, cap, random = Math.random) {
@@ -219,9 +225,9 @@ const PartyWheel = (() => {
         }
         state.bonus ||= state.canChain;
         state.canChain = false;
-        draw(state, deck, random);
-        const results = settleBets(state, deck.sectors[state.sector].id);
-        state.task.betMissed = results.some(result => result.seat === seat && !result.won);
+        const sectors = draw(state, deck, random);
+        const results = settleBets(state, deck.sectors[state.sector].id, sectors);
+        state.task.betMissed = results.some(result => result.seat === seat && result.won === false);
       } else return 'g_invalid_action';
     } else if (move.action === 'redraw' && canSkip(state, seat)) {
       state.tier = tiers[Math.max(0, tiers.indexOf(state.tier) - 1)];

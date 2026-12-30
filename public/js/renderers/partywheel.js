@@ -338,6 +338,7 @@
     const list = state.lastBetResults;
     if (!Array.isArray(list) || !list.length) return '';
     return `<div class="pw-bet-results">${list.map(r => {
+      if (r.voided) return `<small class="pw-bet-outcome">${name(r.seat)} 押注「${escape(r.label)}」无可抽题目，本次不扣筹码</small>`;
       const text = r.won
         ? `${name(r.seat)} 押中「${escape(r.label)}」${r.mult}x · +${r.delta} 筹码`
         : `${name(r.seat)} 未中「${escape(r.label)}」· ${r.delta} 筹码`;

@@ -74,6 +74,19 @@ test('room icebreakers and bet settlement survive a free redraw', () => {
   assert.equal(state.task.tier, 'light');
 });
 
+test('unreachable group and exact bets cost nothing and give no comeback bonus', () => {
+  const state = start();
+  const card = deck.tasks.find(card => card.tier === 'light' && !card.tags.some(tag => rules.betMatches('talk', tag)));
+  state.bags.light = { remaining: [card.id], last: null };
+  const side = { action: 'bet', revision: 0, target: 'sector:warm', stake: 2 };
+  assert.equal(game.handleMove(side, state, 1), null);
+  const spinBet = { action: 'spin', revision: 0, bet: { target: 'talk', stake: 2 } };
+  assert.equal(rules.handleMove(spinBet, state, 0, deck, 'light', () => 0), null);
+  assert.deepEqual(state.chips, [10, 10, 10]);
+  assert.deepEqual(state.lastBetResults.map(result => result.voided), [true, true]);
+  assert.equal(state.task.betMissed, false);
+});
+
 test('ordinary and special sectors exhaust one bag per level, including the refill boundary', () => {
   const state = start();
   const size = deck.tasks.filter(card => card.tier === 'light').length;
