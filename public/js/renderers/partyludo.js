@@ -234,7 +234,7 @@
       ? '18+ 仅限成年人。情侣模式 · 1 聊天破冰 · 2 浪漫互动 · 3 亲密接触 · 4 高亲密 · 5 深度挑战。先约定边界，任何人随时可以叫停。'
       : '18+ 仅限成年人。1 聊天破冰 · 2 浪漫互动 · 3 亲密接触 · 4 高亲密 · 5 成人挑战。情境包可能含露骨内容。先约定边界，任何人随时可以叫停。';
     root.innerHTML = `<section class="pl-setup">
-      <header><h2>飞行棋</h2>${local ? `<a href="${backHref}">返回大厅</a><button id="library">主题库</button>` : '联机选题'}</header>
+      <header>${local && isCouple ? '<h1>飞行棋</h1>' : '<h2>飞行棋</h2>'}${local ? `<a href="${backHref}">返回大厅</a><button id="library">主题库</button>` : '联机选题'}</header>
       <p>${introText}</p>
       ${local ? `<nav>同屏人数 ${(isCouple ? [2] : [2,3,4]).map(n => `<button data-count="${n}" class="${settings.count === n ? 'primary' : ''}">${n}</button>`).join('')}</nav>` :
         state.players.map((p, i) => `<small>${PartyUI.avatar(i, p.config?.name)} ${escape(seatTag(i, p.config?.name || window.getPlayerName(i)))} · ${p.left ? '已离席' : p.config ? '已确认' : '选题中'}</small>`).join(' ')}

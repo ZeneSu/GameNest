@@ -3,6 +3,8 @@
   const restart = document.getElementById('restart');
   const mode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   const isCouple = mode === 'couple';
+  const consent = document.getElementById('truthdareConsent');
+  if (isCouple && consent) consent.textContent = '18+ · 请先确认双方意愿，任何题目均可跳过。';
   const saveKey = isCouple ? 'truthdare.local.couple.v1' : 'truthdare.local.v1';
   const { minPlayers, maxPlayers } = isCouple ? { minPlayers: 2, maxPlayers: 2 } : window.partyLimits.truthdare;
   let rules, state;
@@ -90,7 +92,7 @@
 
   function settings() {
     restart.hidden = true;
-    root.innerHTML = `<h2>房间设置</h2>
+    root.innerHTML = `<h2>${isCouple ? '情侣设置' : '房间设置'}</h2>
       <label>同屏人数 <select id="count"></select></label>
       <label>强度 <select id="level"><option value="light">轻松</option>
         <option value="medium">进阶</option><option value="heavy">挑战</option></select></label>

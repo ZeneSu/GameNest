@@ -32,17 +32,19 @@
     muted = localStorage.getItem('gn_muted') === '1';
   } catch {}
 
+  const hasLoungeTheme = () => !!local && currentMode() === 'couple';
   function preferences() {
     return `<div class="pw-settings">
-      <button data-night aria-pressed="${night}">夜间</button>
+      ${hasLoungeTheme() ? '' : `<button data-night aria-pressed="${night}">夜间</button>`}
       ${local ? `<button data-mute aria-pressed="${muted}">静音</button>` : ''}
     </div>`;
   }
 
   function bindSettings() {
     const panel = root.querySelector('.pw-panel');
-    panel.classList.toggle('pw-night', night);
-    panel.querySelector('[data-night]').onclick = event => {
+    panel.classList.toggle('pw-night', !hasLoungeTheme() && night);
+    const nightButton = panel.querySelector('[data-night]');
+    if (nightButton) nightButton.onclick = event => {
       night = !night;
       panel.classList.toggle('pw-night', night);
       event.currentTarget.setAttribute('aria-pressed', night);

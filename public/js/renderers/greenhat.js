@@ -20,6 +20,8 @@
     反客为主: '接过伴侣的话题，主导剧情并结算'
   };
   let room = new URLSearchParams(location.search).get('room');
+  const localEntry = room === null;
+  let localBoard;
   let activeMode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   let socket, seat, view, retry, pendingStop;
   let roster = [];
@@ -250,6 +252,7 @@
   };
 
   function send(type, data) {
+    if (localEntry) return localBoard?.send(type, data);
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, data }));
   }
 
@@ -319,6 +322,7 @@
   }
 
   document.getElementById('leave').onclick = event => {
+    if (localEntry) { localBoard?.close(); return; }
     event.preventDefault();
     leaving = true;
     clearTimeout(retry);
@@ -344,7 +348,7 @@
   }
 
   function connect() {
-    if (PartyUI.redirecting) return;
+    if (localEntry || PartyUI.redirecting) return;
     if (retry && typeof clearTimeout === 'function') clearTimeout(retry);
     retry = null;
     if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) return;
@@ -441,5 +445,27 @@
   syncTitle();
   window.addEventListener('online', connect);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !leaving) connect(); });
-  connect();
+  if (localEntry) {
+    document.getElementById('leave').href = PartyMode.withMode('/', activeMode);
+    try {
+      localBoard = GNLocalBoard.open('greenhat', activeMode, next => {
+        seat = next.seat;
+        roster = next.players;
+        busy = false;
+        pendingStop = null;
+        if (view && (view.session !== next.state.session || view.revision !== next.state.revision)) cancelChoice();
+        view = next.state;
+        if (['ending', 'frozen'].includes(view.phase)) closeGameTutorial();
+        if (next.restored || document.hidden) concealed = true;
+        status.textContent = '';
+        error.textContent = next.error ? '操作已过期或不符合当前阶段，请重新选择。' : '';
+        PartyUI.end();
+        render();
+      });
+      localBoard.start();
+    } catch {
+      PartyUI.end();
+      error.textContent = '游戏加载失败，请刷新页面重试。';
+    }
+  } else connect();
 })();

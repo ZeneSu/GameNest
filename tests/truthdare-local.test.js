@@ -6,7 +6,8 @@ const createTruthDare = require('../public/js/truthdare');
 const prompts = require('../games/truthdare.json');
 const renderer = fs.readFileSync(require.resolve('../public/js/renderers/truthdare-local'), 'utf8');
 
-async function load(localStorage) {
+async function load(localStorage, mode = 'swap') {
+  const consent = { textContent: '18+ · 请先确认全员意愿，任何题目均可跳过。' };
   const restart = {};
   const elements = {
     '#count': { value: '5', add() {} }, '#level': { value: 'heavy' },
@@ -36,12 +37,13 @@ async function load(localStorage) {
       partyLimits: { truthdare: { minPlayers: 2, maxPlayers: 10 } },
       addEventListener(type, listener) { root[type] = listener; }
     },
-    document: { getElementById: id => id === 'restart' ? restart : root },
+    document: { getElementById: id => id === 'restart' ? restart : id === 'truthdareConsent' ? consent : root },
+    PartyMode: { readMode: () => mode },
     PartyUI: { avatar: () => '', notice: assert.fail },
     fetch: async () => ({ ok: true, json: async () => prompts })
   });
   await new Promise(resolve => setImmediate(resolve));
-  return { root, elements, restart };
+  return { root, elements, restart, consent };
 }
 
 test('five-player challenge restores handoff, choice, 2-card pick, prompt and history until restart', async () => {
@@ -94,4 +96,15 @@ test('five-player challenge restores handoff, choice, 2-card pick, prompt and hi
   other.root.storage({ key: 'truthdare.local.v1' });
   assert.match(other.root.html, /房间设置/);
   assert.match((await reload()).root.html, /房间设置/);
+});
+
+test('情侣真心话设置与提示仅使用双方称谓；多人模式保持原文', async () => {
+  const storage = { setItem() {}, getItem() { return null; }, removeItem() {} };
+  const couple = await load(storage, 'couple');
+  assert.match(couple.root.html, /情侣设置/);
+  assert.doesNotMatch(couple.root.html + couple.consent.textContent, /房间设置|全员/);
+  assert.match(couple.consent.textContent, /双方/);
+  const multi = await load(storage, 'swap');
+  assert.match(multi.root.html, /房间设置/);
+  assert.match(multi.consent.textContent, /全员/);
 });

@@ -32,7 +32,10 @@ const PartyUI = (() => {
     desireauction: '欲望拍卖', truthdare: '真心话大冒险', pairquiz: '色心成双',
     lovedice: '吹牛骰', couplemono: '心动大富翁', partywheel: '情趣转盘',
     adventure: '冒险棋', peachslots: '桃色老虎机', posedice: '姿势骰',
+    mooncourt: '国王游戏', permission: '许可指令', ledgeraffair: '密室账本',
+    redline: '红线供词', greenhat: '心动试探',
   };
+  const directBoards = new Set(['mooncourt', 'permission', 'ledgeraffair', 'redline', 'greenhat']);
   const loungePage = location.pathname?.match(/^\/([a-z0-9-]+)\.html$/i)?.[1];
   const loungeMode = !redirecting && Object.hasOwn(LOUNGE_NAMES, loungePage) &&
     typeof PartyMode !== 'undefined' && PartyMode.readMode() === 'couple' &&
@@ -60,7 +63,8 @@ const PartyUI = (() => {
     modePart.textContent = '· 情侣模式';
     title.replaceChildren(namePart, ' ', modePart);
     title.classList.add('gn-nav-title');
-    const source = nav.querySelector('button[id]') || (loungePage === 'party-ludo' ? document.getElementById('localFreeze') : null);
+    const source = directBoards.has(loungePage) ? document.getElementById('freeze')
+      : nav.querySelector('button[id]') || (loungePage === 'party-ludo' ? document.getElementById('localFreeze') : null);
     const extras = [...nav.children].filter(node => node !== back && node !== title && node !== source);
     const actions = document.createElement('div');
     actions.className = 'gn-nav-actions';
@@ -84,7 +88,13 @@ const PartyUI = (() => {
     nav.replaceChildren(back, title, actions);
 
     const dynamicPause = () => main.querySelector('button[data-ui="freeze"], button[data-action="freeze"], button[data-ui="thaw"], button[data-action="thaw"]');
-    const currentPause = () => source && !source.hidden ? source : dynamicPause();
+    const currentPause = () => {
+      if (directBoards.has(loungePage) && (!source || source.hidden || source.disabled)) {
+        const resume = main.querySelector('button[data-action="resume"]');
+        if (resume && !resume.disabled) return resume;
+      }
+      return source && !source.hidden ? source : dynamicPause();
+    };
     const truthRestart = loungePage === 'truthdare' ? document.getElementById('restart') : null;
     const syncPause = () => {
       const button = currentPause();
@@ -302,6 +312,7 @@ const PartyUI = (() => {
     const limits = (typeof window !== 'undefined' && window.partyLimits) || {};
     let eligibleRandomCount = 0;
     for (const item of SWITCH_GAMES) {
+      if (typeof PartyMode !== 'undefined' && PartyMode.isLobbyPublished && !PartyMode.isLobbyPublished(item.id)) continue;
       if (mode === 'couple' && item.id === 'coupleundercover') continue;
       const lim = limits[item.id];
       const minP = lim?.minPlayers || 2;

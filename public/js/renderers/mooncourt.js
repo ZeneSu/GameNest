@@ -21,6 +21,8 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
   let room = new URLSearchParams(location.search).get('room');
+  const localEntry = room === null;
+  let localBoard;
   let mode = PartyMode.readMode();
   let socket, seat, view, retry;
   let roster = [];
@@ -102,6 +104,7 @@
   });
 
   function send(type, data = {}) {
+    if (localEntry) return localBoard?.send(type, data);
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, data }));
   }
 
@@ -465,7 +468,7 @@
   };
 
   function connect() {
-    if (PartyUI.redirecting || stopped || (socket && socket.readyState < WebSocket.CLOSING)) return;
+    if (localEntry || PartyUI.redirecting || stopped || (socket && socket.readyState < WebSocket.CLOSING)) return;
     clearTimeout(retry);
     let token;
     try { token = sessionStorage.getItem('mooncourt-' + room); } catch {}
@@ -533,6 +536,26 @@
   window.addEventListener('blur', hide);
   window.addEventListener('pagehide', hide);
   document.addEventListener('visibilitychange', () => document.hidden ? hide() : connect());
-  PartyUI.enterRoom();
-  connect();
+  if (localEntry) {
+    leave.href = PartyMode.withMode('/', mode);
+    try {
+      localBoard = GNLocalBoard.open('mooncourt', mode, next => {
+        seat = next.seat;
+        options = next.options;
+        setRoster(next.players);
+        view = next.state;
+        concealed = !!((next.restored || concealed || document.hidden) && (view?.hand || view?.phase === 'confirm'));
+        PartyUI.end();
+        render();
+        if (next.error) PartyUI.notice('操作无效，请检查昵称、角色标记或当前回合。');
+      });
+      localBoard.start();
+    } catch {
+      PartyUI.end();
+      status.textContent = '游戏加载失败，请刷新页面重试。';
+    }
+  } else {
+    PartyUI.enterRoom();
+    connect();
+  }
 })();
