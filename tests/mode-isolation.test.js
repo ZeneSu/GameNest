@@ -575,7 +575,7 @@ test('lobby Scheme A filters switch capsules by mode, reset to 全部 on mode sw
   for (const [vibe, count] of vibeCounts) {
     assert.ok(count > 0, `vibe ${vibe} should have games`);
   }
-  assert.equal(games.filter(g => PartyCatalog.matches(g, '', '全部', '', 'couple')).length, 20);
+  assert.equal(games.filter(g => PartyCatalog.matches(g, '', '全部', '', 'couple')).length, 19);
   assert.equal(games.filter(g => PartyCatalog.matches(g, '', '全部', '', 'swap')).length, 20);
   assert.equal(games.filter(g => PartyCatalog.matches(g, '', '3人局', '', 'swap')).length, 19);
   assert.equal(games.filter(g => PartyCatalog.matches(g, '', '4人局', '', 'swap')).length, 19);
@@ -729,8 +729,8 @@ test('lobby Scheme A filters switch capsules by mode, reset to 全部 on mode sw
   // Initial couple mode
   assert.deepEqual(chipLabels(), ['全部', '轻松破冰', '亲密升温', '棋盘博弈']);
   assert.equal(selectedChip(), '全部');
-  assert.equal(renderedCards(), 20);
-  assert.doesNotMatch(gameGrid.innerHTML, /默认 2 人|两人|多人/);
+  assert.equal(renderedCards(), 19);
+  assert.doesNotMatch(gameGrid.innerHTML, /默认 2 人|两人|多人|coupleundercover\.html|联机开房/);
 
   // Filter by 亲密升温 in couple mode
   chipNodes.find(c => c.dataset.category === '亲密升温').click();
@@ -759,5 +759,5 @@ test('lobby Scheme A filters switch capsules by mode, reset to 全部 on mode sw
   coupleBtn.click();
   assert.deepEqual(chipLabels(), ['全部', '轻松破冰', '亲密升温', '棋盘博弈']);
   assert.equal(selectedChip(), '全部');
-  assert.equal(renderedCards(), 20);
+  assert.equal(renderedCards(), 19);
 });

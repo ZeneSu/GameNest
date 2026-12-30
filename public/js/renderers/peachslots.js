@@ -148,7 +148,7 @@
     } catch {
       return setup();
     }
-    if (![2, 3, 4].includes(saved?.count) || !rules.levels.includes(saved.cap)) return setup();
+    if (!(currentMode() === 'couple' ? [2] : [2, 3, 4]).includes(saved?.count) || !rules.levels.includes(saved.cap)) return setup();
     roles = localRoles(saved.count);
     cap = saved.cap;
     if (freshEntry || saved.state?.winner !== null || !validGame(saved.state, saved.count)) {
@@ -173,7 +173,7 @@
         <p class="ps-setup-sub">18+ · 先约定边界。每次互动都需双方同意，任何人可暂停。</p>
       </div>
       <div class="ps-setup-fields">
-        <label class="ps-setup-row"><span>同屏人数</span><select id="psCount">${[2, 3, 4].map(n =>
+        <label class="ps-setup-row"><span>同屏人数</span><select id="psCount">${(currentMode() === 'couple' ? [2] : [2, 3, 4]).map(n =>
           `<option${n === defaultCount ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
         <p id="psSeats"></p>
         <label class="ps-setup-row"><span>共同上限</span><select id="psCap"><option value="light">轻松 · 隔空互动</option>

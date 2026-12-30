@@ -19,7 +19,7 @@
   function guideHtml() {
     const mode = view?.mode || options?.mode || activeMode;
     const roleIntro = mode === 'couple'
-      ? '<p>每回合按人数顺移席位，所有人都要独立记账、表态，最后由玩家A翻到下一回合。</p>'
+      ? '<p>每回合按人数顺移席位，双方都要独立记账、表态，最后由玩家A翻到下一回合。</p>'
       : `<p>按人数取前 2–4 个角色，每回合顺移一席，所有人都要独立记账、表态。</p>
       <p>正宫 · 守护情侣约定，负责翻到下一页。<br>暗线 · 扮演秘密邀约的来客。<br>
       账房 · 从旁观察，猜哪笔账有人附和。<br>变量席 · 可以反着大家的心思下注。</p>`;
@@ -74,7 +74,7 @@
       : `<p>密语等级 · ${levels[level - 1]}</p>` + button('ready', me.ready ? '取消准备' : '准备');
     return `<section><h1>${options.shared ? '同屏轮玩' : '房间 ' + room} · ${PartyUI.range('ledgeraffair')}</h1>
       <p>${options.shared ? '交接时请把设备传给指定玩家。' : '邀请朋友在大厅输入六位房号加入。'}</p>
-      <p>2 人玩 4 回合，3–4 人玩 6 回合。角色自动轮换，先私下记账，再猜同伴的选择。</p>
+      <p>${activeMode === 'couple' ? '双方共玩 4 回合。' : '2 人玩 4 回合，3–4 人玩 6 回合。'}角色自动轮换，先私下记账，再猜同伴的选择。</p>
       <p>${options.shared ? '请选择人数和等级后开局。' : me.isHost ? '请房主选好等级，等全员准备后开局。' : '请确认等级后准备，等待房主开局。'}</p>
       ${seats}<div class="row">${controls}</div>${guideHtml()}</section>`;
   }
@@ -162,7 +162,7 @@
     send('game_move', { action: 'freeze', revision: freezeRevision });
   }
   freeze.onclick = requestFreeze;
-  board.onchange = ({ target }) => send('set_option', { key: target.id, value: Number(target.value) });
+  board.onchange = ({ target }) => send('set_option', { key: target.id, value: target.id === 'count' && activeMode === 'couple' ? 2 : Number(target.value) });
   board.onclick = ({ target }) => {
     const action = target.dataset.action;
     if (!action) return;
@@ -172,7 +172,10 @@
     }
     if (action.startsWith('remove-')) return send('kick_player', { playerIndex: Number(action.slice(7)) });
     if (action === 'start') {
-      if (PartyUI.begin('正在开局')) send('start_game');
+      if (PartyUI.begin('正在开局')) {
+        if (options.shared && activeMode === 'couple' && options.count !== 2) send('set_option', { key: 'count', value: 2 });
+        send('start_game');
+      }
       return;
     }
     if (action === 'ready') return send('player_ready');
@@ -302,7 +305,7 @@
       }
     };
     socket.onclose = () => {
-      if (!PartyUI.entering) clearBoard('连接中断，正在重连…');
+      clearBoard('连接中断，正在重连…');
       retryTimer = setTimeout(connect, 1200);
     };
   }

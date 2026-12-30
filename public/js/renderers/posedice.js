@@ -68,7 +68,7 @@
     } catch {
       return setup();
     }
-    if (![2, 3, 4].includes(saved?.count) || !PoseDice.tiers.includes(saved.cap)) return setup();
+    if (!(currentMode() === 'couple' ? [2] : [2, 3, 4]).includes(saved?.count) || !PoseDice.tiers.includes(saved.cap)) return setup();
     roles = localRoles(saved.count);
     cap = saved.cap;
     if (freshEntry || saved.state?.winner !== null || !validGame(saved.state, saved.count)) {
@@ -118,12 +118,12 @@
     root.innerHTML = `<section class="ps-panel pd-panel">
       <h1>姿势骰</h1>${notice}
       ${dice('light', [2, 1, 3, 4], false)}
-      <label>同屏人数 <select id="pdCount">${[2, 3, 4].map(n =>
+      <label>同屏人数 <select id="pdCount">${(currentMode() === 'couple' ? [2] : [2, 3, 4]).map(n =>
         `<option value="${n}"${n === selectedCount ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
       <p id="pdRoles"></p>
       <label>共同上限 <select id="pdCap"><option value="light">轻松 · 隔空互动</option>
         <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲吻</option></select></label>
-      <p>按全员最低边界选档。每人三轮，与下一位搭档。遇到自选面，一起商量再选。</p>
+      <p>按${currentMode() === 'couple' ? '双方' : '全员'}最低边界选档。每人三轮，与${currentMode() === 'couple' ? '对方' : '下一位搭档'}。遇到自选面，一起商量再选。</p>
       <button class="ps-primary">开始轮玩</button>${credit}</section>`;
     const count = root.querySelector('#pdCount');
     const intensity = root.querySelector('#pdCap');
@@ -179,7 +179,7 @@
     if (local) document.getElementById('pdFreeze').hidden = done;
     const shortTable = !local && state.left.filter(left => !left).length < 2;
     const title = done ? (shortTable ? '人数不足，本局结束' : '本局结束') : (frozen ? '已暂停 · ' : '轮到 ') + name(currentPlayer);
-    let detail = '每人三轮 · 与下一位搭档';
+    let detail = currentMode() === 'couple' ? '每人三轮 · 与对方' : '每人三轮 · 与下一位搭档';
     if (task) {
       const words = Array.isArray(task.words) && task.words.length === 4
         ? task.words

@@ -506,9 +506,9 @@
 
   syncTitle();
   if (roomId) connect();
-  else root.innerHTML = `<section><h1>同屏轮玩</h1>
+  else root.innerHTML = `<section><h1>心动大富翁</h1>
     <p>每人 1000 筹码，绕行起点 +200。同组集齐三处，心动 +30，租金翻倍。任何互动均可跳过。</p>
-    <label>人数<select id="count"><option>2</option><option>3</option><option>4</option></select></label>
+    <label>人数<select id="count">${(activeMode === 'couple' ? [2] : [2, 3, 4]).map(n => `<option>${n}</option>`).join('')}</select></label>
     <label>轮数<select id="setupRounds">${game.rounds.map(n =>
       `<option ${selectedRounds === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label>强度上限<select id="setupLevel">${['破冰轻暧昧', '情绪升温', '高张力幻想'].map((title, i) =>

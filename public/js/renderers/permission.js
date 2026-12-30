@@ -239,7 +239,7 @@
     send('game_move', { action: 'freeze', revision: freezeRevision });
   }
   freeze.onclick = requestFreeze;
-  board.onchange = ({ target }) => send('set_option', { key: target.id, value: Number(target.value) });
+  board.onchange = ({ target }) => send('set_option', { key: target.id, value: target.id === 'count' && activeMode === 'couple' ? 2 : Number(target.value) });
   board.onclick = ({ target }) => {
     const btn = target.closest?.('button[data-action]') || target;
     const action = btn?.dataset?.action;
@@ -250,7 +250,10 @@
     }
     if (action.startsWith('remove-')) return send('kick_player', { playerIndex: Number(action.slice(7)) });
     if (action === 'start') {
-      if (PartyUI.begin('正在开局')) send('start_game');
+      if (PartyUI.begin('正在开局')) {
+        if (options.shared && activeMode === 'couple' && options.count !== 2) send('set_option', { key: 'count', value: 2 });
+        send('start_game');
+      }
       return;
     }
     if (action === 'ready') return send('player_ready');
@@ -379,7 +382,7 @@
       }
     };
     socket.onclose = () => {
-      if (!PartyUI.entering) clearBoard('连接中断，正在重连…');
+      clearBoard('连接中断，正在重连…');
       retryTimer = setTimeout(connect, 1200);
     };
   }

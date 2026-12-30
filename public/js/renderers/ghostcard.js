@@ -73,11 +73,11 @@
       const store = typeof localStorage !== 'undefined' ? localStorage : null;
       if (store) saved = JSON.parse(store.getItem(saveKey));
     } catch {}
-    if ([2, 3, 4].includes(saved?.count)) savedCount = saved.count;
+    if ((currentMode() === 'couple' ? [2] : [2, 3, 4]).includes(saved?.count)) savedCount = saved.count;
     if (Object.hasOwn(levels, saved?.cap)) savedCap = saved.cap;
     if (Array.isArray(saved?.names) && saved.names.length === savedCount &&
         saved.names.every(label => typeof label === 'string')) names = saved.names.slice();
-    if (freshEntry || !validSnapshot(saved)) {
+    if (freshEntry || (currentMode() === 'couple' && saved?.count !== 2) || !validSnapshot(saved)) {
       table = null;
       view = null;
       frozen = false;
@@ -126,12 +126,13 @@
     root.innerHTML = `<section class="gc gc-setup">
       <a href="${backHref}">返回大厅</a><img src="/assets/party/ghostcard.svg" alt="">
       <h1>抽鬼牌</h1><b>${isCouple ? '情侣模式 · 同屏传机' : '情侣 / 绿帽版 · 同屏传机'}</b>${consent}
-      <label>人数 <select id="gcCount"><option>2</option><option>3</option><option>4</option></select></label>
-      <label>全员上限 <select id="gcCap"><option value="light">轻松 · 隔空</option>
+      <label>人数 <select id="gcCount">${(currentMode() === 'couple' ? [2] : [2, 3, 4]).map(n => `<option>${n}</option>`).join('')}</select></label>
+      <label>${mode === 'couple' ? '双方' : '全员'}上限 <select id="gcCap"><option value="light">轻松 · 隔空</option>
         <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲吻</option></select></label>
-      <div id="gcNames"></div>${rulesHtml()}<button class="gc-gold">全员同意，洗牌开局</button></section>`;
+      <div id="gcNames"></div>${rulesHtml()}<button class="gc-gold">${mode === 'couple' ? '双方' : '全员'}同意，洗牌开局</button></section>`;
     const count = root.querySelector('#gcCount');
     const capSelect = root.querySelector('#gcCap');
+    if (isCouple) savedCount = 2;
     if (savedCount) count.value = String(savedCount);
     if (savedCap && capSelect) capSelect.value = savedCap;
     count.onchange = () => {

@@ -147,7 +147,7 @@
 
   function counts() {
     const party = playDraft === 'party';
-    const opts = [['2', 'couple'], ['3', 'trio'], ['4', 'quad'], ['party', 'party']].map(([v, id]) =>
+    const opts = (activeMode === 'couple' ? [['2', 'couple']] : [['2', 'couple'], ['3', 'trio'], ['4', 'quad'], ['party', 'party']]).map(([v, id]) =>
       `<option value="${v}"${id === playDraft ? ' selected' : ''}>${MODES[id].name} · ${id === 'party' ? MODES.party.min + '–' + MODES.party.max : v} 人</option>`).join('');
     const size = party ? `<label class="adv-field"><span>人数</span><select id="party-count">${Array.from({ length: MODES.party.max - MODES.party.min + 1 }, (_, i) => MODES.party.min + i).map(n =>
       `<option value="${n}"${n === targetCount ? ' selected' : ''}>${n} 人</option>`).join('')}</select></label>` : '';
@@ -238,7 +238,7 @@
       return `<section class="adv-card adv-lobby">
         <div class="adv-hero" aria-hidden="true">${['race', 'treasure', 'flight', 'escape', 'maze'].map(id => `<span data-theme-map="${id}">${EMBLEMS[id]}</span>`).join('')}</div>
         <h1>${standalone ? '冒险棋' : '同屏冒险棋'}</h1>
-        <p>18+ · ${Adventure.maps.length} 张地图，${Adventure.maps.length} 种玩法。竞速、飞航、渡劫、夺宝、追逃、攻城……每回合都会牵连他人。</p>
+        <p>18+ · ${Adventure.maps.length} 张地图，${Adventure.maps.length} 种玩法。竞速、飞航、渡劫、夺宝、追逃、攻城……每回合都会${activeMode === 'couple' ? '影响对方' : '牵连他人'}。</p>
         ${counts()}
         ${button('setup', '分配角色')}
       </section>`;
@@ -1017,7 +1017,8 @@
         saved.nameDrafts.forEach((v, i) => { if (typeof v === 'string') nameDrafts[i] = v; });
       }
     }
-    if (freshEntry || !validLocalSnapshot(saved)) {
+    if (activeMode === 'couple') { playDraft = 'couple'; targetCount = 2; }
+    if (freshEntry || (activeMode === 'couple' && saved?.state?.players?.length !== 2 && saved?.state?.phase !== 'lobby') || !validLocalSnapshot(saved)) {
       if (freshEntry) saveLocal();
       return render();
     }

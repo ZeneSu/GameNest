@@ -35,10 +35,10 @@
     const backHref = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', mode) : '/';
     root.innerHTML = `<section class="gc gc-setup"><a href="${backHref}">返回大厅</a>
       <h1>${isCouple ? '心动牌局 · 情侣模式' : '心动牌局·情侣绿帽版'}</h1>同屏传机${consent}
-      <label>人数 <select id="hcCount"><option>2</option><option>3</option><option>4</option></select></label>
-      <label>全员上限 <select id="hcCap"><option value="light">轻松 · 隔空</option>
+      <label>人数 <select id="hcCount">${(currentMode() === 'couple' ? [2] : [2, 3, 4]).map(n => `<option>${n}</option>`).join('')}</select></label>
+      <label>${mode === 'couple' ? '双方' : '全员'}上限 <select id="hcCap"><option value="light">轻松 · 隔空</option>
       <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲吻</option></select></label>
-      <div id="hcNames"></div>${rules}<button class="gc-gold">全员同意，开始发牌</button></section>`;
+      <div id="hcNames"></div>${rules}<button class="gc-gold">${mode === 'couple' ? '双方' : '全员'}同意，开始发牌</button></section>`;
     const count = root.querySelector('#hcCount');
     count.onchange = () => {
       root.querySelector('#hcNames').innerHTML = OldMaid.roles(+count.value, mode).map((role, i) =>

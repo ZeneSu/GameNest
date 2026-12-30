@@ -11,7 +11,8 @@ test('undercover uses the shared category filters and seat presets without expos
   assert.equal(entry.players, '3–6 人');
   assert.equal(entry.vibe, '轻松破冰');
   assert.deepEqual(entry.swapPlayers, [3, 4]);
-  assert.ok(catalog.matches(entry, '白板', '轻松破冰'));
+  assert.ok(!catalog.matches(entry, '白板', '轻松破冰', '', 'couple'));
+  assert.ok(!catalog.matches(entry, '', '全部', '', 'couple'));
   assert.ok(catalog.matches(entry, '白板', '3人局', '', 'swap'));
   assert.ok(!catalog.matches(entry, '白板', '推理'));
   const host = {};

@@ -144,7 +144,10 @@
     }
     if (action.startsWith('remove-')) return send('kick_player', { playerIndex: Number(action.slice(7)) });
     if (action === 'start') {
-      if (PartyUI.begin('正在开局')) send('start_game');
+      if (PartyUI.begin('正在开局')) {
+        if (options.shared && activeMode === 'couple' && options.count !== 2) send('set_option', { key: 'count', value: 2 });
+        send('start_game');
+      }
       return;
     }
     if (action === 'ready') return send('player_ready');
@@ -291,7 +294,7 @@
       }
     };
     socket.onclose = () => {
-      if (!PartyUI.entering) clearBoard('连接中断，正在重连…', true);
+      clearBoard('连接中断，正在重连…', true);
       retryTimer = setTimeout(connect, 1200);
     };
   }

@@ -157,6 +157,7 @@ const PartyMode = (() => {
   function cleanText(text, mode) {
     if (typeof text !== 'string' || !isCouple(mode)) return text;
     return text
+      .replace(/\s*·?\s*情侣绿帽版/g, '')
       .replace(/情侣绿帽[·\s]*/g, '')
       .replace(/绿帽大富翁\s*[·/]?\s*情侣版/g, '心动大富翁')
       .replace(/\s*[·]\s*绿帽\/情侣版/g, '')
@@ -164,10 +165,14 @@ const PartyMode = (() => {
       .replace(/[·]\s*情侣绿帽版/g, '')
       .replace(/情侣\s*\/\s*绿帽版/g, '情侣模式')
       .replace(/绿帽\/情侣派对/g, '情侣派对')
-      .replace(/两人情侣对局，三到四人自愿扮演虚构成年角色。/g, '2–4 人纯情侣角色对局。')
+      .replace(/两人情侣对局，三到四人自愿扮演虚构成年角色。/g, '双人情侣对局。')
       .replace(/绿帽剧场/g, '多人派对')
       .replace(/绿帽版/g, '情侣模式')
       .replace(/绿帽/g, '心动')
+      .replace(/全员/g, '双方')
+      .replace(/每个人/g, '双方')
+      .replace(/牵连他人/g, '影响对方')
+      .replace(/下一位搭档/g, '对方')
       .trim();
   }
 
@@ -192,6 +197,10 @@ const PartyMode = (() => {
       const pageId = pageMatch[1] === 'party-ludo' ? 'partyludo' : pageMatch[1];
       const syncChrome = () => {
         const mode = readMode();
+        if (pageId === 'coupleundercover' && isCouple(mode) && !new URLSearchParams(location.search).has('room')) {
+          location.replace(withMode('/', mode));
+          return;
+        }
         applyDocumentTitle(pageId, mode);
         updateBackLinks(mode);
       };
