@@ -1652,7 +1652,6 @@ function syncModeUI() {
   const switcher = document.getElementById('modeSwitch');
   if (switcher) {
     switcher.querySelectorAll('[data-mode]').forEach(function(btn) {
-      btn.style.display = isCoupleLobby() && btn.dataset.mode === 'swap' ? 'none' : '';
       const on = btn.dataset.mode === activeMode;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-selected', on ? 'true' : 'false');

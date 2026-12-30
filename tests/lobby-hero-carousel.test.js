@@ -223,6 +223,7 @@ function bootLobbyEnv(mode = 'couple', restoreUnpublished = false, storedMode = 
     gameSearch,
     partyModeHint: makeHtmlContainer('partyModeHint'),
     emptyState: makeHtmlContainer('emptyState'),
+    joinPanel: makeHtmlContainer('joinPanel'),
     quickCreate: makeHtmlContainer('quickCreate'),
     joinBtn: makeHtmlContainer('joinBtn'),
     roomCodeInput: makeHtmlContainer('roomCodeInput'),
@@ -551,7 +552,8 @@ test('plain homepage and mode=multi reach the published multiplayer lobby even w
       assert.equal((lobby.gameGrid.innerHTML.match(/联机开房/g) || []).length, mode === 'swap' ? 12 : 0);
       assert.equal(lobby.gameGrid.innerHTML.includes('coupleundercover.html'), mode === 'swap');
       assert.ok(!lobby.gameGrid.innerHTML.includes('permission.html'));
-      assert.equal(lobby.swapBtn.style.display === 'none', mode === 'couple');
+      assert.notEqual(lobby.swapBtn.style.display, 'none');
+      assert.notEqual(lobby.coupleBtn.style.display, 'none');
       assert.equal(lobby.coupleBtn.getAttribute('aria-selected'), mode === 'couple' ? 'true' : 'false');
     }
   }
@@ -560,6 +562,24 @@ test('plain homepage and mode=multi reach the published multiplayer lobby even w
   assert.equal((restored.gameGrid.innerHTML.match(/class="party-card /g) || []).length, 20);
 });
 
+
+test('mode tabs stay reachable on a multiplayer → couple → multiplayer round trip', () => {
+  const lobby = bootLobbyEnv('multi');
+  for (const [tab, other, mode] of [[lobby.coupleBtn, lobby.swapBtn, 'couple'], [lobby.swapBtn, lobby.coupleBtn, 'swap']]) {
+    assert.notEqual(tab.style.display, 'none', 'the next mode must be reachable before clicking');
+    tab.click();
+    assert.notEqual(tab.style.display, 'none');
+    assert.notEqual(other.style.display, 'none');
+    assert.equal(tab.getAttribute('aria-selected'), 'true');
+    assert.equal(other.getAttribute('aria-selected'), 'false');
+    assert.equal(lobby.getCurrentUrl(), '/?mode=' + mode);
+    const online = mode === 'swap';
+    assert.equal(lobby.elements.joinPanel.style.display === 'none', !online);
+    assert.equal(lobby.elements.quickCreate.style.display === 'none', !online);
+    assert.equal(lobby.gameGrid.querySelectorAll('button[data-game]').length, online ? 12 : 0);
+    assert.equal(lobby.gameGrid.innerHTML.includes('coupleundercover.html'), online);
+  }
+});
 
 test('the four resumable same-screen games keep ordinary grid and featured re-entry, while other links remain explicitly fresh', () => {
   const resumed = ['desireauction', 'peachslots', 'partywheel', 'truthdare'];
