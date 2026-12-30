@@ -78,6 +78,31 @@
   let root, state, me, deck, loading, roles, cap, frozen = false;
   let animations = [];
 
+  const reelDuration = index => (1 + Math.pow(index / 2, 2)) * 750;
+  const reelElapsed = animation => Number.isFinite(animation.currentTime) ? Math.max(0, animation.currentTime) : 0;
+  const reelSettled = entry => entry.landed || entry.animation.playState === 'finished' ||
+    reelElapsed(entry.animation) >= reelDuration(entry.column);
+
+  // Only paused animation progress is persistent. The gameplay outcome has
+  // already been committed; this is just the remaining visual presentation.
+  function pausedSpinSnapshot() {
+    if (!frozen || !state?.task) return null;
+    const reels = [null, null, null];
+    for (const entry of animations) {
+      if (!reelSettled(entry)) reels[entry.column] = { from: entry.from, elapsed: reelElapsed(entry.animation) };
+    }
+    return reels.some(Boolean) ? { revision: state.revision, reels } : null;
+  }
+
+  function validPausedSpin(saved) {
+    if (!frozen || !state.task || saved?.revision !== state.revision ||
+        !Array.isArray(saved.reels) || saved.reels.length !== columns.length || !saved.reels.some(Boolean)) return null;
+    return saved.reels.every((reel, i) => reel === null ||
+      (reel && Number.isFinite(reel.elapsed) && reel.elapsed >= 0 && reel.elapsed < reelDuration(i) &&
+        (reel.from === null || (deck[state.task.tier][i].includes(reel.from) && reel.from !== state.task.words[i]))))
+      ? saved : null;
+  }
+
   function setInGame(active) {
     document.body?.classList?.toggle('ps-in-game', !!active);
   }
@@ -154,13 +179,14 @@
     for (let i = 0; i < saved.round; i++) PartyDeck.nextLocalDraw(state, 'peachslots:round');
   }
 
-  function save() {
+  function save(pausedSpin = pausedSpinSnapshot()) {
     if (!local || !roles) return;
     try {
       localStorage.setItem(saveKey, JSON.stringify({
         version: 1, mode: currentMode(), count: roles.length, cap, state,
         pause: frozen ? { frozen: true, condition: 'explicit_resume' } : null,
         deckHistory: saveDeckHistory(),
+        ...(pausedSpin ? { pausedSpin } : {}),
       }));
     } catch {
       // Storage can be disabled in private browsing.
@@ -209,7 +235,9 @@
     frozen = state.winner === null && saved.pause?.frozen === true;
     restoreDeckHistory(saved.deckHistory);
     document.getElementById('psFreeze').hidden = state.winner !== null;
-    draw(null); // A committed reel outcome settles directly; never spin again after reload.
+    // Older saves and active (not paused) reloads still settle immediately.
+    // If we paused during spin, recreate only the interrupted visual reels.
+    draw(null, validPausedSpin(saved.pausedSpin));
     if (frozen) showPause();
   }
 
@@ -280,14 +308,16 @@
 
   function setFrozen(value) {
     frozen = value;
-    for (const animation of animations) {
-      if (value) animation.pause();
-      else animation.play();
+    for (const entry of animations) {
+      // play() on an already finished WAAPI animation restarts it.
+      if (reelSettled(entry)) continue;
+      if (value) entry.animation.pause();
+      else entry.animation.play();
     }
     if (local && state) save();
   }
 
-  function spin(previous) {
+  function spin(previous, playback) {
     const reels = root.querySelectorAll('.ps-strip');
     if (!reels[0]?.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     const controls = root.querySelector('.ps-result');
@@ -295,20 +325,23 @@
     const running = [];
     reels.forEach((strip, i) => {
       const target = state.task.words[i];
-      if (previous?.[i] === target) return;
-      const factor = 1 + Math.pow(i / 2, 2);
+      // A null saved entry was already stopped (or held); don't animate it.
+      const resume = playback?.reels[i];
+      if (playback ? !resume : previous?.[i] === target) return;
+      const from = resume ? resume.from : previous?.[i] || null;
       const items = deck[state.task.tier][i];
-      const tape = [previous?.[i] || null, ...items, target];
+      const tape = [from, ...items, target];
       strip.innerHTML = tape.map(word => reelCell(i, word)).join('');
       const animation = strip.animate([
         { top: '0%', filter: 'blur(0)' },
         { filter: 'blur(2px)', offset: 0.5 },
         { top: -(tape.length - 1) * 100 + '%', filter: 'blur(0)' },
-      ], { duration: factor * 750, easing: 'ease-in-out', fill: 'forwards' });
+      ], { duration: reelDuration(i), easing: 'ease-in-out', fill: 'forwards' });
       if (frozen) animation.pause();
-      running.push({ animation, reel: strip.parentElement });
+      if (resume) animation.currentTime = resume.elapsed;
+      running.push({ animation, reel: strip.parentElement, column: i, from, landed: false });
     });
-    animations = running.map(entry => entry.animation);
+    animations = running;
     if (!running.length) return;
     machine?.classList?.add('is-spinning');
     if (controls) controls.hidden = true;
@@ -319,10 +352,11 @@
     }
     update();
     const batch = animations;
-    Promise.allSettled(running.map(({ animation, reel }) => animation.finished.then(() => {
+    Promise.allSettled(running.map(entry => entry.animation.finished.then(() => {
       if (animations !== batch) return;
+      entry.landed = true;
       stopped++;
-      reel?.classList?.add('is-landed');
+      entry.reel?.classList?.add('is-landed');
       update();
     }))).then(() => {
       if (animations !== batch) return;
@@ -330,6 +364,7 @@
       machine?.classList?.remove('is-spinning');
       if (progress) progress.textContent = '';
       if (controls) controls.hidden = false;
+      if (local && frozen) save();
     });
   }
 
@@ -344,8 +379,8 @@
       <button data-wild>换词</button>`;
   }
 
-  function draw(previous) {
-    if (local) save();
+  function draw(previous, playback = null) {
+    if (local) save(playback);
     setInGame(true);
     const { task, scores, currentPlayer, winner } = state;
     const active = local || me === currentPlayer;
@@ -433,11 +468,14 @@
       document.getElementById('psFreeze').hidden = true;
       setup();
     };
-    if (task && previous !== null) spin(previous);
+    if (task && (previous !== null || playback)) spin(previous, playback);
+    // If reduced motion or WAAPI is unavailable, retain the pause but settle
+    // the visuals, without keeping a stale pending animation.
+    if (local && playback) save();
   }
 
   function reset() {
-    for (const animation of animations) animation.cancel();
+    for (const entry of animations) entry.animation.cancel();
     animations = [];
     setInGame(false);
     root = state = null;

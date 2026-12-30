@@ -311,7 +311,14 @@
     let joined = false;
     status.textContent = hasJoinedOnce ? '连接中断，正在重连…' : '正在连接房间…';
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-    PartyUI.bindBoard(socket, 'desireauction', room, { reconnecting: hasJoinedOnce });
+    PartyUI.bindBoard(socket, 'desireauction', room, {
+      reconnecting: hasJoinedOnce,
+      // Evaluate the current phase at click time: a paused or resumed seated
+      // player still ends the running table, but a waiting/finished room or
+      // spectator does not.
+      leaveWarning: () => view.players[seat] && ['bidding', 'settlement', 'task'].includes(view.phase)
+        ? '离开将结束本桌所有玩家的当前对局，不判胜负。' : '',
+    });
     socket.onopen = () => send('join_room', { roomId: room, resumeToken, game: 'desireauction' });
     socket.onmessage = event => {
       const msg = JSON.parse(event.data);
