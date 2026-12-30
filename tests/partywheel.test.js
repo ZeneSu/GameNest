@@ -25,6 +25,84 @@ function move(state, action, seat = state.currentPlayer, revision = state.revisi
   return rules.handleMove({ action, revision }, state, seat, deck, 'light');
 }
 
+function selectTier(state, tier, cap = 'heavy', seat = state.currentPlayer) {
+  return game.handleMove({ action: 'set_tier', tier, revision: state.revision }, state, seat, cap);
+}
+
+test('only the current player selects within the cap, and redraw cools without spending a turn', () => {
+  const state = start();
+  assert.equal(state.tier, 'light');
+  assert.equal(selectTier(state, 'heavy', 'medium'), 'g_invalid_action');
+  assert.equal(selectTier(state, 'other'), 'g_invalid_action');
+  assert.equal(selectTier(state, 'medium', 'heavy', 1), 'g_not_your_turn');
+  assert.equal(state.revision, 0);
+  assert.equal(selectTier(state, 'heavy'), null);
+  assert.equal(spin(state, 'transfer', 'heavy'), null);
+  assert.equal(selectTier(state, 'light'), 'g_not_your_turn');
+  const redraw = seat => rules.handleMove({ action: 'redraw', revision: state.revision }, state, seat, deck, 'heavy', () => 0);
+  assert.equal(redraw(2), 'g_not_your_turn');
+  for (const tier of ['medium', 'light', 'light']) {
+    const previous = state.task.id;
+    assert.equal(redraw(state.task.partner), null);
+    assert.equal(state.tier, tier);
+    assert.equal(state.task.tier, tier);
+    assert.notEqual(state.task.id, previous);
+    assert.equal(state.currentPlayer, 0);
+    assert.deepEqual(state.turns, [0, 0, 0]);
+  }
+  assert.equal(move(state, 'complete', state.task.actor), null);
+  assert.equal(state.currentPlayer, 1);
+});
+
+test('room icebreakers and bet settlement survive a free redraw', () => {
+  const state = start();
+  const tracker = require('../public/js/party-deck');
+  tracker.bindState(state, tracker.createTracker({ icebreakerRounds: 2 }));
+  assert.equal(selectTier(state, 'heavy'), null);
+  const bet = { target: 'special', stake: 2 };
+  assert.equal(rules.handleMove({ action: 'spin', bet, revision: state.revision }, state, 0, deck, 'heavy', () => 0), null);
+  assert.equal(state.task.tier, 'light');
+  assert.equal(state.chips[0], 8);
+  assert.equal(rules.handleMove({ action: 'redraw', revision: state.revision }, state, 1, deck, 'heavy', () => 0), null);
+  assert.equal(state.chips[0], 8);
+  assert.equal(state.task.betMissed, true);
+  assert.equal(move(state, 'complete'), null);
+  assert.equal(state.chips[0], 10);
+});
+
+test('ordinary and special sectors exhaust one bag per level, including the refill boundary', () => {
+  const state = start();
+  const size = deck.tasks.filter(card => card.tier === 'light').length;
+  for (let cycle = 0; cycle < 2; cycle++) {
+    const seen = new Set();
+    for (let i = 0; i < size; i++) {
+      const previous = state.task?.id;
+      const action = previous ? 'redraw' : 'spin';
+      const random = [i % 2 ? 0.999 : 0, i === size - 1 ? 0 : 0.999];
+      assert.equal(rules.handleMove({ action, revision: state.revision }, state, 0, deck, 'light', () => random.shift()), null);
+      assert.notEqual(state.task.id, previous);
+      seen.add(state.task.id);
+    }
+    assert.equal(seen.size, size);
+  }
+});
+
+test('switching back resumes the bag, idle cap changes clamp the level and a new game clears it', () => {
+  const state = start();
+  spin(state, 'warm');
+  const first = state.task.id;
+  move(state, 'skip');
+  selectTier(state, 'heavy');
+  spin(state, 'warm', 'heavy');
+  assert.equal(rules.limit(state, 'medium'), true);
+  assert.equal(state.task, null);
+  assert.equal(rules.limit(state, 'light'), true);
+  spin(state, 'warm');
+  assert.notEqual(state.task.id, first);
+  rules.initGame(state, 3);
+  assert.deepEqual(state, start());
+});
+
 test('12 configured sectors receive exactly their weight shares', () => {
   assert.equal(deck.sectors.length, 12);
   const picks = Array(12).fill(0);
@@ -44,6 +122,7 @@ test('at least 60 unique cards offer each intensity at every ordinary sector', (
     for (const tier of rules.tiers) {
       const state = start();
       assert.ok(deck.tasks.some(card => card.tags.includes(id) && card.tier === tier));
+      assert.equal(selectTier(state, tier), null);
       assert.equal(spin(state, id, tier, 0.999), null);
       assert.equal(state.task.tier, tier);
       assert.equal(rules.limit(state, 'light'), tier !== 'light');
@@ -141,7 +220,22 @@ test('same-device role preview, twelve labels and Freeze share the actual render
   const actorSkip = { dataset: { action: 'skip', skipSeat: '0' } };
   const partnerSkip = { dataset: { action: 'skip', skipSeat: '1' } };
   const random = [0, 0, 0.999, 0];
-  const controls = { '#pwCount': { value: '3' }, '#pwRoles': {}, '#pwCap': { value: 'light' }, button: {} };
+  let tick;
+  const close = {};
+  const dialog = {
+    showModal() { this.open = true; },
+    close() { this.open = false; },
+    append() {}, before() {},
+    querySelector: selector => selector === '[data-close]' ? close : {},
+  };
+  const settings = { '[data-night]': {}, '[data-mute]': {} };
+  const stored = new Map();
+  let audioStarts = 0;
+  const panel = { classList: { toggle() {} }, querySelector: selector => settings[selector] };
+  const controls = {
+    '.pw-full': dialog, '.pw-panel': panel, '.pw-result': { classList: { remove() {} } },
+    '#pwCount': { value: '3' }, '#pwRoles': {}, '#pwCap': { value: 'light' }, '.ps-primary': {},
+  };
   const root = {
     querySelector: selector => controls[selector],
     querySelectorAll: selector => selector === '[data-action]' ? [button, actorSkip, partnerSkip] : [],
@@ -149,6 +243,13 @@ test('same-device role preview, twelve labels and Freeze share the actual render
   const elements = { pwLocal: root, pwFreeze: {}, pwPaused: { showModal() {} } };
   const context = {
     PartyUI: { avatarLabel: (seat, name, label) => label },
+    localStorage: { getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value) },
+    window: {
+      matchMedia: () => ({ matches: true }),
+      AudioContext: class { constructor() { audioStarts++; } },
+    },
+    setInterval(callback) { tick = callback; },
+    clearInterval() { tick = null; },
     document: { getElementById: id => elements[id] },
     fetch: async () => ({ json: () => deck }),
     Math: Object.create(Math, { random: { value: () => random.shift() } }),
@@ -161,7 +262,10 @@ test('same-device role preview, twelve labels and Freeze share the actual render
   controls['#pwCount'].value = '4';
   controls['#pwCount'].onchange();
   assert.match(controls['#pwRoles'].textContent, /夫妻B妻/);
-  controls.button.onclick();
+  for (const toggle of Object.values(settings)) toggle.onclick({ currentTarget: { setAttribute() {} } });
+  assert.equal(stored.get('pwNight'), '1');
+  assert.equal(stored.get('gn_muted'), '1');
+  controls['.ps-primary'].onclick();
   assert.match(root.innerHTML, /轮到 夫妻A夫/);
   assert.equal(root.innerHTML.match(/class="pw-label/g).length, 12);
   elements.pwFreeze.onclick();
@@ -171,15 +275,32 @@ test('same-device role preview, twelve labels and Freeze share the actual render
   button.onclick();
   assert.match(root.innerHTML, /双方已完成/);
   assert.match(root.innerHTML, /pw-spin/);
+  assert.equal(audioStarts, 0);
   assert.match(root.innerHTML, /夫妻A妻 跳过/);
+  assert.equal(dialog.open, true);
+  close.onclick();
+  assert.equal(dialog.open, false);
+  assert.equal(tick, null);
   partnerSkip.onclick();
   assert.match(root.innerHTML, /跳过次数 · 夫妻A夫 0 \/ 夫妻A妻 1/);
   button.dataset.action = 'spin';
   button.onclick();
   assert.match(root.innerHTML, /跳过（免记）/);
+  assert.equal(dialog.open, true);
+  for (let i = 0; i < 15; i++) tick();
+  assert.equal(dialog.open, false);
+  assert.equal(tick, null);
   actorSkip.onclick();
   assert.match(root.innerHTML, /跳过次数 · 夫妻A夫 0 \/ 夫妻A妻 1/);
 });
+
+function wheelControls() {
+  return {
+    '.pw-panel': { classList: { toggle() {} }, querySelector: () => ({}) },
+    '.pw-dial': {},
+    '.ps-primary': {},
+  };
+}
 
 test('local refresh restores wheel progress, restart keeps settings, and 4p avatars distinguish 夫/妻', async () => {
   const data = new Map();
@@ -187,13 +308,15 @@ test('local refresh restores wheel progress, restart keeps settings, and 4p avat
 
   async function localPage(random = () => 0) {
     const actions = ['spin', 'complete', 'cancel_transfer'].map(action => ({ dataset: { action } }));
-    const controls = { '#pwCount': { value: '3' }, '#pwRoles': {}, '#pwCap': { value: 'light' }, button: {}, '[data-again]': {} };
+    const controls = { '#pwCount': { value: '3' }, '#pwRoles': {}, '#pwCap': { value: 'light' }, ...wheelControls(), '[data-again]': {} };
     const root = {
       querySelector: selector => controls[selector],
       querySelectorAll: selector => selector === '[data-action]' ? actions : [],
     };
     const elements = { pwLocal: root, pwFreeze: {}, pwPaused: { showModal() {} } };
     const context = {
+      clearInterval() {},
+      matchMedia: () => ({ matches: false }),
       localStorage: storage,
       location: { pathname: '/partywheel.html', search: '' },
       URLSearchParams,
@@ -214,7 +337,7 @@ test('local refresh restores wheel progress, restart keeps settings, and 4p avat
   page.controls['#pwCount'].value = '4';
   page.controls['#pwCap'].value = 'heavy';
   page.controls['#pwCap'].onchange();
-  page.controls.button.onclick();
+  page.controls['.ps-primary'].onclick();
   assert.ok(page.root.innerHTML.includes('aria-hidden="true">夫</span><span>夫妻A夫</span>'));
   page.spinBtn.onclick();
   assert.ok(page.root.innerHTML.includes('aria-hidden="true">夫</span><span>夫妻A夫</span>'));
@@ -244,13 +367,16 @@ test('local refresh restores wheel progress, restart keeps settings, and 4p avat
 test('online wheel renderer synchronizes task, authoritative angle and cancel_transfer across clients', async () => {
   function onlineClient() {
     const sent = [];
-    const root = { querySelector: () => null, querySelectorAll: () => [] };
+    const controls = wheelControls();
+    const root = { querySelector: selector => controls[selector], querySelectorAll: () => [] };
     const window = {
+      matchMedia: () => ({ matches: false }),
       roomCommon: { frozen: false, seats: [{ index: 0, nickname: '甲', label: '丈夫' }, { index: 1, nickname: '乙', label: '妻子' }] },
       getPlayerName: i => ['甲', '乙'][i],
       makeGameMove: move => sent.push(move),
     };
     const context = {
+      clearInterval() {},
       window,
       PartyUI: { avatarLabel: (seat, name, label) => label },
       PartyWheel: rules,
@@ -286,13 +412,15 @@ test('partywheel hides pause on settlement, preserves 2p count on replay, and st
   const data = new Map();
   const storage = { setItem: (k, v) => data.set(k, v), getItem: k => data.get(k) };
   const actions = ['spin', 'complete'].map(action => ({ dataset: { action } }));
-  const controls = { '#pwCount': { value: '3' }, '#pwRoles': {}, '#pwCap': { value: 'light' }, button: {}, '[data-again]': {} };
+  const controls = { '#pwCount': { value: '3' }, '#pwRoles': {}, '#pwCap': { value: 'light' }, ...wheelControls(), '[data-again]': {} };
   const root = {
     querySelector: selector => controls[selector],
     querySelectorAll: selector => selector === '[data-action]' ? actions : [],
   };
   const elements = { pwLocal: root, pwFreeze: {}, pwPaused: { showModal() {} } };
   const context = {
+    clearInterval() {},
+    window: { matchMedia: () => ({ matches: false }) },
     localStorage: storage,
     PartyUI: { avatarLabel: (seat, name, label) => label },
     document: { getElementById: id => elements[id] },
@@ -305,7 +433,7 @@ test('partywheel hides pause on settlement, preserves 2p count on replay, and st
   await new Promise(resolve => setImmediate(resolve));
   controls['#pwCount'].value = '2';
   controls['#pwCount'].onchange();
-  controls.button.onclick();
+  controls['.ps-primary'].onclick();
   assert.equal(elements.pwFreeze.hidden, false);
   for (let i = 0; i < 6; i++) {
     actions[0].onclick();

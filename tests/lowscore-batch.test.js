@@ -184,7 +184,9 @@ test('2. partywheel betting mechanics support zone/special/exact wagers, side be
       for (const [, action] of val.matchAll(/data-action="([^"]+)"/g)) actionBtns.push({ dataset: { action } });
     },
     get innerHTML() { return html; },
-    querySelector: () => null,
+    querySelector: selector => selector === '.pw-panel'
+      ? { classList: { toggle() {} }, querySelector: () => ({}) }
+      : null,
     querySelectorAll(sel) {
       if (sel === '[data-bet-target]') return targetBtns;
       if (sel === '[data-bet-stake]') return stakeBtns;
@@ -199,6 +201,7 @@ test('2. partywheel betting mechanics support zone/special/exact wagers, side be
     makeGameMove: m => sent.push(m),
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/renderers/partywheel'), 'utf8'), {
+    clearInterval,
     window: win,
     PartyUI: { avatarLabel: (s, n, l) => l },
     PartyWheel,
