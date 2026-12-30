@@ -279,7 +279,7 @@ test('couple undercover broadcasts and reconnect snapshots expose no other word,
     guest.send({ type: 'join_room', data: { roomId } });
     const { resumeToken } = await waitForMessage(guest, 'room_joined');
     host.send({ type: 'start_game' });
-    assert.equal((await waitForMessage(host, 'error')).message, errors.min_players.replace('%s', 3));
+    assert.equal((await waitForMessage(host, 'error')).message, errors.min_players_no_ai.replace('%s', 3));
     third.send({ type: 'join_room', data: { roomId } });
     await waitForMessage(third, 'room_joined');
     for (const peer of [guest, third]) {
@@ -1293,4 +1293,17 @@ test('player_left broadcasts the departing player name in truthdare and pairquiz
       for (const peer of peers) peer.ws.close();
     });
   }
+});
+
+test('ghostcard online insufficient players error invites friends instead of mentioning AI', async () => {
+  await withServer('server.js', async () => {
+    const host = await client();
+    await requestRoom(host, 'ghostcard');
+    host.msgs.length = 0;
+    host.send({ type: 'start_game' });
+    const startErr = await waitForMessage(host, 'error');
+    assert.equal(startErr.message, '至少需要两位玩家，请邀请好友加入');
+    assert.doesNotMatch(startErr.message, /AI/);
+    host.ws.close();
+  });
 });

@@ -317,3 +317,56 @@ test('posedice online opponent view matches host faces and task without re-rando
   assert.equal(extractTask(guest.html), extractTask(host.html));
   assert.ok(extractTask(guest.html).includes(state.task.text));
 });
+
+test('local posedice persists pause across refresh and blocks moves until explicit resume', async () => {
+  const data = new Map();
+  const storage = { setItem: (k, v) => data.set(k, v), getItem: k => data.get(k) };
+
+  async function mount() {
+    const actions = ['roll', 'complete', 'skip'].map(action => ({ dataset: { action } }));
+    const controls = { '#pdCount': { value: '2' }, '#pdRoles': {}, '#pdCap': { value: 'light' }, button: {} };
+    const root = {
+      querySelector: selector => controls[selector],
+      querySelectorAll: selector => selector === '[data-action]' ? actions : [],
+    };
+    const pdPaused = {
+      open: false,
+      showModal() { this.open = true; },
+      close() { this.open = false; this.onclose?.(); },
+    };
+    const elements = { pdLocal: root, pdFreeze: {}, pdPaused };
+    const context = {
+      localStorage: storage,
+      PartyUI: { avatarLabel: (seat, name, label) => label },
+      document: { getElementById: id => elements[id] },
+      fetch: async () => ({ json: () => deck }),
+      Math: Object.assign(Object.create(Math), { random: () => 0 }),
+    };
+    for (const script of ['party-roles', 'posedice', 'renderers/posedice']) {
+      vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + script), 'utf8'), context);
+    }
+    await new Promise(resolve => setImmediate(resolve));
+    return { controls, elements, root, rollBtn: actions[0], completeBtn: actions[1] };
+  }
+
+  const first = await mount();
+  first.controls.button.onclick();
+  first.elements.pdFreeze.onclick();
+  assert.equal(first.elements.pdPaused.open, true);
+  assert.equal(JSON.parse(data.get('posedice.local.v1')).pause.frozen, true);
+
+  // Refresh while paused: modal stays open, 已暂停 is shown, and rolling is blocked.
+  const resumed = await mount();
+  assert.equal(resumed.elements.pdPaused.open, true);
+  assert.match(resumed.root.innerHTML, /已暂停/);
+  assert.match(resumed.root.innerHTML, /data-action="roll" disabled/);
+  resumed.rollBtn.onclick();
+  assert.equal(JSON.parse(data.get('posedice.local.v1')).state.task, null);
+
+  // Explicitly resume: pause flag clears and rolling works again.
+  resumed.elements.pdPaused.close();
+  assert.equal(JSON.parse(data.get('posedice.local.v1')).pause, null);
+  assert.doesNotMatch(resumed.root.innerHTML, /已暂停/);
+  resumed.rollBtn.onclick();
+  assert.ok(JSON.parse(data.get('posedice.local.v1')).state.task);
+});

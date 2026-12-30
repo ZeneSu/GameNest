@@ -30,14 +30,55 @@
   let autoFly = true;
   try { autoFly = localStorage.getItem(key + '.auto') !== 'off'; } catch {}
   let armedItem = null;
+  let frozen = false;
+  let pauseCondition = null;
   let settings = { count: currentMode() === 'couple' ? 2 : 3, seats: [], edits: [] };
+  const freezeBtn = local ? document.getElementById('localFreeze') : null;
+  const pauseModal = local ? document.getElementById('localPause') : null;
+  const hasLocalPause = !!(local && freezeBtn && pauseModal && freezeBtn !== local && pauseModal !== local);
+
+  function seatTag(i, rawName) {
+    const label = rawName || state?.players?.[i]?.config?.name || settings.seats?.[i]?.name || ('玩家' + (i + 1));
+    return (i + 1) + '号·' + label;
+  }
 
   function save() {
     if (!local) return;
+    settings.pause = frozen ? { frozen: true, condition: pauseCondition || 'explicit_resume' } : null;
     try {
       localStorage.setItem(key, JSON.stringify({ ...settings, state }));
     } catch {
       PartyUI.dialog('飞行棋', '本机无法保存，请检查浏览器存储空间。');
+    }
+  }
+
+  function syncLocalPause(showModal = false) {
+    if (!local) return;
+    const surface = root?.querySelector?.('.pl-board, .pl-setup');
+    if (surface && surface !== root) surface.inert = frozen;
+    if (frozen) {
+      clearTimeout(animation);
+      clearTimeout(autoTimer);
+      root?.querySelectorAll?.('.pl-dialog')?.forEach?.(modal => modal.remove());
+      dismissedRoll = null;
+      if (showModal && hasLocalPause && !pauseModal.open && typeof pauseModal.showModal === 'function') {
+        pauseModal.showModal();
+      }
+    }
+  }
+
+  function setFrozen(nextFrozen, persist = true) {
+    if (!local) return;
+    frozen = !!nextFrozen;
+    pauseCondition = frozen ? 'explicit_resume' : null;
+    if (persist) save();
+    if (frozen) {
+      syncLocalPause(true);
+      if (root && state?.phase === 'play') board();
+    } else if (root && state?.phase === 'play') {
+      board();
+    } else if (root && state?.phase === 'setup') {
+      setup();
     }
   }
 
@@ -88,11 +129,12 @@
       : rules.allowedThemes(library, window.roomCommon?.effectiveCap, mode);
   }
 
-  function selectThemes(config) {
+  function selectThemes(config, seatIndex) {
     const mode = currentMode();
     const draft = new Set(config.ids);
     const available = permittedThemes().filter(t => rules.eligible(t, config.role, mode) && t.tasks.length);
-    const modal = dialog(`<h2>${escape(config.name)} · 选择主题</h2>
+    const title = seatIndex != null ? seatTag(seatIndex, config.name) : config.name;
+    const modal = dialog(`<h2>${escape(title)} · 选择主题</h2>
       <label class="pl-mixed-toggle"><input type="checkbox" id="mixed" ${available.length < 2 ? 'disabled' : ''} ${config.mixed ? 'checked' : ''}> 混合模式（恰选两包）</label>
       <div class="pl-packs">${available.map(t => `<label class="pl-pack${draft.has(t.id) ? ' is-selected' : ''}">
         <input type="checkbox" value="${escape(t.id)}" ${draft.has(t.id) ? 'checked' : ''}>
@@ -195,7 +237,7 @@
       <header><h2>飞行棋</h2>${local ? `<a href="${backHref}">返回大厅</a><button id="library">主题库</button>` : '联机选题'}</header>
       <p>${introText}</p>
       ${local ? `<nav>同屏人数 ${[2,3,4].map(n => `<button data-count="${n}" class="${settings.count === n ? 'primary' : ''}">${n}</button>`).join('')}</nav>` :
-        state.players.map((p, i) => `<small>${PartyUI.avatar(i, p.config?.name)} ${escape(p.config?.name || window.getPlayerName(i))} · ${p.left ? '已离席' : p.config ? '已确认' : '选题中'}</small>`).join(' ')}
+        state.players.map((p, i) => `<small>${PartyUI.avatar(i, p.config?.name)} ${escape(seatTag(i, p.config?.name || window.getPlayerName(i)))} · ${p.left ? '已离席' : p.config ? '已确认' : '选题中'}</small>`).join(' ')}
       ${indexes.map(i => {
         const seat = settings.seats[i];
         const names = permitted.filter(t => seat.ids.includes(t.id)).map(t => t.name);
@@ -236,7 +278,7 @@
         save();
         setup();
       };
-      row.querySelector('button').onclick = () => selectThemes(seat);
+      row.querySelector('button').onclick = () => selectThemes(seat, indexes[j]);
     });
     if (!indexes.length) return;
     root.querySelector('#confirmFlight').onclick = () => {
@@ -244,6 +286,8 @@
       const invalid = indexes.find(i => !rules.valid(settings.seats[i], allowed, mode));
       if (invalid !== undefined) return PartyUI.dialog('飞行棋', '请为玩家 ' + (invalid + 1) + ' 填写昵称并选择主题，混合模式需选两包。');
       if (!local) return window.makeGameMove({ action: 'configure', config: settings.seats[me] });
+      frozen = false;
+      pauseCondition = null;
       rules.initGame(state, settings.count);
       state._mode = mode;
       indexes.forEach(i => rules.handleMove({ action: 'configure', config: settings.seats[i] }, state, i, allowed, Math.random, mode));
@@ -290,6 +334,7 @@
   }
 
   function move(action, extra = {}) {
+    if (local && frozen) return;
     const payload = { action, ...extra };
     if (!local) return window.makeGameMove(payload);
     const mode = currentMode();
@@ -326,7 +371,7 @@
     }).join('');
     const swapPicker = usable && armedItem === 'swap' && !state.swappedTurn && swapTargets.length > 0
       ? `<div class="pl-swap-targets"><small>选择换位目标（换位后继续本回合掷骰）：</small>${swapTargets.map(({ other, idx }) =>
-          `<button type="button" class="pl-swap-target" data-swap-target="${idx}">${escape(other.config?.name || ('玩家' + (idx + 1)))} (${other.step}/52)</button>`
+          `<button type="button" class="pl-swap-target" data-swap-target="${idx}">${escape(seatTag(idx, other.config?.name))} (${other.step}/52)</button>`
         ).join('')}</div>`
       : '';
     const armedHint = armedItem === 'shield'
@@ -394,25 +439,27 @@
     if (pending || card || winner !== null) armedItem = null;
     // Older saved boards retained the last roll between tasks.
     const roll = pending || card || winner !== null ? state.roll : null;
-    const name = i => PartyUI.avatar(i, players[i].config.name) + escape(players[i].config.name);
+    const name = i => PartyUI.avatar(i, players[i].config.name) + escape(seatTag(i, players[i].config.name));
     const active = winner === null ? (card?.executor ?? currentPlayer) : null;
     const turnSeat = winner ?? active;
     const turnName = players[turnSeat].config.name;
+    const turnDisplay = seatTag(turnSeat, turnName);
+    const isFrozen = !!local && frozen;
     const prefix = card ? '执行 · ' : (roll || state.rollCount ? '轮到 ' : '先手 · ');
-    const turn = winner !== null ? escape(turnName) + ' 获胜' : prefix + escape(turnName);
-    const canAct = !!local || me === active;
+    const turn = isFrozen ? '已暂停 · ' + escape(turnDisplay) : winner !== null ? escape(turnDisplay) + ' 获胜' : prefix + escape(turnDisplay);
+    const canAct = !isFrozen && (!!local || me === active);
     const canRoll = canAct && !card && winner === null;
     const landingPreview = pending && preview(roll);
     const isSwapRoll = roll?.item === 'swap';
-    const animate = !isSwapRoll && roll && lastRoll !== undefined && roll.number !== lastRoll && (card || winner !== null);
+    const animate = !isFrozen && !isSwapRoll && roll && lastRoll !== undefined && roll.number !== lastRoll && (card || winner !== null);
     const face = roll?.face;
     if (Number.isInteger(face) && face >= 1 && face <= 6) lastFace = face;
     const displayFace = (face >= 1 && face <= 6) ? face : (lastFace || 5);
-    const action = pending ? (canAct ? '确认移动' : '等待移动') : card ? '查看任务' : (armedItem === 'boost' ? '疾风掷骰' : armedItem === 'shield' ? '护盾掷骰' : '掷骰');
+    const action = isFrozen ? '已暂停' : pending ? (canAct ? '确认移动' : '等待移动') : card ? '查看任务' : (armedItem === 'boost' ? '疾风掷骰' : armedItem === 'shield' ? '护盾掷骰' : '掷骰');
     const faceLabel = roll
       ? (isSwapRoll ? '换位' : (roll.bonus ? `${face}+${roll.bonus} 点` : `${face} 点`))
       : '';
-    const buttonText = roll ? `${faceLabel} · ${winner !== null ? '已到达' : action}` : (canAct ? action : '等待掷骰');
+    const buttonText = isFrozen ? '已暂停 · 请解除暂停' : roll ? `${faceLabel} · ${winner !== null ? '已到达' : action}` : (canAct ? action : '等待掷骰');
     const backHref = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', currentMode()) : '/';
     lastRoll = pending ? roll.number - 1 : roll?.number ?? 0;
     root.innerHTML = `<section class="pl-board">
@@ -427,7 +474,7 @@
                 : '<button type="button" id="backLobby" class="pl-back-lobby">返回大厅</button>'}
             </div>
           </div>
-          <button id="rollFlight" class="pl-roll-btn" aria-label="${action}${roll ? ' · ' + faceLabel : ''}" ${(card ? animate : !canAct || winner !== null) ? 'disabled' : ''}>
+          <button id="rollFlight" class="pl-roll-btn" aria-label="${action}${roll ? ' · ' + faceLabel : ''}" ${(isFrozen || (card ? animate : !canAct || winner !== null)) ? 'disabled' : ''}>
             <span class="pl-die" data-face="${displayFace}" aria-hidden="true" style="--roll-duration:${rollDuration}ms">${pips[displayFace - 1].map(pos =>
               `<i style="grid-area:${Math.ceil(pos / 3)}/${(pos - 1) % 3 + 1}"></i>`).join('')}</span><span class="pl-roll-label">${buttonText}</span></button>
         </div>
@@ -475,11 +522,12 @@
     const toggle = root.querySelector('#autoFlight');
     function scheduleFlight() {
       clearTimeout(autoTimer);
+      if (isFrozen) return;
       if (pending && canRoll && autoFly && pinnedRoll !== roll.number) autoTimer = setTimeout(fly, rollDuration);
     }
     function fly() {
       clearTimeout(autoTimer);
-      if (dice.disabled) return;
+      if (isFrozen || dice.disabled) return;
       dice.disabled = true;
       move('fly', { number: roll.number });
     }
@@ -514,12 +562,17 @@
       }
     }
     dice.onclick = () => {
+      if (isFrozen) return;
       if (pending) return fly();
       if (card) return showCard(canAct);
       const item = armedItem === 'boost' || armedItem === 'shield' ? armedItem : undefined;
       armedItem = null;
       move('roll', { preview: true, item });
     };
+    if (isFrozen) {
+      syncLocalPause(true);
+      return;
+    }
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (pending) {
       if (!reduced) dice.classList.add('rolling');
@@ -563,7 +616,7 @@
       const score = root?.querySelector(`.pl-score[data-score-seat="${state.roll.seat}"] small`);
       if (score && state.players[state.roll.seat]) score.textContent = state.players[state.roll.seat].step + '/52';
     }
-    if (state.card) {
+    if (state.card && !(local && frozen)) {
       if (dice) dice.disabled = false;
       if (dismissedRoll !== state.roll.number) showCard(canAct);
     }
@@ -573,6 +626,7 @@
   }
 
   function showCard(canAct) {
+    if (local && frozen) return;
     const card = state.card;
     if (!card) return;
     const executor = state.players[card.executor];
@@ -588,7 +642,7 @@
       ? `<button id="shieldReject" class="pl-shield-btn" ${canAct ? '' : 'disabled'}>使用护盾免罚拒绝（×${shieldCount}）</button>`
       : '';
     const modal = dialog(`<small>${card.collision ? '不期而遇' : card.lucky ? '幸运格' : '任务卡'} · ${escape(card.source)}</small>
-      <h2>${escape(executor.config.name)} 执行</h2>
+      <h2>${escape(seatTag(card.executor, executor.config.name))} 执行</h2>
       <p>${escape(card.text)}</p>
       ${rewardNote}${shieldNote}
       <footer class="pl-task-actions"><button id="rejectFlight" ${canAct ? '' : 'disabled'}>${rejectLabel}</button>
@@ -651,9 +705,19 @@
   if (local) {
     const freshEntry = typeof PartyUI !== 'undefined' && typeof PartyUI.consumeFreshLocal === 'function' && PartyUI.consumeFreshLocal();
     try { settings = JSON.parse(localStorage.getItem(key)) || settings; } catch {}
+    if (hasLocalPause) {
+      freezeBtn.onclick = () => setFrozen(true);
+      pauseModal.oncancel = event => event.preventDefault();
+      pauseModal.onclose = () => { if (frozen) setFrozen(false); };
+    }
     if (freshEntry || (settings.state && settings.state.winner !== null)) {
       settings.state = rules.createState();
+      frozen = false;
+      pauseCondition = null;
       save();
+    } else if (settings.pause && settings.pause.frozen === true && settings.state?.phase === 'play' && settings.state.winner === null) {
+      frozen = true;
+      pauseCondition = settings.pause.condition || 'explicit_resume';
     }
     render(settings.state || rules.createState(), local, 0);
   } else {

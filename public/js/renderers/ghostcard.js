@@ -13,11 +13,98 @@
     <p>鬼牌只可被抽走，不能配对。空手即旁观，同轮按清空先后排名，被抽空者先计。首位加一分并抽奖励，最后持鬼者抽谢幕任务。中止不计分，连局轮换先手。</p>
     <p>轻松为隔空互动，进阶可轻触，挑战可亲吻。暂停一下全桌，联机由发起人解除，30 秒后房主也可解除。</p></details>`;
   let root = local;
-  let table, view, me, names;
+  let table, view, me, names, savedCount, savedCap;
   let frozen = false;
   let concealed = true;
   let showingHand = false;
   let pendingDraw = null;
+  const saveKey = currentMode() === 'couple' ? 'ghostcard.local.couple.v1' : 'ghostcard.local.v1';
+
+  function save() {
+    if (!local) return;
+    try {
+      const store = typeof localStorage !== 'undefined' ? localStorage : null;
+      if (!store) return;
+      const secret = table ? OldMaid.exportTable(table) : null;
+      store.setItem(saveKey, JSON.stringify({
+        version: 1,
+        count: savedCount || names?.length || 2,
+        cap: savedCap || table?.cap || 'light',
+        names: Array.isArray(names) ? names.slice() : null,
+        table: table || null,
+        secret,
+        pause: frozen ? { frozen: true, condition: 'explicit_resume' } : null,
+      }));
+    } catch {}
+  }
+
+  function validCard(card) {
+    if (!card || typeof card !== 'object') return false;
+    if (card.kind === 'ghost') return true;
+    return (card.kind === 'part' || card.kind === 'action') && Number.isInteger(card.key) && card.key >= 0 && card.key < 10;
+  }
+
+  function validSnapshot(saved) {
+    const n = saved?.count;
+    const t = saved?.table;
+    const sec = saved?.secret;
+    const seatOk = idx => Number.isInteger(idx) && idx >= 0 && idx < n;
+    if (![2, 3, 4].includes(n) || !Object.hasOwn(levels, saved.cap)) return false;
+    if (!Array.isArray(saved.names) || saved.names.length !== n ||
+        !saved.names.every(label => typeof label === 'string' && label.length > 0 && label.length <= 12)) return false;
+    if (!t || typeof t !== 'object') return false;
+    if (!Array.isArray(t.roles) || t.roles.length !== n) return false;
+    if (!Array.isArray(t.scores) || t.scores.length !== n || !t.scores.every(s => Number.isInteger(s) && s >= 0)) return false;
+    if (!Number.isInteger(t.round) || t.round < 1 || !Number.isSafeInteger(t.revision) || t.revision < 0) return false;
+    if (!seatOk(t.first) || !seatOk(t.currentPlayer)) return false;
+    if (!['draw', 'task', 'over', 'stopped'].includes(t.phase) || !Object.hasOwn(levels, t.cap)) return false;
+    if (!Array.isArray(t.order) || !Array.isArray(t.log)) return false;
+    if (!sec || !Array.isArray(sec.hands) || sec.hands.length !== n ||
+        !sec.hands.every(hand => Array.isArray(hand) && hand.every(validCard))) return false;
+    if (!Array.isArray(sec.words) || sec.words.length !== 10 ||
+        !sec.words.every(w => w && typeof w.part === 'string' && typeof w.action === 'string' && Object.hasOwn(levels, w.level))) return false;
+    return true;
+  }
+
+  function restore() {
+    const freshEntry = typeof PartyUI !== 'undefined' && typeof PartyUI.consumeFreshLocal === 'function' && PartyUI.consumeFreshLocal();
+    let saved = null;
+    try {
+      const store = typeof localStorage !== 'undefined' ? localStorage : null;
+      if (store) saved = JSON.parse(store.getItem(saveKey));
+    } catch {}
+    if ([2, 3, 4].includes(saved?.count)) savedCount = saved.count;
+    if (Object.hasOwn(levels, saved?.cap)) savedCap = saved.cap;
+    if (Array.isArray(saved?.names) && saved.names.length === savedCount &&
+        saved.names.every(label => typeof label === 'string')) names = saved.names.slice();
+    if (freshEntry || !validSnapshot(saved)) {
+      table = null;
+      view = null;
+      frozen = false;
+      if (freshEntry) save();
+      return setup();
+    }
+    table = saved.table;
+    OldMaid.restoreTable(table, saved.secret);
+    names = saved.names.slice();
+    savedCount = saved.count;
+    savedCap = saved.cap;
+    frozen = !!(saved.pause && saved.pause.frozen === true);
+    me = table.currentPlayer;
+    if (frozen) {
+      concealed = true;
+      showingHand = false;
+      view = OldMaid.playerView(table, -1);
+      return render();
+    }
+    if (table.winner !== null) {
+      concealed = false;
+      showingHand = false;
+      view = OldMaid.playerView(table, -1);
+      return render();
+    }
+    conceal();
+  }
 
   function escape(text) {
     return String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -30,6 +117,9 @@
   }
 
   function setup() {
+    table = null;
+    view = null;
+    frozen = false;
     const mode = currentMode();
     const isCouple = mode === 'couple';
     const backHref = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', mode) : '/';
@@ -41,20 +131,33 @@
         <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲吻</option></select></label>
       <div id="gcNames"></div>${rulesHtml()}<button class="gc-gold">全员同意，洗牌开局</button></section>`;
     const count = root.querySelector('#gcCount');
+    const capSelect = root.querySelector('#gcCap');
+    if (savedCount) count.value = String(savedCount);
+    if (savedCap && capSelect) capSelect.value = savedCap;
     count.onchange = () => {
-      root.querySelector('#gcNames').innerHTML = OldMaid.roles(+count.value, mode).map((role, i) =>
-        `<label>${role}<input maxlength="12" placeholder="玩家${i + 1}"></label>`).join('');
+      const nextCount = +count.value;
+      const preserved = Array.isArray(names) && names.length === nextCount ? names : null;
+      savedCount = nextCount;
+      root.querySelector('#gcNames').innerHTML = OldMaid.roles(nextCount, mode).map((role, i) => {
+        const savedName = preserved && preserved[i] && preserved[i] !== '玩家' + (i + 1) ? preserved[i] : '';
+        return `<label>${role}<input maxlength="12" placeholder="玩家${i + 1}" value="${escape(savedName)}"></label>`;
+      }).join('');
     };
     count.onchange();
     root.querySelector('button').onclick = () => {
       names = Array.from(root.querySelectorAll('input'), input => input.value.trim() || input.placeholder);
+      savedCount = names.length;
+      savedCap = capSelect.value;
       table = { _mode: mode };
-      start(root.querySelector('#gcCap').value);
+      start(savedCap);
     };
   }
 
   function start(cap) {
+    savedCap = cap;
+    frozen = false;
     OldMaid.initGame(table, names.length, cap, currentMode());
+    save();
     if (table.winner !== null) {
       concealed = false;
       view = OldMaid.playerView(table, -1);
@@ -174,7 +277,7 @@
         <p class="gc-scorebar">当前比分：${scoreSummary} · 最先清空手牌 +1 分</p>
         <h2>${done ? (view.phase === 'over' ? '本局结算 · ' + name(view.winner) + ' +1 分' : '本局结算') : '轮到 ' + name(view.currentPlayer)}</h2>
         <div aria-live="polite">${stage()}</div>
-        ${done ? '<button class="gc-gold" data-ui="again">再来一局</button>' :
+        ${done ? '<button class="gc-gold" data-ui="again">再来一局</button>' + (local ? '<button data-ui="reset">重新开局</button>' : '') :
           `<p>我的手牌 · ${view.counts[me] ?? 0} 张</p>
           ${!local || showingHand
             ? '<div class="gc-cards">' + view.mine.map(card).join('') + '</div>'
@@ -200,9 +303,31 @@
     }
     if (ui === 'thaw' || ui === 'freeze') {
       frozen = ui === 'freeze';
+      save();
+      if (table && table.winner !== null) {
+        concealed = false;
+        showingHand = false;
+        view = OldMaid.playerView(table, -1);
+        return render();
+      }
       return conceal();
     }
     if (frozen) return;
+    if (ui === 'reset' && local) {
+      const doReset = () => {
+        table = null;
+        view = null;
+        frozen = false;
+        save();
+        setup();
+      };
+      if (typeof PartyUI !== 'undefined' && typeof PartyUI.dialog === 'function') {
+        PartyUI.dialog('重新开局', '确定重新开局吗？当前局数与累计比分将会清空。', doReset);
+      } else {
+        doReset();
+      }
+      return;
+    }
     if (ui === 'hide') return conceal();
     if (ui === 'again') return local ? start(view.cap) : window.doRestart();
     if (ui === 'show' || ui === 'peek') {
@@ -221,6 +346,7 @@
       }
       if (!local) return window.makeGameMove(move);
       if (OldMaid.handleMove(move, table, seat === undefined ? me : +seat)) return;
+      save();
       if (table.winner === null && table.currentPlayer !== me) return conceal();
       showingHand = false;
     }
@@ -232,7 +358,7 @@
     window.addEventListener('blur', conceal);
     window.addEventListener('pagehide', conceal);
     document.addEventListener('visibilitychange', conceal);
-    setup();
+    restore();
   } else {
     window.gameRenderers = window.gameRenderers || new Map();
     window.gameRenderers.set('ghostcard', {

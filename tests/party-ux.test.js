@@ -162,3 +162,84 @@ test('waiting room disables start until all ready, intensity has default selecte
   assert.ok(safetyZ > 0 && safetyZ < maskZ, `roomSafety z-index (${safetyZ}) should stay below dialog mask (${maskZ})`);
   assert.ok(localFreezeZ > 0 && localFreezeZ < maskZ, `localFreeze z-index (${localFreezeZ}) should stay below dialog mask (${maskZ})`);
 });
+
+test('ghostcard waiting-room insufficient-player copy avoids AI prompt and adult gate traps and restores focus', () => {
+  const vm = require('node:vm');
+  const zh = readFileSync(require.resolve('../public/js/lang/zh'), 'utf8');
+  const roomClient = readFileSync(require.resolve('../public/js/room-client'), 'utf8');
+  assert.match(zh, /'need_more_two_humans':\s*'至少需要两位玩家，请邀请好友加入'/);
+  assert.match(roomClient, /needSeats === 2 \? 'need_more_two_humans' : 'need_more_humans'/);
+
+  // Extract and execute initAdultGate() from public/index.html against a lightweight DOM stub.
+  const indexHtml = readFileSync(require.resolve('../public/index.html'), 'utf8');
+  const start = indexHtml.indexOf('(function initAdultGate()');
+  const end = indexHtml.indexOf('})();', start) + '})();'.length;
+  const snippet = indexHtml.slice(start, end);
+
+  const listeners = new Map();
+  let active = null;
+  function makeNode(id, extra = {}) {
+    return {
+      id,
+      hidden: false,
+      disabled: false,
+      isConnected: true,
+      clickHandlers: [],
+      getAttribute: () => null,
+      addEventListener(type, fn) { if (type === 'click') this.clickHandlers.push(fn); },
+      focus() { active = this; },
+      ...extra,
+    };
+  }
+  const trigger = makeNode('outsideBtn');
+  const card = makeNode('card');
+  const confirmBtn = makeNode('adultGateConfirm');
+  const leaveBtn = makeNode('adultGateLeave');
+  const bodyEl = makeNode('adultGateBody');
+  active = trigger;
+  const overlay = {
+    hidden: true,
+    contains: node => node === card || node === confirmBtn || node === leaveBtn || node === bodyEl,
+    querySelector: sel => sel === '.adult-gate-card' ? card : null,
+    querySelectorAll: () => [confirmBtn, leaveBtn],
+  };
+  const doc = {
+    get activeElement() { return active; },
+    getElementById: id => ({ adultGateOverlay: overlay, adultGateConfirm: confirmBtn, adultGateLeave: leaveBtn, adultGateBody: bodyEl })[id] || null,
+    addEventListener(type, fn) { listeners.set(type, fn); },
+    removeEventListener(type, fn) { if (listeners.get(type) === fn) listeners.delete(type); },
+  };
+  const store = new Map();
+  vm.runInNewContext(snippet, {
+    document: doc,
+    localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
+  });
+
+  // Opens and focuses first dialog button.
+  assert.equal(overlay.hidden, false);
+  assert.equal(active, confirmBtn);
+
+  // Shift+Tab on first button wraps to last button.
+  let prevented = false;
+  listeners.get('keydown')({ key: 'Tab', shiftKey: true, preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(active, leaveBtn);
+
+  // Tab on last button wraps back to first button.
+  prevented = false;
+  listeners.get('keydown')({ key: 'Tab', shiftKey: false, preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(active, confirmBtn);
+
+  // External focusin pulls focus back inside dialog.
+  active = trigger;
+  listeners.get('focusin')({ target: trigger });
+  assert.equal(active, confirmBtn);
+
+  // Confirming hides modal, removes listeners, and restores previous focus.
+  confirmBtn.clickHandlers[0]();
+  assert.equal(overlay.hidden, true);
+  assert.equal(store.get('gn_adult_confirmed_v1'), '1');
+  assert.equal(active, trigger);
+  assert.equal(listeners.size, 0);
+});

@@ -258,6 +258,24 @@ const OldMaid = (() => {
     state.revision++;
   }
 
-  return { roles, drawInteraction, initGame, playerView, handleMove, limit, leave };
+  function exportTable(state) {
+    const table = tables.get(state);
+    if (!table) return null;
+    return {
+      hands: table.hands.map(hand => hand.map(card => ({ ...card }))),
+      words: table.words.map(word => ({ ...word })),
+    };
+  }
+
+  function restoreTable(state, snapshot) {
+    if (!snapshot || !Array.isArray(snapshot.hands) || !Array.isArray(snapshot.words)) return false;
+    tables.set(state, {
+      hands: snapshot.hands.map(hand => hand.map(card => ({ ...card }))),
+      words: snapshot.words.map(word => ({ ...word })),
+    });
+    return true;
+  }
+
+  return { roles, drawInteraction, initGame, playerView, handleMove, limit, leave, exportTable, restoreTable };
 })();
 if (typeof module === 'object') module.exports = OldMaid;

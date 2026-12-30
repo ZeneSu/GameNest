@@ -159,7 +159,7 @@
   <button type="button" id="quickCreate" class="quick-create-btn">创建房间</button>
 
   <div class="adult-gate-overlay" id="adultGateOverlay" role="dialog" aria-modal="true" aria-labelledby="adultGateTitle" hidden>
-    <div class="adult-gate-card">
+    <div class="adult-gate-card" tabindex="-1">
       <span class="adult-gate-badge">18+ · 仅限成年人</span>
       <h2 id="adultGateTitle">进入前请确认年满 18 岁</h2>
       <p id="adultGateBody">本站聚会游戏仅限年满 18 周岁的成年人自愿参与。所有角色与剧情均为虚构，互动前请先征得双方同意，任何环节均可随时跳过或暂停。</p>
@@ -1713,14 +1713,66 @@ if (sessionStorage.getItem('_returnFromGame')) {
   var confirmed = false;
   try { confirmed = localStorage.getItem(KEY) === '1'; } catch (e) {}
   if (confirmed) return;
-  overlay.hidden = false;
+  var previousFocus = document.activeElement;
+  var card = overlay.querySelector('.adult-gate-card');
   var confirmBtn = document.getElementById('adultGateConfirm');
   var leaveBtn = document.getElementById('adultGateLeave');
   var bodyEl = document.getElementById('adultGateBody');
+
+  function getFocusable() {
+    var nodes = overlay.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+    return Array.prototype.filter.call(nodes, function(el) {
+      return !el.hidden && !el.disabled && el.getAttribute('aria-hidden') !== 'true';
+    });
+  }
+
+  function focusDialog() {
+    var list = getFocusable();
+    var target = list[0] || card;
+    if (target && typeof target.focus === 'function') target.focus();
+  }
+
+  function onKeyDown(event) {
+    if (overlay.hidden || event.key !== 'Tab') return;
+    var list = getFocusable();
+    if (!list.length) {
+      event.preventDefault();
+      if (card && typeof card.focus === 'function') card.focus();
+      return;
+    }
+    var first = list[0];
+    var last = list[list.length - 1];
+    var active = document.activeElement;
+    if (event.shiftKey) {
+      if (active === first || !overlay.contains(active)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !overlay.contains(active)) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function onFocusIn(event) {
+    if (overlay.hidden) return;
+    if (!overlay.contains(event.target)) focusDialog();
+  }
+
+  overlay.hidden = false;
+  document.addEventListener('keydown', onKeyDown, true);
+  document.addEventListener('focusin', onFocusIn, true);
+  focusDialog();
+
   if (confirmBtn) {
     confirmBtn.addEventListener('click', function() {
       try { localStorage.setItem(KEY, '1'); } catch (e) {}
       overlay.hidden = true;
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('focusin', onFocusIn, true);
+      if (previousFocus && typeof previousFocus.focus === 'function' && previousFocus.isConnected !== false) {
+        previousFocus.focus();
+      }
     });
   }
   if (leaveBtn) {
@@ -1729,6 +1781,7 @@ if (sessionStorage.getItem('_returnFromGame')) {
       if (confirmBtn) confirmBtn.hidden = true;
       leaveBtn.disabled = true;
       leaveBtn.textContent = '已拒绝进入';
+      if (card && typeof card.focus === 'function') card.focus();
     });
   }
 })();

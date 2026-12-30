@@ -6,6 +6,7 @@
   const room = standalone ? null : new URLSearchParams(location.search).get('room');
   let activeMode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   const local = room ? null : Adventure.createState();
+  const saveKey = activeMode === 'couple' ? 'adventure.local.couple.v1' : 'adventure.local.v1';
   const levels = ['暧昧调情', '亲密升温', '尽兴放纵'];
 
   const TILE_KIND = {
@@ -409,6 +410,12 @@
     const more = { 干扰: '对手−2', 关卡: '3点过', 相会: '必停·同进', 藏身: '逃者藏', 搜捕: '追者扑', 转运: '掷骰定路', 雷区: '可甩雷', 均富: '平分', 快车: '下次+3', 突袭: '对手−3' }[t];
     if (more) return more;
     if (M.mode === 'escape' && cell.id === M.door) return '密道口';
+    if (t === '追击') {
+      const chase = Adventure.chaseSpec(M, cell);
+      if (chase.kind === 'maze') return '宝印';
+      if (chase.kind === 'coins') return '抢' + chase.steal + '币';
+      return '+' + chase.self + '格';
+    }
     if (M.mode === 'escape' && !['事件', '陷阱', '挑战', '追击'].includes(t)) return '+' + gain + '格';
     if (cell.milestone) return '抢先';
     if (M.mode === 'maze' && t !== '事件') return '宝印';
@@ -423,12 +430,11 @@
       if (t === '宝箱') return '+2币';
       if (t === '陷阱') return '−1币';
       if (t === '挑战') return '抢1币';
-      if (t === '追击' || t === '决斗') return '抢2币';
+      if (t === '决斗') return '抢2币';
       return '+1币';
     }
     if (t === '捷径') return '+2格';
     if (t === '陷阱') return '−' + (cell.ring === 'inner' ? 3 : 2) + '格';
-    if (t === '追击') return '+' + (gain + 1) + '格';
     return '+' + gain + '格';
   }
 
@@ -722,9 +728,12 @@
     if (tile === '挑战' || tile === '决斗') return friend
       ? `完成：你 +${1 + inner} 格，盟友${l} +1 格。`
       : `完成：你 +${1 + inner} 格，${l} −1 格。`;
-    if (tile === '追击') return friend
-      ? `完成：你 +${2 + inner} 格，盟友${l} +1 格。`
-      : `追击${l}：完成你 +${2 + inner} 格${M.homes ? '和 1 枚猎印' : ''}，对方 −2 格 −1 分。`;
+    if (tile === '追击') {
+      const chase = Adventure.chaseSpec(view, cellOf(actor.position));
+      return friend
+        ? `完成：你 +${chase.self} 格，盟友${l} +1 格。`
+        : `追击${l}：完成你 +${chase.self} 格${chase.marks ? '和 ' + chase.marks + ' 枚猎印' : ''}，对方 −${chase.foeBack} 格${chase.foeScore ? ' −' + Math.abs(chase.foeScore) + ' 分' : ''}。`;
+    }
     if (!friend && view.players.length > 2 && view.play !== 'party') return `完成：你 +${1 + inner} 格，${l} +1 分。`;
     const fork = tile === '岔路' ? '。再出发时可选路线' : '';
     return `完成：你 +${1 + inner} 格，带${l} 同进 +1 格${fork}。`;
@@ -916,10 +925,15 @@
     rulesFor = active + play;
     const map = Adventure.maps.find(m => m.id === active) || M;
     const own = [[MODES[play].name, MODES[play].rules], ...map.rules].map(([k, v]) => `<li><strong>${k}</strong>：${v}</li>`).join('');
-    const shared = map.mode === 'escape' ? [['任务', '完成任务自己前进；挑战和追击还会让对手后退 1 格。']] : map.mode === 'clash' ? [['任务', '真心话让自己前进，队友在场时带上队友；挑战和追击会击退对手。']] : map.mode === 'maze' ? [['任务', '每完成一次任务攒 1 枚宝印，2 枚换 1 件秘宝。']] : map.coins ? [
+    const chaseInfo = Adventure.chaseSpec(map);
+    const shared = map.mode === 'escape'
+      ? [['任务', `完成任务自己前进；挑战和追击会让你 +${chaseInfo.self} 格、对手后退 ${chaseInfo.foeBack} 格。`]]
+      : map.mode === 'clash'
+      ? [['任务', `真心话让自己前进 +${1 + (map.reward || 0)} 格，队友在场时带上队友；挑战你 +${1 + (map.reward || 0)} 格、对手 −1 格；追击你 +${chaseInfo.self} 格、对方 −${chaseInfo.foeBack} 格 −1 分。`]]
+      : map.mode === 'maze' ? [['任务', '每完成一次任务攒 1 枚宝印，2 枚换 1 件秘宝。']] : map.coins ? [
       ['事件 / 投票', '完成后全员 +2 分并投票送金币；投票格扣金币。'],
     ] : [
-      ['任务', `真心或点名你 +${1 + (map.reward || 0)} 格、同伴 +1 格；挑战你 +${1 + (map.reward || 0)}、对手 −1；自己挑对象追击，你 +${2 + (map.reward || 0)}、对方 −2。`],
+      ['任务', `真心或点名你 +${1 + (map.reward || 0)} 格、同伴 +1 格；挑战你 +${1 + (map.reward || 0)}、对手 −1；自己挑对象追击，你 +${chaseInfo.self}、对方 −${chaseInfo.foeBack}。`],
       ['互动', (map.homes ? '' : '结盟互相带动；') + '事件和投票让全员选一人进退 2 格；捷径 +2，陷阱 −2。'],
     ];
     if (['flight', 'realm', 'maze', 'spiral'].includes(map.mode)) shared.push(['道具格', '护符自动挡下一次后退或定身；定身让对手停一轮；再掷可以马上再走一次。']);
@@ -955,7 +969,68 @@
     rollingDie = false;
   }
 
-  function updateLocal() {
+  function saveLocal() {
+    if (!local) return;
+    try {
+      const store = typeof localStorage !== 'undefined' ? localStorage : null;
+      if (!store) return;
+      const active = ['setup', 'playing', 'finished'].includes(local.phase);
+      store.setItem(saveKey, JSON.stringify({
+        version: 1,
+        mode: activeMode,
+        playDraft,
+        targetCount,
+        levelDraft,
+        mapDraft,
+        nameDrafts: nameDrafts.slice(),
+        state: active ? local : null,
+      }));
+    } catch {}
+  }
+
+  function validLocalSnapshot(saved) {
+    const s = saved?.state;
+    if (!s || typeof s !== 'object') return false;
+    if (!['setup', 'playing', 'finished'].includes(s.phase)) return false;
+    if (!Array.isArray(s.players) || s.players.length < 2 || s.players.length > MODES.party.max) return false;
+    if (!Number.isSafeInteger(s.revision) || s.revision < 0) return false;
+    if (!Adventure.maps.some(m => m.id === s.map)) return false;
+    if (!Number.isInteger(s.currentPlayer) || s.currentPlayer < 0 || s.currentPlayer >= s.players.length) return false;
+    if (s.frozenBy !== null && (!Number.isInteger(s.frozenBy) || s.frozenBy < 0 || s.frozenBy >= s.players.length)) return false;
+    return s.players.every(p => p && typeof p.name === 'string' && Number.isInteger(p.position) && Number.isInteger(p.score));
+  }
+
+  function restoreLocal() {
+    const freshEntry = typeof PartyUI !== 'undefined' && typeof PartyUI.consumeFreshLocal === 'function' && PartyUI.consumeFreshLocal();
+    let saved = null;
+    try {
+      const store = typeof localStorage !== 'undefined' ? localStorage : null;
+      if (store) saved = JSON.parse(store.getItem(saveKey));
+    } catch {}
+    if (saved && typeof saved === 'object') {
+      if (saved.playDraft && Object.prototype.hasOwnProperty.call(MODES, saved.playDraft)) playDraft = saved.playDraft;
+      if (Number.isInteger(saved.targetCount) && saved.targetCount >= 2 && saved.targetCount <= MODES.party.max) targetCount = saved.targetCount;
+      if (Number.isInteger(saved.levelDraft) && saved.levelDraft >= 1 && saved.levelDraft <= 3) levelDraft = saved.levelDraft;
+      if (typeof saved.mapDraft === 'string' && Adventure.maps.some(m => m.id === saved.mapDraft)) mapDraft = saved.mapDraft;
+      if (Array.isArray(saved.nameDrafts)) {
+        nameDrafts.length = 0;
+        saved.nameDrafts.forEach((v, i) => { if (typeof v === 'string') nameDrafts[i] = v; });
+      }
+    }
+    if (freshEntry || !validLocalSnapshot(saved)) {
+      if (freshEntry) saveLocal();
+      return render();
+    }
+    Object.assign(local, saved.state);
+    positions = local.players.map(p => p.position);
+    lastRevision = local.revision;
+    lastRolls = local.rolls ?? 0;
+    lastStep = local.step;
+    if (Number.isInteger(local.lastDie)) lastDieFace = local.lastDie;
+    updateLocal(false);
+  }
+
+  function updateLocal(persist = true) {
     if (local.frozenBy !== null) seat = local.frozenBy;
     else if (local.phase === 'setup') seat = 0;
     else if (local.step === 'vote' && local.vote) {
@@ -967,6 +1042,7 @@
       }
       if (local.vote.pair) seat = local.vote.pair.find(i => local.vote.ballots[i] == null) ?? local.currentPlayer;
     } else seat = local.currentPlayer;
+    if (persist) saveLocal();
     view = Adventure.playerView(local, seat);
     revealed = false;
     render();
@@ -1033,6 +1109,7 @@
     }
     if (action === 'pick-map') {
       mapDraft = target.dataset.map;
+      if (local) saveLocal();
       return render();
     }
     if (action === 'replay' && local) {
@@ -1051,6 +1128,7 @@
       taskMinimized = false;
       revealed = false;
       view = local;
+      saveLocal();
       return render();
     }
     if (action === 'notice') {
@@ -1236,6 +1314,6 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) connect(); });
     connect();
   } else {
-    render();
+    restoreLocal();
   }
 })();
