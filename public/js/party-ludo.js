@@ -101,7 +101,8 @@ const PartyLudo = (() => {
     state.roll = null;
     state.card = null;
     state.swappedTurn = false;
-    for (let distance = 1; distance <= state.players.length; distance++) {
+    const count = state.players.filter(player => !player.left).length;
+    for (let distance = 1; count >= 2 && distance <= state.players.length; distance++) {
       const seat = (state.currentPlayer + distance) % state.players.length;
       if (!state.players[seat].left) {
         state.currentPlayer = seat;
@@ -113,8 +114,12 @@ const PartyLudo = (() => {
   }
 
   function leave(state, seat) {
+    if (!state.players[seat] || state.players[seat].left) return;
     state.players[seat].left = true;
-    if (state.phase === 'setup') {
+    // A single surviving seat is not a playable table, even if it owns the turn.
+    if (state.players.filter(player => !player.left).length < 2) {
+      advanceTurn(state);
+    } else if (state.phase === 'setup') {
       startIfReady(state, Math.random);
     } else if (seat === (state.card?.executor ?? state.currentPlayer)) {
       advanceTurn(state);
@@ -262,7 +267,8 @@ const PartyLudo = (() => {
   }
 
   function handleMove(move, state, seat, library, random = Math.random, mode = state._mode || 'swap') {
-    if (state.winner !== null || !state.players[seat] || state.players[seat].left) return 'g_invalid_action';
+    if (state.winner !== null || !state.players[seat] || state.players[seat].left ||
+        state.players.filter(player => !player.left).length < 2) return 'g_invalid_action';
     if (move.action === 'stop') {
       const players = state.players.map(player => ({ step: 0, config: null, items: defaultItems(), claimedStars: [], left: player.left }));
       const keptMode = state._mode;

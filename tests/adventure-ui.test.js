@@ -555,3 +555,72 @@ test('adventure chase tile value stays consistent across board label, modal, rul
   assert.equal(Adventure.chaseSpec(escapeMap, escChase).foeBack, 1);
   void rulesBox;
 });
+
+function showOnline(h, state, seat, type = 'room_joined') {
+  h.socket.onmessage({ data: JSON.stringify({
+    type, game: 'adventure', resumeToken: 'seat-token', playerIndex: seat,
+    players: state.players.map((p, index) => ({ index, name: p.name, isHost: index === 0, connected: true })),
+    state: Adventure.playerView(state, seat),
+  }) });
+}
+
+test('攻城点名：选人的奖励预告、任务卡和实际格数/积分一致', () => {
+  for (const target of [1, 2]) {
+    const h = createHarness([], true);
+    const state = Adventure.createState();
+    Adventure.initGame(state, 3, 'swap', 'party', ['甲', '乙', '丙']);
+    const act = (action, extra = {}) => assert.equal(Adventure.handleMove(
+      { action, revision: state.revision, ...extra }, state, 0, () => 0), null);
+    act('level', { level: 1, map: 'clash' });
+    state.players[0].position = 6;
+    act('roll'); // 第一张点名格同时可选对方和队友
+    assert.equal(state.choice.purpose, 'call');
+    showOnline(h, state, 0);
+    assert.match(state.choice.text, /对手[^；。]*\+2 格[^；。]*\+1 分/);
+    assert.match(state.choice.text, /队友[^；。]*\+2 格[^；。]*\+1 格/);
+    assert.ok(h.board.innerHTML.includes(state.choice.text));
+    act('choose', { option: target });
+    showOnline(h, state, 0, 'game_state');
+    assert.match(h.board.innerHTML.match(/<p class="adv-stake">([^<]*)/)[1],
+      target === 1 ? /你 \+2 格，乙 \+1 分/ : /你 \+2 格，.*丙.*\+1 格/);
+    const [actor, other] = [state.players[0], state.players[target]];
+    const before = [actor.position, other.position, other.score];
+    act('complete');
+    assert.deepEqual([actor.position - before[0], other.position - before[1], other.score - before[2]],
+      target === 1 ? [2, 0, 1] : [2, 1, 2]); // 队友另有同盟积分，不改玩法。
+  }
+});
+
+test('冒险棋结算：访客和房主个人返回不重置别人，房主可明确开启下一局', () => {
+  const host = createHarness([], true), guest = createHarness([], true);
+  const state = Adventure.createState();
+  Adventure.initGame(state, 2);
+  Object.assign(state, { phase: 'finished', winner: 0, notice: '本局已结束' });
+  showOnline(host, state, 0);
+  showOnline(guest, state, 1);
+  const hostResult = host.board.innerHTML;
+  assert.match(hostResult, /获胜/);
+  guest.clickAction('lobby');
+  assert.deepEqual(guest.sent, [{ type: 'return_to_room', data: { personal: true } }]);
+  const openRoom = h => h.socket.onmessage({ data: JSON.stringify({ type: 'adventure:personal_room' }) });
+  openRoom(guest);
+  assert.match(guest.board.innerHTML, /房间 123456/);
+  assert.match(guest.board.innerHTML, /等待房主/);
+  assert.doesNotMatch(guest.board.innerHTML, /data-action="restart"|data-action="regroup"|获胜/);
+  assert.equal(host.board.innerHTML, hostResult);
+  guest.clickAction('results');
+  assert.match(guest.board.innerHTML, /获胜/);
+  assert.equal(guest.sent.length, 1);
+  host.clickAction('lobby');
+  assert.deepEqual(host.sent, [{ type: 'return_to_room', data: { personal: true } }]);
+  openRoom(host);
+  assert.match(host.board.innerHTML, /data-action="restart"/);
+  assert.match(host.board.innerHTML, /全员返回等待房/);
+  guest.clickAction('lobby'); openRoom(guest);
+  host.clickAction('restart');
+  assert.deepEqual(host.sent.at(-1), { type: 'game_restart' });
+  Adventure.initGame(state, 2);
+  showOnline(host, state, 0, 'game_state');
+  showOnline(guest, state, 1, 'game_state');
+  for (const h of [host, guest]) assert.doesNotMatch(h.board.innerHTML, /查看本局结算|获胜/);
+});

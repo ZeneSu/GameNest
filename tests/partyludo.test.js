@@ -1085,3 +1085,82 @@ test('local partyludo shows stable seat numbers for identically named players ac
   assert.match(html, /执行 · 2号·小林/);
   assert.match(modal.innerHTML, /<h2>2号·小林 执行<\/h2>/);
 });
+
+test('online freeze retains exact remaining time and the untouched task/roll through repeated pauses', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 });
+  const state = start();
+  const actor = state.currentPlayer;
+  assert.equal(game.handleMove({ action: 'roll', preview: true, item: 'shield' }, state, actor), null);
+  const roll = structuredClone(state.roll);
+  t.mock.timers.tick(4000);
+  const firstDeadline = state.deadline;
+  assert.equal(game.setClockPaused(state, true), true);
+  assert.equal(state.deadline, 0);
+  assert.equal(game.getPhaseDeadline(state), 0);
+  assert.deepEqual(game.getPendingActors(state), []);
+  t.mock.timers.tick(40000);
+  assert.equal(game.setClockPaused(state, true), false);
+  game.onTimeout(state);
+  assert.equal(game.handleMove({ action: 'fly', number: roll.number }, state, actor), 'g_invalid_action');
+  assert.deepEqual(state.roll, roll);
+  assert.equal(state.currentPlayer, actor);
+  assert.equal(state.players[actor].step, 0);
+  assert.equal(state.players[actor].items.shield, 1);
+  assert.equal(game.playerView(state)._clockPause, undefined);
+  assert.equal(game.setClockPaused(state, false), true);
+  assert.equal(state.deadline, firstDeadline + 40000);
+  assert.equal(game.setClockPaused(state, false), false);
+  assert.equal(game.handleMove({ action: 'fly', number: roll.number }, state, actor), null);
+  const task = structuredClone(state.card);
+  const players = structuredClone(state.players);
+  const taskDeadline = state.deadline;
+  t.mock.timers.tick(12000);
+  game.setClockPaused(state, true);
+  t.mock.timers.tick(60000);
+  game.onTimeout(state);
+  assert.deepEqual(state.card, task);
+  assert.deepEqual(state.players, players);
+  assert.equal(state.currentPlayer, actor);
+  game.setClockPaused(state, false);
+  assert.equal(state.deadline, taskDeadline + 60000);
+  t.mock.timers.tick(2999);
+  game.onTimeout(state);
+  assert.deepEqual(state.card, task);
+  t.mock.timers.tick(1);
+  game.onTimeout(state);
+  assert.equal(state.card, null);
+  assert.equal(state.currentPlayer, 1 - actor);
+  assert.equal(state.players[actor].items.shield, 1);
+});
+
+test('a frozen timer may resume at zero remaining without refreshing to fifteen seconds', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 });
+  const state = start();
+  game.getPhaseDeadline(state);
+  t.mock.timers.tick(15000);
+  game.setClockPaused(state, true);
+  t.mock.timers.tick(20000);
+  game.onTimeout(state);
+  assert.equal(state.currentPlayer, 0);
+  game.setClockPaused(state, false);
+  assert.equal(state.deadline, Date.now());
+  game.onTimeout(state);
+  assert.equal(state.currentPlayer, 1);
+});
+
+test('one permanent remaining seat cannot configure, move, or receive another turn', () => {
+  for (const leaver of [0, 1]) {
+    const state = start();
+    roll(state, 2);
+    game.onPlayerLeft(state, leaver);
+    assert.equal(state.phase, 'setup');
+    assert.equal(state.currentPlayer, null);
+    assert.equal(state.card, null);
+    assert.equal(game.getPhaseDeadline(state), 0);
+    assert.deepEqual(game.getPendingActors(state), []);
+    const survivor = 1 - leaver;
+    assert.equal(game.handleMove({ action: 'roll' }, state, survivor), 'g_invalid_action');
+    assert.equal(game.handleMove({ action: 'configure', config }, state, survivor), 'g_invalid_action');
+    assert.equal(state.winner, null);
+  }
+});

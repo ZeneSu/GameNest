@@ -264,3 +264,35 @@ test('adventure admits players while a high seat is occupied and lower seats are
   const joined = await request(guest, 'join_room', { roomId }, 'room_joined');
   assert.deepEqual(joined.players.map(p => [p.index, p.name]), [[0, '麦霸'], [7, 'DJ']]);
 });
+
+test('adventure personal result returns preserve the other clients and room until an explicit host restart', { timeout: 10000 }, async t => {
+  const { connect, request, receive } = await startServer(t);
+  const host = await connect(), guest = await connect(), third = await connect();
+  const { roomId } = await request(host, 'create_room', { game: 'adventure', mode: 'swap' }, 'room_created');
+  await request(host, 'set_option', { key: 'count', value: 3 }, 'room_update');
+  const { resumeToken } = await request(guest, 'join_room', { roomId }, 'room_joined');
+  await request(third, 'join_room', { roomId }, 'room_joined');
+  for (const player of [guest, third]) await request(player, 'player_ready', {}, 'room_update');
+  await request(host, 'start_game', {}, 'game_started');
+  const ended = receive(guest, 'game_state');
+  await request(third, 'leave_room', { release: true }, 'left_room');
+  const result = (await ended).state;
+  assert.equal(result.phase, 'finished');
+  const spectator = await connect(); // Replaces the leaving seat on the next game.
+  await request(spectator, 'join_room', { roomId }, 'room_joined');
+  const hostMessages = [];
+  host.on('message', raw => hostMessages.push(JSON.parse(raw)));
+  await request(guest, 'return_to_room', { personal: true }, 'adventure:personal_room');
+  // A guest from the previous release uses the original button, with no extra fields.
+  await request(guest, 'return_to_room', {}, 'adventure:personal_room');
+  assert.ok(!hostMessages.some(m => m.phase === 'lobby' || m.type === 'adventure:personal_room'));
+  await request(host, 'return_to_room', { personal: true }, 'adventure:personal_room');
+  guest.close(); await once(guest, 'close');
+  const rejoined = await connect();
+  const snapshot = await request(rejoined, 'join_room', { roomId, game: 'adventure', resumeToken }, 'room_joined');
+  assert.deepEqual(snapshot.state, result);
+  const next = receive(rejoined, 'game_state');
+  const restart = await request(host, 'game_restart', {}, 'game_state');
+  assert.equal(restart.state.phase, 'setup');
+  assert.equal((await next).state.phase, 'setup');
+});

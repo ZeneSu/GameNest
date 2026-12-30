@@ -504,6 +504,9 @@
 body:has(.pl-board) { padding-block: env(safe-area-inset-top) 0; }
 .game-page-shell:has(.pl-board) { max-width: 1120px; gap: 4px; min-height: 0; }
 .game-page-shell:has(.pl-board) #roomSafety { padding-block: 0; }
+/* A task must never cover the whole-room safety pause control. Keep only the
+ * online safety bar above the Ludo task backdrop; global pause is a modal. */
+.game-page-shell:has(.pl-task[open]) #roomSafety { z-index: 27; }
 #gameStage.game-stage-panel:has(.pl-board) { padding: 0; border: 0; }
 #gameStage:has(.pl-board) .stage-board { border: 0; box-shadow: none; background: var(--velvet); }
 @media (max-width: 859px) {
