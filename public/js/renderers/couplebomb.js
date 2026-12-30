@@ -5,23 +5,25 @@
   const rules = '<p>从 1–100 开始，同屏轮流拖动区间滑杆选数，双指同时按住确认即可锁定（无需传机）。每次排除一侧，猜中即引爆并与上一座互动，首猜命中则与末座互动。</p>';
   const LATCH_MS = 2500;
   let root = local;
-  let table, names, view, me;
+  let table, names, view, me, savedCap;
   let frozen = false;
   let selectedGuess = 50;
   let lastRevision = null;
   let latchTimer = null;
+  let cancelGuessConfirm = null;
+  const saveKey = currentMode() === 'couple' ? 'couplebomb.local.couple.v1' : 'couplebomb.local.v1';
 
   function escapeHtml(text) {
-    return String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    return String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   }
 
   function rawName(seat) {
-    const nickname = local ? names?.[seat] : window.roomCommon?.seats.find(p => p.index === seat)?.nickname;
+    const nickname = local ? names?.[seat] : view.seatNames?.[seat] || window.roomCommon?.seats.find(p => p.index === seat)?.nickname;
     return nickname || ('玩家' + (seat + 1));
   }
 
   function label(seat) {
-    const nickname = local ? names[seat] : window.roomCommon?.seats.find(p => p.index === seat)?.nickname;
+    const nickname = rawName(seat);
     const safe = escapeHtml(nickname || '玩家' + (seat + 1));
     return PartyUI.avatarLabel(seat, nickname, safe + ' · ' + view.roles[seat]);
   }
@@ -49,6 +51,37 @@
     }
   }
 
+  function save() {
+    if (!local || !table) return;
+    try {
+      localStorage.setItem(saveKey, JSON.stringify({
+        version: 1, names, state: table, secret: CoupleBomb.exportLocalSecret(table),
+        selectedGuess, pause: frozen ? { frozen: true, condition: 'explicit_resume' } : null,
+      }));
+    } catch {} // A blocked store does not prevent playing.
+  }
+
+  function restore() {
+    const fresh = typeof PartyUI !== 'undefined' && typeof PartyUI.consumeFreshLocal === 'function' && PartyUI.consumeFreshLocal();
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(saveKey)); } catch {}
+    const allowedCounts = currentMode() === 'couple' ? [2] : [2, 3, 4];
+    const validNames = Array.isArray(saved?.names) && allowedCounts.includes(saved.names.length) &&
+      saved.names.every(name => typeof name === 'string' && name.length > 0 && name.length <= 12);
+    if (validNames) names = saved.names.slice();
+    if (Object.hasOwn(levels, saved?.state?.cap)) savedCap = saved.state.cap;
+    if (fresh || saved?.version !== 1 || !validNames || saved.state?.roles?.length !== names.length ||
+        !CoupleBomb.restoreLocal(saved.state, saved.secret, currentMode())) {
+      try { localStorage.removeItem(saveKey); } catch {}
+      return setup();
+    }
+    table = saved.state;
+    frozen = saved.pause?.frozen === true;
+    lastRevision = table.revision;
+    selectedGuess = Number.isInteger(saved.selectedGuess) ? saved.selectedGuess : defaultGuess(table);
+    refreshLocal();
+  }
+
   function setup() {
     const mode = currentMode();
     const isCouple = mode === 'couple';
@@ -61,9 +94,16 @@
         <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲吻</option></select></label>
       <div id="cbNames"></div><button class="gc-gold">${mode === 'couple' ? '双方' : '全员'}同意，开始猜数</button></section>`;
     const count = root.querySelector('#cbCount');
+    if (names?.length) count.value = String(isCouple ? 2 : names.length);
+    const capSelect = root.querySelector('#cbCap');
+    if (savedCap) capSelect.value = savedCap;
+    const draft = Array.isArray(names) ? names.slice() : [];
+    let renderedNames = false;
     count.onchange = () => {
+      if (renderedNames) Array.from(root.querySelectorAll('input')).forEach((field, i) => { draft[i] = field.value; });
       root.querySelector('#cbNames').innerHTML = OldMaid.roles(Number(count.value), mode).map((role, i) =>
-        `<label>${role}<input maxlength="12" placeholder="玩家${i + 1}"></label>`).join('');
+        `<label>${role}<input maxlength="12" placeholder="玩家${i + 1}" value="${escapeHtml(draft[i] || '')}"></label>`).join('');
+      renderedNames = true;
     };
     count.onchange();
     root.querySelector('button').onclick = () => {
@@ -73,6 +113,8 @@
   }
 
   function start(cap) {
+    savedCap = cap;
+    frozen = false;
     table = { _mode: currentMode() };
     CoupleBomb.initGame(table, names.length, cap, undefined, currentMode());
     lastRevision = null;
@@ -93,6 +135,7 @@
     view = CoupleBomb.playerView(table);
     me = view.currentPlayer;
     syncSelection(view);
+    save();
     render();
   }
 
@@ -180,7 +223,7 @@
     return `<h2>引爆数字 ${view.bomb} · 输家 ${label(view.loser)}</h2>
       <div class="gc-focus">${view.task ? '输家任务' : '任务日志'} · ${levels[task.level]}
         <p>${label(task.seat)} → ${label(task.partner)}</p>
-        <p><strong>${task.action}对方的${task.part}</strong></p>${controls}</div>`;
+        <p><strong>${escapeHtml(task.action)}对方的${escapeHtml(task.part)}</strong></p>${controls}</div>`;
   }
 
   function historyList() {
@@ -223,6 +266,8 @@
       if (hint) hint.innerHTML = `双指同时按住左右键锁定猜数 <strong>${selectedGuess}</strong>（同屏不传机）`;
     }
 
+    cancelGuessConfirm = resetConfirmState;
+
     function updateSelected(nextVal) {
       selectedGuess = clampGuess(nextVal, view);
       if (slider) slider.value = String(selectedGuess);
@@ -232,6 +277,7 @@
       if (decBtn) decBtn.disabled = me !== view.currentPlayer || selectedGuess <= view.low;
       if (incBtn) incBtn.disabled = me !== view.currentPlayer || selectedGuess >= view.high;
       resetConfirmState();
+      save();
     }
 
     if (slider) {
@@ -318,8 +364,21 @@
     }
   }
 
+  function leaveLocal() {
+    const navigate = () => {
+      save();
+      location.href = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', currentMode()) : '/';
+    };
+    if (!table || table.winner !== null) return navigate();
+    cancelGuessConfirm?.(); // Never keep a partly pressed guess armed under a modal.
+    const message = '本局尚未结束。返回大厅后如果重新开局，本局将会重置。确定离开吗？';
+    if (typeof PartyUI !== 'undefined' && typeof PartyUI.dialog === 'function') PartyUI.dialog('离开数字炸弹', message, navigate);
+    else if (typeof window.confirm === 'function' && window.confirm(message)) navigate();
+  }
+
   function render() {
     clearLatch();
+    cancelGuessConfirm = null;
     const pause = local ? '<button data-ui="freeze">暂停一下</button>' : '';
     let content;
     if (frozen) {
@@ -339,7 +398,7 @@
         if (!button.isConnected) return;
         const { ui, action } = button.dataset;
         if (ui === 'leave') {
-          if (local) location.href = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', currentMode()) : '/';
+          if (local) leaveLocal();
           else window.doLeaveRoom();
           return;
         }
@@ -348,13 +407,19 @@
         if (action) return submit(action);
         if (ui === 'freeze') frozen = true;
         if (ui === 'resume') frozen = false;
+        save();
         render();
       };
     });
   }
 
   if (local) {
-    setup();
+    document.addEventListener('click', event => {
+      if (!table || table.winner !== null || !event.target.closest?.('a.gn-nav-back')) return;
+      event.preventDefault();
+      leaveLocal();
+    });
+    restore();
   } else {
     window.gameRenderers = window.gameRenderers || new Map();
     window.gameRenderers.set('couplebomb', {

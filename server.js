@@ -1735,11 +1735,14 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
     }
     // Games without bots: the module may have to stop waiting for this seat.
     const gameMod = gameRegistry[room.game];
-    const dropped = wasRunning && typeof gameMod.onPlayerLeft === 'function';
+    const undercoverTable = room.game === 'coupleundercover' && room.phase === 'playing' && room.state && !info.spectator;
+    const dropped = (wasRunning || undercoverTable) && typeof gameMod.onPlayerLeft === 'function';
     if (dropped) {
       if (room.game === 'pairquiz') room.state.light = common.effectiveCap(room) === 'light';
       if (room.game === 'mooncourt') gameMod.onPlayerLeft(room.state, info.index, gaveUp);
       else gameMod.onPlayerLeft(room.state, info.index);
+      // An insufficient-seat abort has no pending action to pause or resume.
+      if (undercoverTable && room.state.winner === -1) room.common.frozenBy = null;
     }
     const ludoClockChanged = syncPartyLudoClock(room);
     const skipped = room.phase === 'playing' && skipDisconnectedTurn(room);
@@ -1970,7 +1973,7 @@ wss.on('connection', (ws) => {
       if (type === 'common:set_nickname') {
         const info = currentRoom.players.get(ws);
         info.name = uniqueRoomName(currentRoom, ws, info.name);
-        const nameChanged = currentRoom.game === 'ghostcard' && gameRegistry.ghostcard.updateRoundName(currentRoom, info);
+        const nameChanged = ['ghostcard', 'couplebomb'].includes(currentRoom.game) && gameRegistry[currentRoom.game].updateRoundName(currentRoom, info);
         broadcastRoom(currentRoom, { type: 'room_update', phase: currentRoom.phase, players: roomPlayersList(currentRoom) });
         if (nameChanged) broadcastGameView(currentRoom);
       } else if (type === 'common:calibration' && common.effectiveCap(currentRoom) === prevCap) {
@@ -2517,7 +2520,8 @@ wss.on('connection', (ws) => {
         } else if (currentRoom.game === 'coupleundercover') {
           gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom), currentRoom.common.undercoverSettings, currentRoom);
         } else if (currentRoom.game === 'ghostcard') gameMod.initRoomRound(currentRoom, totalPlayers, common.effectiveCap(currentRoom));
-        else if (['heartcards', 'couplebomb', 'crown'].includes(currentRoom.game)) gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom));
+        else if (currentRoom.game === 'couplebomb') gameMod.initRoomRound(currentRoom, totalPlayers, common.effectiveCap(currentRoom));
+        else if (['heartcards', 'crown'].includes(currentRoom.game)) gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom));
         else gameMod.initGame(currentRoom.state, totalPlayers);
       }
 
@@ -2671,7 +2675,7 @@ wss.on('connection', (ws) => {
       const clean = sanitizeText(name);
       if (clean.length > 0 && clean.length <= 12) {
         info.name = uniqueRoomName(currentRoom, ws, clean);
-        const nameChanged = currentRoom.game === 'ghostcard' && gameRegistry.ghostcard.updateRoundName(currentRoom, info);
+        const nameChanged = ['ghostcard', 'couplebomb'].includes(currentRoom.game) && gameRegistry[currentRoom.game].updateRoundName(currentRoom, info);
         broadcastRoom(currentRoom, { type: 'room_update', phase: currentRoom.phase, players: roomPlayersList(currentRoom) });
         if (nameChanged) broadcastGameView(currentRoom);
       }
@@ -2944,7 +2948,8 @@ wss.on('connection', (ws) => {
         } else if (currentRoom.game === 'coupleundercover') {
           gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom), currentRoom.common.undercoverSettings, currentRoom);
         } else if (currentRoom.game === 'ghostcard') gameMod.initRoomRound(currentRoom, totalPlayers, common.effectiveCap(currentRoom));
-        else if (['heartcards', 'couplebomb', 'crown'].includes(currentRoom.game)) gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom));
+        else if (currentRoom.game === 'couplebomb') gameMod.initRoomRound(currentRoom, totalPlayers, common.effectiveCap(currentRoom));
+        else if (['heartcards', 'crown'].includes(currentRoom.game)) gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom));
         else gameMod.initGame(currentRoom.state, totalPlayers);
         if (currentRoom.game === 'heartcards') broadcastCommon(currentRoom);
       }

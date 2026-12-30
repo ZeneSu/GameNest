@@ -156,7 +156,7 @@
       return `<label class="adv-roster-row">${badge(i)}${nameInput(i, value, role)}</label>`;
     }).join('') : '';
     return `<label class="adv-field"><span>玩法</span><select id="count">${opts}</select></label>${size}
-      <div class="adv-mode-info"><p>${MODES[playDraft].blurb}</p></div>${fields}`;
+      <div class="adv-mode-info"><p>${mapDraft === 'clash' ? Adventure.clashTeamText(targetCount, playDraft) : MODES[playDraft].blurb}</p></div>${fields}`;
   }
 
   let seat = 0;
@@ -327,7 +327,7 @@
       <h1>选择地图和强度</h1>
       ${modeLine}
       <div class="adv-map-picks" role="group" aria-label="地图">${picks}</div>
-      <p class="adv-map-blurb">${chosen.blurb}</p>
+      <p class="adv-map-blurb">${chosen.blurb}${chosen.mode === 'clash' ? ' ' + Adventure.clashTeamText(view.players.length, view.play, view.players) : ''}</p>
       <label class="adv-field"><span>强度</span><select id="level">${levels.slice(0, view.maxLevel ?? 3).map((title, i) =>
         `<option value="${i + 1}"${levelDraft === i + 1 ? ' selected' : ''}>L${i + 1} · ${title}</option>`
       ).join('')}</select></label>
@@ -944,10 +944,19 @@
     if (!box) return;
     const active = view.phase === 'setup' && !view.level ? mapDraft : view.phase === 'lobby' ? mapDraft : M.id;
     const play = view.phase === 'lobby' ? playDraft : view.play || playDraft;
-    if (rulesFor === active + play) return;
-    rulesFor = active + play;
     const map = Adventure.maps.find(m => m.id === active) || M;
-    const own = [[MODES[play].name, MODES[play].rules], ...map.rules].map(([k, v]) => `<li><strong>${k}</strong>：${v}</li>`).join('');
+    const teamText = map.mode === 'clash'
+      ? Adventure.clashTeamText(view.phase === 'lobby' ? targetCount : view.players.length, play, view.players)
+      : '';
+    const rulesKey = active + ':' + play + ':' + teamText;
+    if (rulesFor === rulesKey) return;
+    rulesFor = rulesKey;
+    // Clash has its own team rules, which supersede the generic mode summary
+    // ('party' usually plays individually). Display this round's camps only.
+    const ownRules = teamText
+      ? map.rules.map(([k, v]) => [k, k === '分队' ? teamText : v])
+      : [[MODES[play].name, MODES[play].rules], ...map.rules];
+    const own = ownRules.map(([k, v]) => `<li><strong>${k}</strong>：${v}</li>`).join('');
     const chaseInfo = Adventure.chaseSpec(map);
     const shared = map.mode === 'escape'
       ? [['任务', `完成任务自己前进；挑战和追击会让你 +${chaseInfo.self} 格、对手后退 ${chaseInfo.foeBack} 格。`]]

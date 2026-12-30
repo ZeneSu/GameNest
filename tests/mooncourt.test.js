@@ -196,6 +196,8 @@ test('live rooms isolate hands on reconnect, reject stale moves and block specta
     const king = views[0].state.king;
     assert.equal(views[king].state.hand.length, 3);
     assert.equal(views[1 - king].state.hand, undefined);
+    assert.deepEqual(views[king].state.customModes, ['roles', 'opposite', 'rest', 'all']);
+    assert.equal(views[1 - king].state.customModes, undefined);
     const tokens = [created.resumeToken, joined.resumeToken];
     const draft = { action: 'custom', revision: views[king].state.revision, mode: 'all', title: '暗号', text: '{全员} 拍手' };
     await request([host, guest][king], 'game_move', draft, 'game_state');
@@ -593,4 +595,63 @@ test('single replacement King game uses the original lobby cover and board link'
   assert.doesNotMatch(switches, /id: 'crown'/);
   assert.match(switches, /id: 'mooncourt', name: '国王游戏'/);
   assert.match(readFileSync('public/mooncourt.html', 'utf8'), /<title>国王游戏/);
+});
+
+test('custom decree template options reflect this table without exposing seat preferences', () => {
+  const source = ['mooncourt-seats', 'renderers/mooncourt']
+    .map(file => readFileSync('public/js/' + file + '.js', 'utf8')).join('\n');
+  const custom = { mode: 'opposite', title: '测试敕令', text: '{A} 和 {B} 拍手' };
+  for (const shared of [false, true]) {
+    for (const [mode, sexes, opposite] of [
+      ['couple', ['any', 'any'], false],
+      ['couple', ['m', 'm'], false],
+      ['couple', ['m', 'any'], false],
+      ['couple', ['m', 'f'], true],
+      ['swap', ['any', 'f', 'f'], false],
+      ['swap', ['any', 'm', 'f'], true],
+    ]) {
+      const state = game.createState();
+      state._options = { shared, mode };
+      game.initGame(state, sexes.length);
+      const profiles = sexes.map((sex, i) => ({ ...profile(i), sex }));
+      if (shared) move(state, 'setup', { profiles });
+      else for (const p of profiles) move(state, 'setup', { profiles: [p] });
+      deal(state);
+      if (shared) move(state, 'accept');
+      const seat = game.getCurrentActor(state);
+      if (!opposite) reject(state, 'custom', custom);
+
+      const elements = { board: {}, status: {}, freeze: {}, leave: {} };
+      let socket;
+      runInNewContext(source, {
+        window: { innerWidth: shared ? 375 : 1440, addEventListener() {} },
+        document: { getElementById: key => elements[key], addEventListener() {} },
+        localStorage: { getItem: () => '1' }, sessionStorage: { getItem: () => 'token', setItem() {} },
+        location: { search: '?room=123456' }, history: { replaceState() {} }, URLSearchParams, clearTimeout,
+        WebSocket: class { constructor() { socket = this; } },
+        PartyMode: { readMode: () => mode },
+        PartyUI: { enterRoom() {}, end() {}, syncBoardSwitch() {} },
+      });
+      const snapshot = game.playerView(state, seat);
+      socket.onmessage({ data: JSON.stringify({ type: 'room_joined', roomId: '123456', playerIndex: seat,
+        mode, players: [{ index: seat, connected: true }], options: { shared }, state: snapshot }) });
+      const html = elements.board.innerHTML;
+      const option = value => html.match(new RegExp('<option value="' + value + '"[^>]*>[^<]*</option>'))?.[0];
+      assert.equal(/disabled/.test(option('opposite')), !opposite, JSON.stringify({ shared, mode, sexes }));
+      assert.equal(html.includes('异性对席需要'), !opposite);
+      for (const value of ['roles', 'rest', 'all']) {
+        assert.ok(option(value) && !option(value).includes('disabled'));
+      }
+      assert.equal(snapshot.customModes.includes('opposite'), opposite);
+      assert.doesNotMatch(JSON.stringify(snapshot.players), /"sex"/);
+      if (!shared) {
+        const other = game.playerView(state, (seat + 1) % sexes.length);
+        assert.equal(other.customModes, undefined);
+      }
+      if (opposite) {
+        move(state, 'custom', custom);
+        assert.equal(state.phase, 'confirm');
+      }
+    }
+  }
 });

@@ -202,3 +202,126 @@ test('blank counts toward the undercover side and eliminated players cannot desc
   }
   assert.equal(state.task, null);
 });
+
+test('same-screen snapshot round-trips private roles, pending ballots, phase and revision without publishing hidden words', () => {
+  let state = start(4);
+  function restore() {
+    const before = state.roles.map((_, seat) => structuredClone(game.playerView(state, seat)));
+    const saved = JSON.parse(JSON.stringify({ state, secret: game.exportTable(state) }));
+    assert.equal(game.restoreTable(saved.state, saved.secret, {}), true);
+    state = saved.state;
+    assert.deepEqual(state.roles.map((_, seat) => game.playerView(state, seat)), before);
+    if (state.phase !== 'over') {
+      const publicText = JSON.stringify(game.playerView(state, -1));
+      for (const a of saved.secret.assignments) if (a.word) assert.ok(!publicText.includes(a.word));
+      assert.doesNotMatch(publicText, /myWord|assignments|votes/);
+    }
+  }
+  play(state, 0, 'ready');
+  restore();
+  play(state, 0, 'force');
+  play(state, 0, 'describe', { text: '它有独特的特点。' });
+  restore();
+  while (state.phase === 'describe') play(state, 0, 'force');
+  play(state, 0, 'vote', { target: 1 });
+  restore();
+  assert.deepEqual(game.getPendingActors(state), [1, 2, 3]);
+  play(state, 1, 'vote', { target: 0 });
+  play(state, 2, 'vote', { target: 1 });
+  play(state, 3, 'vote', { target: 1 });
+  restore();
+  assert.equal(state.history[0].out, 1);
+  play(state, 0, 'next');
+  restore();
+  play(state, 0, 'skip');
+  restore();
+  assert.equal(state.winner, 'civilian');
+  assert.deepEqual(game.playerView(state, -1).history[0].votes, [1, 0, 1, 1]);
+  assert.equal(game.restoreTable(structuredClone(state), { assignments: [] }), false);
+  const broken = game.exportTable(state);
+  broken.assignments[0].side = 'undercover';
+  assert.equal(game.restoreTable(structuredClone(state), broken), false);
+});
+
+test('formal departure discards both directions of pending votes, lets affected voters choose again and never tallies a departed seat', () => {
+  const state = start(4);
+  toVote(state);
+  play(state, 0, 'vote', { target: 2 });
+  play(state, 1, 'vote', { target: 0 });
+  play(state, 2, 'vote', { target: 1 });
+  const revision = state.revision;
+  assert.equal(game.onPlayerLeft(state, 2), true);
+  assert.ok(state.revision > revision);
+  assert.deepEqual(state.alive, [true, true, false, true]);
+  assert.deepEqual(state.departed, [false, false, true, false]);
+  assert.deepEqual(state.submitted, [false, true, false, false]);
+  assert.deepEqual(game.getPendingActors(state), [0, 3]);
+  assert.equal(state.eliminated[2], null, 'departure does not disclose a hidden role');
+  assert.equal(Object.hasOwn(game.playerView(state, 2), 'myWord'), false);
+  assert.equal(move(state, 0, 'vote', { target: 2 }), 'g_invalid_action');
+  assert.equal(move(state, 2, 'vote', { target: 1 }), 'g_invalid_action');
+  play(state, 0, 'vote', { target: 1 });
+  play(state, 3, 'vote', { target: 1 });
+  assert.deepEqual(state.history[0].counts, [1, 2, null, 0]);
+  assert.equal(state.history[0].out, 1);
+  play(state, 0, 'next');
+  assert.deepEqual([state.task.seat, state.task.partner], [1, 0]);
+  play(state, 0, 'skip');
+  assert.equal(state.winner, 'civilian');
+  assert.equal(game.playerView(state, -1).assignments[2], null);
+  assert.deepEqual(game.playerView(state, -1).history[0].votes, [1, 0, null, 1]);
+});
+
+test('leaving a three-person table aborts without declaring a winner or disclosing assignments', () => {
+  const state = start(3);
+  toVote(state);
+  play(state, 0, 'vote', { target: 1 });
+  assert.equal(game.onPlayerLeft(state, 1), true);
+  assert.equal(state.phase, 'over');
+  assert.equal(state.winner, -1);
+  assert.equal(state.task, null);
+  assert.deepEqual(game.getPendingActors(state), []);
+  assert.equal(Object.hasOwn(game.playerView(state, -1), 'assignments'), false);
+  assert.equal(move(state, 0, 'force'), 'g_invalid_action');
+});
+
+test('confirmation, description, reveal and task transitions do not wait for departed players or create departed tasks', () => {
+  const state = start(4);
+  for (const i of [0, 1, 3]) play(state, i, 'ready');
+  assert.equal(game.onPlayerLeft(state, 2), true);
+  assert.equal(state.phase, 'describe');
+  assert.equal(state.speaker, 0);
+  // First departure of a living speaker from a larger table skips to the next surviving seat.
+  const described = start(5);
+  play(described, 0, 'force');
+  assert.equal(game.onPlayerLeft(described, 0), true);
+  assert.equal(described.speaker, 1);
+  assert.equal(move(described, 0, 'describe', { text: '它有独特的特点。' }), 'g_invalid_action');
+  play(described, 1, 'force', {}, true);
+  assert.equal(described.speaker, 2);
+
+  const settled = start(5);
+  toVote(settled);
+  [1, 0, 1, 1, 1].forEach((target, seat) => play(settled, seat, 'vote', { target }));
+  assert.equal(settled.phase, 'reveal');
+  assert.equal(game.onPlayerLeft(settled, 0), true); // the first voter of out leaves
+  play(settled, 2, 'next', {}, true);
+  assert.equal(settled.task.seat, 1);
+  assert.equal(settled.task.partner, 2);
+  assert.equal(game.onPlayerLeft(settled, 1), true); // already-eliminated task actor leaves
+  assert.equal(settled.phase, 'over');
+  assert.equal(settled.winner, 'civilian');
+  assert.equal(settled.task, null);
+  assert.equal(settled.log.at(-1).outcome, 'left');
+});
+
+test('a safety cap redeal retains departed seats and valid remaining role configuration', () => {
+  const state = start(6, { undercover: 2, blank: true }, {}, 'heavy', max => max - 1);
+  assert.equal(game.onPlayerLeft(state, 5), true);
+  assert.equal(game.limit(state, 'light'), true);
+  assert.equal(state.phase, 'deal');
+  assert.equal(state.departed[5], true);
+  assert.equal(state.alive[5], false);
+  assert.equal(Object.hasOwn(game.playerView(state, 5), 'myWord'), false);
+  assert.deepEqual(game.getPendingActors(state), [0, 1, 2, 3, 4]);
+});

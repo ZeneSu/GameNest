@@ -2,7 +2,7 @@
   const local = document.getElementById('coupleUndercoverLocal');
   const sides = { undercover: '卧底', civilian: '平民', blank: '白板' };
   const phases = { deal: '确认词语', describe: '依次描述', vote: '私密投票', reveal: '揭晓票数', task: '谢幕任务', over: '终局' };
-  const statuses = { complete: '已完成', skip: '已跳过', cap: '强度下调，已取消' };
+  const statuses = { complete: '已完成', skip: '已跳过', cap: '强度下调，已取消', left: '玩家离场，已取消' };
   const rules = `3–6 人，2 人不能开局。默认 1 名卧底，5–6 人可选 2 名。4 人起可加 1 名白板，两名卧底同时加白板需 6 人。白板无词，和卧底同阵营。每人按座位顺序说一句，最多 80 字，不能直接写出词库原词。
     存活玩家各投一票，不能投自己。最高票只有一人时该玩家出局并公开身份，平票或全员弃票时无人出局。卧底和白板都出局则平民胜。剩余总人数不超过存活的卧底与白板人数加一时，卧底方胜。
     出局者邀请投给自己的座位最靠前的一位完成谢幕任务。终局由败方各抽一张任务卡，搭档为按座位顺序数的下一位存活玩家。先征得对方同意，双方都可以跳过，房主也可代为跳过。
@@ -18,6 +18,7 @@
   let root = local;
   let names, table, view, settings, cap, me;
   let masked = false;
+  let restoredPublic = false;
   let wordVisible = false;
   let skipped = false;
   let safety = null;
@@ -42,6 +43,48 @@
     const online = !local && (safety?.mode || window.roomCommon?.mode);
     if (online === 'couple' || online === 'swap') return online;
     return typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
+  }
+
+  // Hidden words and pending ballots stay within this same-device tab. Never
+  // persist the currently opened word card or a user's handoff confirmation.
+  const saveKey = () => 'coupleundercover.local.' + currentMode() + '.v1';
+
+  function save() {
+    if (!local || !table) return;
+    try {
+      sessionStorage.setItem(saveKey(), JSON.stringify({
+        version: 1, names, table, secret: CoupleUndercover.exportTable(table),
+        frozen, skipped, clueDraft, clueDraftKey,
+      }));
+    } catch {} // play normally when storage is unavailable
+  }
+
+  function restore() {
+    const fresh = PartyUI.consumeFreshLocal?.();
+    try {
+      if (fresh) sessionStorage.removeItem(saveKey());
+      const saved = fresh ? null : JSON.parse(sessionStorage.getItem(saveKey()) || 'null');
+      if (saved?.version === 1 && saved.table?._mode === currentMode() &&
+          Array.isArray(saved.names) && saved.names.length === saved.table.roles?.length &&
+          saved.names.every(name => typeof name === 'string' && name.length > 0 && name.length <= 12) &&
+          CoupleUndercover.restoreTable(saved.table, saved.secret, drawKey)) {
+        table = saved.table;
+        names = saved.names.slice();
+        settings = { ...saved.secret.settings };
+        cap = table.cap;
+        frozen = saved.frozen === true;
+        skipped = saved.skipped === true;
+        const draftKey = `${table.round}:${table.speaker}:${table.revision}`;
+        if (table.phase === 'describe' && saved.clueDraftKey === draftKey &&
+            typeof saved.clueDraft === 'string' && saved.clueDraft.length <= 160) {
+          clueDraft = saved.clueDraft;
+          clueDraftKey = draftKey;
+        }
+        return refresh(true);
+      }
+      sessionStorage.removeItem(saveKey());
+    } catch {}
+    setup();
   }
 
   function setup() {
@@ -98,16 +141,23 @@
 
   function start() {
     skipped = false;
+    frozen = false;
+    clueDraft = '';
+    clueDraftKey = '';
     table = { _mode: currentMode() };
     CoupleUndercover.initGame(table, names.length, cap, settings, drawKey, undefined, currentMode());
     refresh();
   }
 
-  function refresh() {
+  function refresh(restoring = false) {
     view = CoupleUndercover.playerView(table);
     me = CoupleUndercover.getPendingActors(table)[0] ?? -1;
     masked = me !== -1;
+    // A public reveal/task/final settlement restored from storage is also
+    // gated by a deliberate confirmation, including the final role reveal.
+    restoredPublic = restoring && me === -1;
     wordVisible = false;
+    save();
     render(true);
   }
 
@@ -123,7 +173,7 @@
 
   function roster() {
     return `<div class="gc-seats">${view.alive.map((on, seat) => {
-      const status = !on ? '出局 · ' + sides[view.eliminated[seat]] :
+      const status = view.departed?.[seat] ? '已离场' : !on ? '出局 · ' + sides[view.eliminated[seat]] :
         view.phase === 'deal' ? (view.submitted[seat] ? '已确认' : '待确认') :
         view.phase === 'vote' ? (view.submitted[seat] ? '已投票' : '待投票') :
         seat === view.speaker ? '正在描述' : '存活';
@@ -161,7 +211,7 @@
     const tier = { light: '轻', medium: '中', heavy: '重' }[level];
     return `<section class="gc-focus">
       <h3>${view.phase === 'over' ? '终局任务' : '出局谢幕任务'} · ${tier}</h3>
-      <p>${name(seat)} · ${action}${name(partner)}的${part}。</p>
+      <p>${name(seat)} · ${escape(action)}${name(partner)}的${escape(part)}。</p>
       <p>征得双方同意后进行，任一方都可以跳过。</p>
       ${local || me === seat ? '<button data-action="complete">确认完成</button>' : ''}
       ${host || me === seat || me === partner ? '<button data-action="skip">跳过任务</button>' : ''}
@@ -193,10 +243,12 @@
       controls = review(view.history.at(-1)) +
         (host ? '<button class="gc-gold" data-action="next">继续结算本轮</button>' : '<p>等待房主继续本轮结算。</p>');
     } else if (phase === 'over') {
-      controls = `<h2>${sides[view.winner]}方获胜</h2>${taskCard(host)}
+      controls = view.winner === -1 ? '<h2>人数不足，本局中止</h2><p>本局不计胜负，请返回房间等待或重新开局。</p>' :
+        `<h2>${sides[view.winner]}方获胜</h2>${taskCard(host)}
         ${view.task ? '' : '<button class="gc-gold" data-ui="again">再来一局</button>'}
-        <h3>全员身份与词语</h3><ul class="cu-review">${view.assignments.map(({ side, word }, seat) =>
-          `<li>${name(seat)} · ${sides[side]} · ${word === null ? '无词' : escape(word)}</li>`).join('')}</ul>
+        <h3>全员身份与词语</h3><ul class="cu-review">${view.assignments.map((assignment, seat) =>
+          assignment ? `<li>${name(seat)} · ${sides[assignment.side]} · ${assignment.word === null ? '无词' : escape(assignment.word)}</li>`
+            : `<li>${name(seat)} · 已离场</li>`).join('')}</ul>
         <h3>逐轮回顾</h3>${view.history.map(review).join('')}`;
     } else controls = taskCard(host);
     const forcing = { deal: '跳过尚未确认的座位', describe: '跳过本次描述', vote: '未提交按弃票，立即揭晓' }[phase];
@@ -233,7 +285,10 @@
     const host = !!local || !!safety?.host;
     let content;
     if (frozen) content = '<h2 tabindex="-1" data-stage>全桌已暂停</h2>';
-    else if (masked) {
+    else if (local && restoredPublic) {
+      content = `<h2 tabindex="-1" data-stage>对局已恢复</h2>
+        <p>第 ${view.round} 轮 · ${phases[view.phase]}</p><button class="gc-gold" data-ui="resume-view">确认继续</button>`;
+    } else if (masked) {
       const force = { deal: '跳过尚未确认的座位', describe: '跳过本次描述', vote: '未提交按弃票，立即揭晓' }[view.phase];
       content = `<h2 class="party-handoff" tabindex="-1" data-stage>
         ${PartyUI.avatar(me, names[me], window.gamePlayers)}
@@ -241,7 +296,7 @@
         <button class="gc-gold" data-ui="show">本人确认接手</button>
         <button data-action="force">${force}</button>`;
     } else content = board(host);
-    root.innerHTML = `<section class="gc cu ${local && (masked || frozen) ? 'gc-mask' : ''}"><div>${content}
+    root.innerHTML = `<section class="gc cu ${local && (masked || frozen || restoredPublic) ? 'gc-mask' : ''}"><div>${content}
       <div class="cu-controls">
         ${local ? `<button data-ui="freeze">${frozen ? '解除暂停' : '暂停一下'}</button>` : ''}
         <button data-ui="leave">返回大厅</button>
@@ -249,7 +304,7 @@
     const form = root.querySelector('.cu-description');
     if (form) {
       const clueField = form.elements?.clue;
-      if (clueField) clueField.oninput = () => { clueDraft = clueField.value; };
+      if (clueField) clueField.oninput = () => { clueDraft = clueField.value; save(); };
       form.onsubmit = event => {
         event.preventDefault();
         clueDraft = form.elements.clue.value;
@@ -274,6 +329,7 @@
           return;
         }
         if (ui === 'next-task') skipped = false;
+        if (ui === 'resume-view') restoredPublic = false;
         if (ui === 'show') {
           masked = false;
           view = CoupleUndercover.playerView(table, me);
@@ -283,6 +339,7 @@
           wordVisible = false;
           view = CoupleUndercover.playerView(table);
         }
+        save();
         render(true);
       };
     });
@@ -302,7 +359,7 @@
   window.addEventListener('blur', conceal);
   window.addEventListener('pagehide', conceal);
   document.addEventListener('visibilitychange', () => { if (document.hidden) conceal(); });
-  if (local) setup();
+  if (local) restore();
   else {
     window.gameRenderers = window.gameRenderers || new Map();
     window.gameRenderers.set('coupleundercover', {

@@ -89,6 +89,22 @@ const Adventure = (() => {
     if (state.play === 'quad') return i % 2;
     return i % 2;
   }
+  // Describe the same resolved camps used by placePlayers; before the map is
+  // locked in, use sideOf to preview the chosen count and play mode.
+  function clashTeamText(count, play, players = []) {
+    const camps = [[], []];
+    for (let i = 0; i < count; i++) {
+      const team = players[i]?.team;
+      const side = team === 0 || team === 1 ? team : sideOf({ play }, i);
+      camps[side].push(i + 1);
+    }
+    const label = team => (team ? 'B 队：' : 'A 队：') + camps[team].join('、') + ' 号';
+    const small = camps[0].length < camps[1].length ? 0 : 1;
+    const balance = count % 2 === 1 && camps[0].length !== camps[1].length
+      ? `人数较少的${small ? 'B' : 'A'} 队每次掷骰额外前进 ${underdogSteps(count, 'clash')} 步。` : '';
+    return `${label(0)}（左上出发）；${label(1)}（右下出发）。${balance}`;
+  }
+  const underdogSteps = (count, mode) => count === 3 && mode === 'clash' ? 2 : count === 3 ? 0 : 1;
   const slotsFor = n => M.seats[n] || Array.from({ length: n }, (_, i) => i % 4);
 
   function placePlayers(state) {
@@ -758,7 +774,7 @@ const Adventure = (() => {
     if (state.teams && n % 2 === 1 && M.mode !== 'escape') {
       const mine = matesOf(state, seat).length + 1;
       if (mine * 2 < n) {
-        const extra = n === 3 && M.mode === 'clash' ? 2 : n === 3 ? 0 : 1;
+        const extra = underdogSteps(n, M.mode);
         if (extra) {
         steps += extra;
         state.pace += ' · 孤军 +' + extra + ' 步';
@@ -2266,7 +2282,7 @@ const Adventure = (() => {
   return {
     createState, initGame, handleMove, expireVote, lowerLevel, playerView, cards, BOOST_COST, WHEEL, HANDS, ITEMS,
     seatsFor, maps: mapLib.list, mapOf, DEFAULT_MAP, doorOpen, MODES, modeFor,
-    chaseSpec, companionText,
+    chaseSpec, companionText, clashTeamText,
     rewardOf: state => { bind(state); return rewardOf(state); },
     allied: (state, a, b) => { bind(state); return allied(state, a, b); },
     track: base.cells.map(cell => cell.type), board: base.cells, GOAL: base.goal,

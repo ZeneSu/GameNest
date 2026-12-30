@@ -241,10 +241,14 @@
       const draft = sameDecreeRound() ? decreeDraft : null;
       const modes = [['roles', '双人 {A} {B}'], ['opposite', '异性对席 {A} {B}'],
         ['rest', '主角 {A} 和 {其余}'], ['all', '{全员}']];
+      const available = new Set(view.customModes || ['roles', 'rest', 'all']);
+      const selected = available.has(draft?.mode) ? draft.mode : 'roles';
+      const oppositeAvailable = available.has('opposite');
       return `<h2>王室敕令</h2>${cards(view.hand, 'choose')}
         <details ${draft ? 'open' : ''}><summary>自拟任务</summary>
-          <select id="custom-mode">${modes.map(([value, label]) =>
-            `<option value="${value}" ${draft?.mode === value ? 'selected' : ''}>${label}</option>`).join('')}</select>
+          <select id="custom-mode" aria-label="自拟任务模板"${oppositeAvailable ? '' : ' aria-describedby="custom-mode-hint"'}>${modes.map(([value, label]) =>
+            `<option value="${value}" ${selected === value ? 'selected' : ''}${available.has(value) ? '' : ' disabled'}>${label}${available.has(value) ? '' : '（不可用）'}</option>`).join('')}</select>
+          ${oppositeAvailable ? '' : '<p id="custom-mode-hint" class="hint">异性对席需要至少一位对席偏好选“男生”、一位选“女生”的玩家；当前座位不满足。</p>'}
           <input id="title" placeholder="题名" maxlength="16" value="${escape(draft?.title ?? '')}">
           <textarea id="text" placeholder="请写入上方所有角色标记" maxlength="180">${escape(draft?.text ?? '')}</textarea>
           ${button('custom', '预览敕令')}</details>
