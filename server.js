@@ -78,7 +78,7 @@ const gamesDir = path.join(__dirname, 'games');
 // If this server boots with registries disabled, a specific module load is the culprit.
 if (!process.env.ANDROID_SKIP_REGISTRY_LOAD) {
   fs.readdirSync(gamesDir).forEach(file => {
-    if (file.endsWith('.js')) {
+    if (file.endsWith('.js') && file !== 'crown.js') {
       logStep('[android-node] loading game module: ' + file);
       const mod = require(path.join(gamesDir, file));
       // Skip data/support files (e.g. drawguess-words.js word lists) that don't
@@ -131,6 +131,9 @@ app.get('/party-limits.js', (req, res) => {
 });
 app.get('/truthdare.json', (req, res) => res.sendFile(path.join(__dirname, 'games', 'truthdare.json')));
 app.get('/healthz', (req, res) => res.sendStatus(200));
+// An old bookmark now opens the replacement game. Do not reuse a legacy seat token or room ID.
+app.get('/crown.html', (req, res) => res.redirect(302, '/mooncourt.html' +
+  (PartyMode.isValid(req.query.mode) ? '?mode=' + req.query.mode : '')));
 // gzip text-based assets (HTML/CSS/JSON/JS). PNG/JPG/WebP are already compressed
 // so the filter skips them to save CPU on every request.
 const compression = require('compression');
@@ -670,6 +673,10 @@ function roomPlayersList(room) {
       ready: room.readyPlayers.has(info.index),
       isHost,
       connected: client.readyState === 1,
+      ...(room.game === 'mooncourt' && room.phase === 'playing' && info.disconnectedAt &&
+        Number.isFinite(info._disconnectUntil) && {
+          rejoinMs: Math.max(0, info._disconnectUntil - Date.now()),
+        }),
     });
   }
   if (room.bots) {
@@ -1595,6 +1602,7 @@ function broadcastSeatChange(room, info, hostChanged = false) {
 
 function armSeatTimer(room, ws, info, ms) {
   if (info._disconnectTimer) clearTimeout(info._disconnectTimer);
+  info._disconnectUntil = Date.now() + ms;
   info._disconnectTimer = setTimeout(() => expireSeat(room, room._roomId, ws, info), ms);
 }
 
@@ -1680,7 +1688,8 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
     const dropped = wasRunning && typeof gameMod.onPlayerLeft === 'function';
     if (dropped) {
       if (room.game === 'pairquiz') room.state.light = common.effectiveCap(room) === 'light';
-      gameMod.onPlayerLeft(room.state, info.index);
+      if (room.game === 'mooncourt') gameMod.onPlayerLeft(room.state, info.index, gaveUp);
+      else gameMod.onPlayerLeft(room.state, info.index);
     }
     const skipped = room.phase === 'playing' && skipDisconnectedTurn(room);
     broadcastSeatChange(room, info, hostLeft && ['crown', 'posedice', 'lovedice'].includes(room.game));

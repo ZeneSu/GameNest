@@ -145,8 +145,8 @@ function makeInteractiveContainer() {
   };
 }
 
-test('preserves 21 launched games, dual couple/swap modes, and pairquiz question counts', () => {
-  assert.equal(LAUNCHED_GAMES.size, 21);
+test('preserves 20 launched games, dual couple/swap modes, and pairquiz question counts', () => {
+  assert.equal(LAUNCHED_GAMES.size, 20);
   const indexHtml = fs.readFileSync(path.join(rootDir, 'public/index.html'), 'utf8');
   assert.match(indexHtml, /data-mode="couple"/);
   assert.match(indexHtml, /data-mode="swap"/);

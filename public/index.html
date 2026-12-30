@@ -206,22 +206,21 @@ const __allGames = [
   window.gameCatalog.byId('adventure'),
   window.gameCatalog.byId('lovedice'),
   window.gameCatalog.byId('posedice'),
-  window.gameCatalog.byId('desireauction'),
-  window.gameCatalog.byId('couplemono'),
+  window.gameCatalog.byId('mooncourt'),
   window.gameCatalog.byId('ghostcard'),
-  window.gameCatalog.byId('crown'),
+  window.gameCatalog.byId('coupleundercover'),
+  window.gameCatalog.byId('desireauction'),
   window.gameCatalog.byId('peachslots'),
   window.gameCatalog.byId('truthdare'),
   window.gameCatalog.byId('partywheel'),
   window.gameCatalog.byId('couplebomb'),
   window.gameCatalog.byId('couplequiz'),
-  window.gameCatalog.byId('coupleundercover'),
+  window.gameCatalog.byId('couplemono'),
   window.gameCatalog.byId('heartcards'),
   window.gameCatalog.byId('pairquiz'),
   window.gameCatalog.byId('permission'),
   window.gameCatalog.byId('ledgeraffair'),
   window.gameCatalog.byId('redline'),
-  window.gameCatalog.byId('mooncourt'),
   window.gameCatalog.byId('greenhat')
 ];
 const __allFeatured = [];
@@ -229,7 +228,7 @@ const __allFeatured = [];
 const __SOLO_GAMES = new Set(window.SOLO_GAMES || []);
 const __OFFLINE_HIDDEN = new Set(['werewolf']);
 function playable(g) {
-  if (!__isMobileData || ['truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'mooncourt', 'greenhat'].includes(g.id)) return true;
+  if (!__isMobileData || ['truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'partywheel', 'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'mooncourt', 'greenhat'].includes(g.id)) return true;
   if (__OFFLINE_HIDDEN.has(g.id)) return false;
   return g.supportsAI !== false || __SOLO_GAMES.has(g.id);
 }

@@ -160,7 +160,7 @@ const PartyUI = (() => {
     { id: 'desireauction', name: '欲望拍卖' },
     { id: 'couplemono', name: '大富翁' },
     { id: 'ghostcard', name: '抽鬼牌' },
-    { id: 'crown', name: '国王游戏' },
+    { id: 'mooncourt', name: '国王游戏' },
     { id: 'peachslots', name: '桃色老虎机' },
     { id: 'truthdare', name: '真心话大冒险' },
     { id: 'partywheel', name: '幸运轮盘' },
@@ -171,7 +171,6 @@ const PartyUI = (() => {
     { id: 'pairquiz', name: '配对问答' },
     { id: 'permission', name: '授权指令' },
     { id: 'ledgeraffair', name: '密室帐本' },
-    { id: 'mooncourt', name: '国王庭院' },
     { id: 'redline', name: '红线口供' },
     { id: 'greenhat', name: '心动试探' },
   ];

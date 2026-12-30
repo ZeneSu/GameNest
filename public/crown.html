@@ -1,27 +1,11 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>国王游戏 · 烛光小聚</title>
-  <script src="/js/theme.js"></script>
-  <link rel="stylesheet" href="/crown.css">
-<link rel="stylesheet" href="/party-ui.css">
-<script src="/js/ui/avatar.js"></script>
-<script src="/js/party-mode.js"></script>
-<script src="/js/party-ui.js"></script>
+<head><meta charset="utf-8"><title>国王游戏已升级</title>
+  <meta http-equiv="refresh" content="0;url=/mooncourt.html">
+  <script>
+    const mode = new URLSearchParams(location.search).get('mode');
+    location.replace('/mooncourt.html' + (['couple', 'swap'].includes(mode) ? '?mode=' + mode : ''));
+  </script>
 </head>
-<body class="royal-local">
-  <nav><a href="/">‹ 返回大厅</a><button id="royalFreeze" hidden>暂停一下</button></nav>
-  <main id="royalLocal"></main>
-  <dialog id="royalPause">
-    <h2>全桌已暂停</h2>
-    <p>确认所有人都愿意后再继续。</p>
-    <form method="dialog"><button>解除暂停</button></form>
-  </dialog>
-  <script src="/js/party-roles.js"></script>
-  <script src="/js/party-freeze.js"></script>
-  <script src="/js/crown.js"></script>
-  <script src="/js/renderers/crown.js"></script>
-</body>
+<body><a href="/mooncourt.html">进入新版国王游戏</a></body>
 </html>

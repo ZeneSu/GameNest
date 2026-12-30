@@ -876,124 +876,22 @@ test('lovedice only sends own cup until reveal, resumes and enforces room Freeze
   });
 });
 
-test('crown shrinks four seats to three after host departure without losing ready players', async () => {
+test('legacy crown rooms are retired and old links open the replacement', async () => {
   await withServer('server.js', async () => {
     const host = await client();
-    const { roomId } = await requestRoom(host, 'crown');
-    host.send({ type: 'common:set_count', data: { count: '4' } });
-    const peers = [];
-    for (const name of ['甲', '乙', '丙']) {
-      const peer = await client();
-      peers.push(peer);
-      peer.send({ type: 'join_room', data: { roomId, name } });
-      await waitForMessage(peer, 'room_joined');
-    }
-    const last = peers[2];
-    last.msgs.length = 0;
-    last.send({ type: 'player_ready' });
-    const before = (await waitForMessage(last, 'room_update')).players.slice(1);
-    assert.equal(before[2].ready, true);
-    host.send({ type: 'leave_room', data: { release: true } });
-    const { hostIndex } = await waitForMessage(last, 'host_changed');
-    const successor = peers[hostIndex];
-    for (const [index, peer] of peers.entries()) {
-      assert.equal((await waitForMessage(peer, 'player_index_updated')).playerIndex, index);
-      const leftMsg = await waitForMessage(peer, 'player_left');
-      assert.equal(leftMsg.hostChanged, true);
-      assert.deepEqual(leftMsg.players.map(p => p.index), [0, 1, 2]);
-    }
-    successor.send({ type: 'start_game' });
-    assert.equal((await waitForMessage(successor, 'error')).message, errors.lovedice_count);
-    successor.send({ type: 'common:set_count', data: { count: '3' } });
-    for (const peer of peers) {
-      const signal = AbortSignal.timeout(3000);
-      while (!peer.msgs.some(m => m.common?.target === 3)) await once(peer.ws, 'message', { signal });
-      const { players, common } = peer.msgs.find(m => m.common?.target === 3);
-      assert.equal(common.host, peer === successor);
-      assert.deepEqual(common.seats.map(p => p.index), [0, 1, 2]);
-      assert.deepEqual(players, before.map((p, i) => ({ ...p, index: i, isHost: peers[i] === successor })));
-    }
-    successor.msgs.length = 0;
-    successor.send({ type: 'start_game' });
-    assert.equal((await waitForMessage(successor, 'error')).message, errors.all_ready_required);
-    for (const peer of peers) {
-      if (peer === successor || peer === last) continue;
-      peer.msgs.length = 0;
-      peer.send({ type: 'player_ready' });
-      await waitForMessage(peer, 'room_update');
-    }
-    successor.send({ type: 'start_game' });
-    for (const peer of peers) {
-      const { state } = await waitForMessage(peer, 'game_started');
-      assert.equal(state.roles.length, 3);
-      assert.ok(state.mine);
-    }
-    for (const peer of [host, ...peers]) peer.ws.close();
-  });
-});
-
-test('crown six-digit rooms keep draws private across moves, Freeze and reconnect', async () => {
-  await withServer('server.js', async () => {
-    const host = await client();
-    const guest = await client();
-    const { roomId } = await requestRoom(host, 'crown');
-    assert.match(roomId, /^\d{6}$/);
-    host.send({ type: 'start_game' });
-    assert.equal((await waitForMessage(host, 'error')).message, errors.lovedice_count);
-    host.send({ type: 'common:set_count', data: { count: '2' } });
-    await waitForMessage(host, 'common:snapshot');
-    guest.send({ type: 'join_room', data: { roomId } });
-    const { resumeToken } = await waitForMessage(guest, 'room_joined');
-    guest.msgs.length = 0;
-    guest.send({ type: 'player_ready' });
-    await waitForMessage(guest, 'room_update');
-    host.send({ type: 'start_game' });
-    const messages = await Promise.all([host, guest].map(peer => waitForMessage(peer, 'game_started')));
-    const publicPart = ({ state: { mine, ...shared }, ...rest }) => ({ ...rest, state: shared });
-    assert.deepEqual(publicPart(messages[0]), publicPart(messages[1]));
-    assert.doesNotMatch(JSON.stringify(publicPart(messages[0])), /king|crowned|number|currentPlayer/i);
-    assert.equal(messages.filter(m => m.state.mine.crowned).length, 1);
-    assert.ok(messages.every(m => !m.yourTurn));
-    guest.ws.close();
-    await once(guest.ws, 'close');
-    const resumed = await client();
-    resumed.send({ type: 'join_room', data: { roomId, resumeToken, playerIndex: 0 } });
-    assert.deepEqual((await waitForMessage(resumed, 'room_joined')).state, messages[1].state);
-    const late = await client();
-    late.send({ type: 'join_room', data: { roomId, resumeToken: 'wrong' } });
-    assert.equal((await waitForMessage(late, 'error')).message, errors.game_started);
-    const peers = [host, resumed];
-    const king = peers[messages.findIndex(m => m.state.mine.crowned)];
-    const other = peers.find(p => p !== king);
-    const data = { action: 'issue', id: 'light0', a: 1, b: 2, revision: messages[0].state.revision };
-    const send = (peer, move) => peer.send({ type: 'game_move', data: move });
-    other.msgs.length = 0;
-    send(other, { ...data, crowned: true });
-    assert.equal((await waitForMessage(other, 'error')).code, 'g_invalid_action');
-    async function freeze(value) {
-      king.msgs.length = 0;
-      other.send({ type: value ? 'common:freeze' : 'common:unfreeze' });
-      const signal = AbortSignal.timeout(3000);
-      while (!king.msgs.some(m => m.common?.frozen === value)) await once(king.ws, 'message', { signal });
-    }
-    await freeze(true);
-    send(king, data);
-    assert.equal((await waitForMessage(king, 'common:error')).code, 'ERR_ROOM_FROZEN');
-    await freeze(false);
-    send(king, data);
-    const results = await Promise.all(peers.map(peer => waitForMessage(peer, 'game_state')));
-    assert.deepEqual(publicPart(results[0]), publicPart(results[1]));
-    assert.deepEqual(results.map(m => m.state.mine.number).sort(), [1, 2]);
-    assert.equal(results[0].state.phase, 'execute');
-    assert.doesNotMatch(JSON.stringify(publicPart(results[0])), /king|crowned|number|currentPlayer/i);
-    king.msgs.length = 0;
-    send(other, { action: 'skip', revision: results[0].state.revision });
-    const next = (await waitForMessage(king, 'game_state')).state;
-    assert.equal(next.phase, 'command');
-    assert.equal(next.round, 2);
-    assert.deepEqual(next.skippedRounds, [1]);
-    assert.equal((await waitForMessage(king, 'common:snapshot')).common.seats[peers.indexOf(other)].skipCount, 1);
-    for (const peer of [...peers, late]) peer.ws.close();
+    host.send({ type: 'create_room', data: { game: 'crown' } });
+    assert.equal((await waitForMessage(host, 'error')).message, errors.invalid_game_type);
+    const base = 'http://127.0.0.1:' + PORT;
+    const legacy = await fetch(base + '/crown.html?mode=swap&room=123456', { redirect: 'manual' });
+    assert.equal(legacy.status, 302);
+    assert.equal(legacy.headers.get('location'), '/mooncourt.html?mode=swap');
+    assert.match(await (await fetch(base + legacy.headers.get('location'))).text(), /国王游戏/);
+    const limits = await (await fetch(base + '/party-limits.js')).text();
+    assert.doesNotMatch(limits, /"crown":/);
+    assert.match(limits, /"mooncourt":/);
+    const active = await requestRoom(host, 'mooncourt');
+    assert.match(active.roomId, /^\d{6}$/);
+    host.ws.close();
   });
 });
 
@@ -1177,48 +1075,6 @@ test('posedice and lovedice continue play after 3p host leaves without draw end'
       for (const peer of peers) peer.ws.close();
     });
   }
-});
-
-test('crown compacts seats without empty gap when host leaves waiting room', async () => {
-  await withServer('server.js', async () => {
-    const host = await client();
-    const p1 = await client();
-    const p2 = await client();
-    const { roomId } = await requestRoom(host, 'crown');
-    host.send({ type: 'common:set_count', data: { count: '3' } });
-    await waitForMessage(host, 'common:snapshot');
-    for (const peer of [p1, p2]) {
-      peer.send({ type: 'join_room', data: { roomId } });
-      await waitForMessage(peer, 'room_joined');
-    }
-    await waitForMessage(p1, 'player_joined');
-    await waitForMessage(p1, 'common:snapshot');
-    p1.msgs.length = 0;
-    p2.send({ type: 'player_ready' });
-    await waitForMessage(p1, 'room_update');
-    await waitForMessage(p1, 'common:snapshot');
-    p1.msgs.length = 0;
-    p2.msgs.length = 0;
-
-    host.send({ type: 'leave_room', data: { release: true } });
-    const leftMsg = await waitForMessage(p1, 'player_left');
-    assert.deepEqual(leftMsg.players.map(p => p.index), [0, 1]);
-    assert.equal(leftMsg.players.some(p => p.isHost), true);
-    const snap = await new Promise((resolve, reject) => {
-      const check = () => {
-        const hit = p1.msgs.findLast(m => m.type === 'common:snapshot' && m.common?.seats?.length === 2);
-        if (hit) resolve(hit);
-      };
-      const timer = setTimeout(() => reject(new Error('timed out waiting for compacted common:snapshot')), 3000);
-      p1.ws.on('message', () => { check(); });
-      check();
-      p1.ws.once('close', () => clearTimeout(timer));
-    });
-    assert.deepEqual(snap.common.seats.map(s => s.index), [0, 1]);
-    // Seat 2 (now index 1) retained ready state after compaction.
-    assert.equal(leftMsg.players.find(p => p.index === 1).ready, true);
-    for (const peer of [host, p1, p2]) peer.ws.close();
-  });
 });
 
 test('lovedice enforces server-side opening bid minimums for 2, 3 and 4 players', async () => {

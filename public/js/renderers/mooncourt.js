@@ -22,6 +22,79 @@
   let options = {};
   let stopped = false;
   let concealed = false;
+  let drafts = null, editingSeat = null;
+  let decreeDraft = null;
+  const rejoinStatus = document.getElementById('rejoin-status');
+  let rejoinDeadlines = [], rejoinTimer = null;
+
+  function setRoster(players) {
+    roster = players;
+    const now = Date.now();
+    rejoinDeadlines = players.filter(p => !p.connected && Number.isFinite(p.rejoinMs))
+      .map(p => ({ index: p.index, deadline: now + p.rejoinMs }));
+  }
+
+  function updateRejoinStatus() {
+    if (!rejoinStatus) return;
+    const waiting = view && view.phase !== 'ended' && !options.shared && rejoinDeadlines.length;
+    rejoinStatus.hidden = !waiting;
+    if (!waiting) {
+      if (rejoinTimer !== null) clearInterval(rejoinTimer);
+      rejoinTimer = null;
+      rejoinStatus.textContent = '';
+      return;
+    }
+    const seconds = Math.max(0, Math.ceil((Math.min(...rejoinDeadlines.map(p => p.deadline)) - Date.now()) / 1000));
+    rejoinStatus.textContent = '离线座位重连剩余 ' + seconds + ' 秒，超时将结束本场';
+    if (rejoinTimer === null) rejoinTimer = setInterval(updateRejoinStatus, 1000);
+  }
+
+  function sameDecreeRound() {
+    return decreeDraft && view?.active && decreeDraft.room === room &&
+      decreeDraft.round === view.round && decreeDraft.king === view.king;
+  }
+
+  function rememberDecreeField(target) {
+    const field = { 'custom-mode': 'mode', title: 'title', text: 'text' }[target.id];
+    if (!field || !view?.hand || !view.active || concealed) return;
+    if (!sameDecreeRound()) decreeDraft = {
+      room, round: view.round, king: view.king, mode: 'roles', title: '', text: ''
+    };
+    decreeDraft[field] = target.value;
+  }
+  const picker = document.getElementById('avatar-picker');
+  const canEdit = i => view?.phase === 'setup' && view.active && (view.shared || i === seat);
+  function closePicker() {
+    editingSeat = null;
+    if (picker?.open) picker.close();
+  }
+  function closeDrafts() {
+    closePicker();
+    drafts = null;
+  }
+  function openPicker(i) {
+    if (!canEdit(i)) return;
+    const p = drafts[i];
+    editingSeat = i;
+    document.getElementById('avatar-title').textContent = '为 ' + (i + 1) + ' 号选择头像';
+    document.getElementById('avatar-choices').innerHTML = guests.map((name, n) =>
+      `<button type="button" data-choice="${n}" aria-pressed="${p.avatar === n}">
+        <img src="${art}face-${n}.webp" alt=""><span>${name}</span></button>`).join('');
+    picker.showModal();
+    (picker.querySelector('[aria-pressed="true"]') || picker.querySelector('[data-choice]')).focus();
+  }
+  function chooseAvatar(avatar) {
+    const i = editingSeat;
+    if (!canEdit(i) || !drafts?.[i]) return;
+    drafts[i].avatar = avatar;
+    closePicker();
+    render();
+    board.querySelector(`[data-action="avatar"][data-seat="${i}"]`)?.focus({ preventScroll: true });
+  }
+  picker?.addEventListener('click', event => {
+    const choice = event.target.closest('[data-choice]');
+    if (choice) chooseAvatar(Number(choice.dataset.choice));
+  });
 
   function send(type, data = {}) {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, data }));
@@ -59,6 +132,7 @@
 
   function court(players) {
     const narrow = window.innerWidth <= 860;
+    const dense = players.length >= 9 || (narrow && players.length >= 7);
     const king = view?.king;
     const phase = view?.phase;
     const seats = players.map(({ name, avatar }, i) => {
@@ -70,28 +144,33 @@
         style="z-index:28;--card-left:${hand.left}%;--card-top:${hand.top}%;--pile-left:50%;--pile-top:69%;--deal-delay:${180*i}ms;--card-w:${narrow ? 28 : 42}px">
         <div class="court-card-inner"><div class="court-card-back">月</div>
         <div class="court-card-face">${king === i ? '♛' : '✦'}</div></div></div>` : '';
-      return `<div class="guest ${king === i ? 'is-king' : ''} ${point.z < 12 ? 'is-back' : ''}"
-          style="left:${point.left}%;top:${point.top}%;z-index:${point.z};--guest-w:${width}px">
+      return `<div data-guest="${i}" class="guest ${king === i ? 'is-king' : ''} ${point.row === 'back' ? 'is-back' : ''}"
+          style="left:${point.left}%;top:${point.top}%;z-index:${point.z};--guest-w:${width}px;--seat-max:${point.maxWidth}%;--seat-height-max:${point.maxHeight * 280 / 398 * MoonSeats.guestArtScale(avatar)}cqh">
           ${king === i ? '<span class="guest-crown">♛</span>' : ''}
-          <img alt="" src="${art}seat-${avatar}.webp"><span class="guest-name ${king === i ? 'crowned' : ''}">${escape(name)}</span>
+          <img alt="" src="${art}seat-${avatar}.webp"><span class="guest-name ${king === i ? 'crowned' : ''}" title="${escape(name)}">${escape(name)}</span>
         </div>${card}`;
     }).join('');
     const pill = !view ? players.length + ' 位玩家入座' : `${chapters[view.chapter - 1]} · 第 ${view.round} 轮`;
-    return `<section class="court"><img class="court-art" src="${art}court.webp" alt=""><div class="court-shade"></div>
-      <h1 class="court-title"><span>♛</span>国王庭院</h1>${seats}
+    return `<section class="court${dense ? ' is-dense' : ''}"><picture>
+      <source media="(max-width: 860px)" srcset="${art}court-mobile.webp">
+      <img class="court-art" src="${art}court-hd.webp" alt="">
+    </picture><div class="court-shade"></div>
+      <h1 class="court-title"><span>♛</span>国王游戏</h1>${seats}
       <div class="stage-controls"><div class="court-pill">${pill}</div>
       ${phase === 'waiting' && view.active ? button('deal', '发牌抽国王', 'deal-button') : ''}</div></section>`;
   }
 
   function setup() {
     const rows = view.players.map((p, i) => {
-      if (!view.shared && i !== seat) return '';
-      return `<div class="seat-row"><button class="face" data-action="avatar" data-avatar="${p.avatar}" aria-label="切换头像">
-        <img alt="${guests[p.avatar]}" src="${art}face-${p.avatar}.webp"></button>
-        <input aria-label="${i+1}号昵称" placeholder="${escape(p.name)}" maxlength="12">
-        <select aria-label="${i+1}号对席偏好"><option value="any">不限</option><option value="m">男生</option><option value="f">女生</option></select></div>`;
+      if (!canEdit(i)) return '';
+      const d = drafts[i];
+      return `<div class="seat-row" data-seat="${i}"><button class="face" data-action="avatar" data-seat="${i}" aria-label="更改 ${i+1} 号头像">
+        <img alt="" src="${art}face-${d.avatar}.webp"><span aria-hidden="true">换</span></button>
+        <input aria-label="${i+1}号昵称" placeholder="${escape(p.name)}" maxlength="12" value="${escape(d.name)}">
+        <select aria-label="${i+1}号对席偏好">${[['any','不限'],['m','男生'],['f','女生']].map(([v,t]) =>
+          `<option value="${v}" ${d.sex === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`;
     }).join('');
-    return `<h2>落座庭院</h2><p class="hint">点击头像切换角色，昵称须各不相同。选择男生或女生可参与异性对席。</p>
+    return `<h2>落座庭院</h2><p class="hint">点座位头像，从 9 位庭院角色中选择。昵称须各不相同。</p>
       <div class="seat-list">${rows}</div>${button('setup', '确认入座', 'gold-btn')}`;
   }
 
@@ -103,14 +182,20 @@
 
   function decree() {
     const skip = button('skip', '跳过本轮', 'plain-btn');
-    if (view.hand) return `<h2>王室敕令</h2>${cards(view.hand, 'choose')}
-      <details><summary>自拟任务</summary>
-        <select id="custom-mode"><option value="roles">双人 {A} {B}</option><option value="opposite">异性对席 {A} {B}</option>
-        <option value="rest">主角 {A} 和 {其余}</option><option value="all">{全员}</option></select>
-        <input id="title" placeholder="题名" maxlength="16"><textarea id="text" placeholder="请写入上方所有角色标记" maxlength="180"></textarea>
-        ${button('custom', '预览敕令')}</details>
-      <details><summary>全部题库</summary>${cards(view.library, 'library')}</details>
-      <div class="actions">${button('refresh', '换一组')}${skip}</div>`;
+    if (view.hand) {
+      const draft = sameDecreeRound() ? decreeDraft : null;
+      const modes = [['roles', '双人 {A} {B}'], ['opposite', '异性对席 {A} {B}'],
+        ['rest', '主角 {A} 和 {其余}'], ['all', '{全员}']];
+      return `<h2>王室敕令</h2>${cards(view.hand, 'choose')}
+        <details ${draft ? 'open' : ''}><summary>自拟任务</summary>
+          <select id="custom-mode">${modes.map(([value, label]) =>
+            `<option value="${value}" ${draft?.mode === value ? 'selected' : ''}>${label}</option>`).join('')}</select>
+          <input id="title" placeholder="题名" maxlength="16" value="${escape(draft?.title ?? '')}">
+          <textarea id="text" placeholder="请写入上方所有角色标记" maxlength="180">${escape(draft?.text ?? '')}</textarea>
+          ${button('custom', '预览敕令')}</details>
+        <details><summary>全部题库</summary>${cards(view.library, 'library')}</details>
+        <div class="actions">${button('refresh', '换一组')}${skip}</div>`;
+    }
     if (view.phase === 'confirm') return `<h2>${escape(view.card.title)}</h2><div class="paper">${escape(view.card.text)}</div>
       <div class="actions">${button('publish', '颁布敕令', 'wine-btn')}${button('back', '重新选牌')}${skip}</div>`;
     const reel = view.phase === 'drawing' ? `<div class="name-reel"><div class="name-strip">
@@ -124,7 +209,15 @@
 
   function play(me) {
     const actor = escape(view.players[view.currentPlayer]?.name);
-    if (view.phase === 'ended') return '<h2>本场已结束</h2>' + (me.isHost ? button('restart', '返回房间') : '等待房主返回房间');
+    if (view.phase === 'ended') {
+      const reason = view.endReason;
+      const name = view.players[reason?.seat]?.name;
+      const detail = reason?.kind === 'reconnect_expired' ? '重连超时'
+        : reason?.kind === 'player_left' ? '已离开房间' : '';
+      return '<h2>本场已结束</h2>' + (detail ? '<p>' + escape(name || '一位玩家') + detail +
+        '。返回房间后可与剩余玩家重新开局。</p>' : '')
+        + (me.isHost ? button('restart', '返回房间') : '等待房主返回房间');
+    }
     if (view.phase === 'setup') return view.active ? setup() : `等待 ${actor} 入座`;
     if (view.phase === 'waiting') return `<h2>${view.active ? '点击牌堆下方发牌' : '等待 ' + actor + ' 发牌'}</h2>
       ${seat === 0 ? button('end', '结束本场') : ''}`;
@@ -133,7 +226,7 @@
     const banner = `<div class="king-line"><img class="king-face" alt="" src="${art}face-${king.avatar}.webp">♛ ${escape(king.name)}</div>`;
     if (view.phase === 'revealing') return '<h2>揭晓本轮国王</h2>' + banner;
     if (view.phase === 'ceremony' || view.phase === 'handoff' || concealed) {
-      return banner + `<h2>${chapters[view.chapter - 1]}</h2><p>${view.shared ? '请把设备交给国王，单独查看。' : '全员同意后继续。'}</p>`
+      return banner + `<h2>${chapters[view.chapter - 1]}</h2><p>${view.shared ? '请把设备交给国王，单独查看。' : '请国王先询问全桌玩家是否愿意继续，再确认查看。'}</p>`
         + (view.active ? button(concealed ? 'show' : 'accept', '我是国王，确认查看', 'gold-btn') : '等待国王');
     }
     if (!view.hand && !view.card) return banner + '国王正在挑选敕令…';
@@ -145,11 +238,17 @@
     const me = roster.find(p => p.index === seat);
     if (!me) return;
     const frozen = view?.phase === 'frozen';
+    if (!frozen && (!sameDecreeRound() || !['pick', 'confirm', 'handoff'].includes(view.phase))) decreeDraft = null;
+    updateRejoinStatus();
     freeze.hidden = !view || frozen || view.phase === 'ended';
     PartyUI.syncBoardSwitch({ socket, game: 'mooncourt', mode, playerCount: roster.length,
       isHost: me.isHost, visible: !options.shared && !frozen });
-    const offline = roster.filter(p => !p.connected).map(p => p.name).join('、');
+    const offline = roster.filter(p => !p.connected).map(p => view?.players?.[p.index]?.name || p.name).join('、');
     status.textContent = options.shared ? '同屏轮玩' : `房间 ${room} · 我是 ${seat+1} 号${offline ? ' · 离线 ' + offline : ''}`;
+    if (view?.phase === 'setup' && view.active) {
+      if (!drafts) drafts = view.players.map(p => ({ avatar: p.avatar, name: '', sex: 'any' }));
+    } else if (!frozen) closeDrafts();
+    else closePicker();
     if (frozen) {
       board.innerHTML = `<section class="side"><h2>已暂停</h2>${view.frozenBy === seat
         ? button('resume', '继续') + button('end', '安全结束') : '请等待暂停者确认'}</section>`;
@@ -161,7 +260,10 @@
     const log = view?.history?.length ? `<details><summary>庭院记录</summary>${view.history.slice().reverse().map(entry =>
       `<div class="history-entry"><small>第 ${entry.round} 轮 · ${escape(players[entry.king].name)} · ${entry.completed ? '已完成' : '已跳过'}</small>
       <p>${escape(entry.text || '')}</p></div>`).join('')}</details>` : '';
-    board.innerHTML = court(players) + `<aside class="side">${view ? play(me) : lobby(me)}${log}</aside>`;
+    const preview = drafts && view?.phase === 'setup' && view.active
+      ? players.map((p, i) => canEdit(i) ? { ...p, ...drafts[i], name: drafts[i].name.trim() || p.name } : p)
+      : players;
+    board.innerHTML = court(preview) + `<aside class="side">${view ? play(me) : lobby(me)}${log}</aside>`;
   }
 
   async function copy(value, label) {
@@ -186,7 +288,20 @@
     }
   }
 
+  board.oninput = event => {
+    rememberDecreeField(event.target);
+    const row = event.target.closest('.seat-row');
+    if (!row || !canEdit(Number(row.dataset.seat))) return;
+    const i = Number(row.dataset.seat);
+    if (event.target.matches('input')) {
+      drafts[i].name = event.target.value;
+      board.querySelector(`[data-guest="${i}"] .guest-name`).textContent = event.target.value.trim() || view.players[i].name;
+    }
+  };
   board.onchange = event => {
+    rememberDecreeField(event.target);
+    const row = event.target.closest('.seat-row');
+    if (row && canEdit(Number(row.dataset.seat)) && event.target.matches('select')) drafts[Number(row.dataset.seat)].sex = event.target.value;
     const key = event.target.dataset.option;
     if (key) send('set_option', { key, value: key === 'autoDraw' ? event.target.value === '1' : Number(event.target.value) });
   };
@@ -198,13 +313,7 @@
     const { action, id } = target.dataset;
     if (action === 'code') return copy(room, '房号');
     if (action === 'invite') return invite();
-    if (action === 'avatar') {
-      const avatar = (Number(target.dataset.avatar) + 1) % guests.length;
-      target.dataset.avatar = avatar;
-      target.firstElementChild.src = art + 'face-' + avatar + '.webp';
-      target.firstElementChild.alt = guests[avatar];
-      return;
-    }
+    if (action === 'avatar') return openPicker(Number(target.dataset.seat));
     if (action.startsWith('remove-')) return send('kick_player', { playerIndex: Number(action.slice(7)) });
     if (action === 'ready') return send('player_ready');
     if (action === 'start') return send('start_game');
@@ -215,10 +324,7 @@
     }
     const move = { action, revision: view.revision, id };
     if (action === 'setup') {
-      move.profiles = [...board.querySelectorAll('.seat-row')].map(row => ({
-        name: row.querySelector('input').value, sex: row.querySelector('select').value,
-        avatar: Number(row.querySelector('button').dataset.avatar)
-      }));
+      move.profiles = drafts.filter((_, i) => canEdit(i));
     }
     if (action === 'custom') {
       move.title = document.getElementById('title').value;
@@ -229,10 +335,14 @@
   };
 
   function clear(message) {
+    closeDrafts();
+    decreeDraft = null;
+    rejoinDeadlines = [];
     board.replaceChildren();
     view = null;
     roster = [];
     options = {};
+    updateRejoinStatus();
     freeze.hidden = true;
     PartyUI.syncBoardSwitch({ visible: false });
     PartyUI.end();
@@ -298,19 +408,19 @@
         PartyUI.end();
       }
       if (!joined) return;
-      if (msg.players) roster = msg.players;
+      if (msg.players) setRoster(msg.players);
       if (msg.options) options = msg.options;
       if (msg.type === 'player_index_updated') seat = msg.playerIndex;
       if (msg.type === 'host_changed') roster = roster.map(p => ({ ...p, isHost: p.index === msg.hostIndex }));
       if (msg.phase === 'lobby') view = null;
       if (msg.state) {
         view = msg.state;
-        concealed = !!(document.hidden && (view.hand || view.phase === 'confirm'));
+        concealed = !!((concealed || document.hidden) && (view.hand || view.phase === 'confirm'));
       }
       if (msg.players || msg.state || msg.options || ['host_changed', 'player_index_updated'].includes(msg.type)) render();
     };
     socket.onclose = () => {
-      clear('连接中断，正在重连…');
+      clear(view && view.phase !== 'ended' ? '连接中断，正在重连…（游戏座位约保留 2 分钟）' : '连接中断，正在重连…');
       if (!stopped) retry = setTimeout(connect, 1200);
     };
   }
@@ -321,6 +431,9 @@
       render();
     }
   }
+  // Re-position seats when the device changes between portrait and landscape,
+  // without rebuilding the form during a keyboard/viewport height change.
+  window.matchMedia?.('(max-width: 860px)').addEventListener?.('change', render);
   window.addEventListener('online', connect);
   window.addEventListener('blur', hide);
   window.addEventListener('pagehide', hide);
