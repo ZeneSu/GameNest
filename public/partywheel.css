@@ -179,3 +179,17 @@
 @media (prefers-reduced-motion: reduce) {
   .pw-spin .pw-dial, .pw-reveal { animation: none; }
 }
+
+/* Keep the credit on a separate centered line, including wide desktop cards. */
+:root .ps-panel.pw-panel > a.ps-credit {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  margin: 20px auto 0;
+}
+
+.ps-local nav #pwMute { min-height: 44px; min-width: 44px; white-space: nowrap; }
+.ps-local nav #pwMute[aria-pressed="true"]::before { content: "✓ "; }

@@ -1,7 +1,7 @@
 (() => {
   const local = document.getElementById('coupleBombLocal');
   const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
-  const consent = '<p>18+ · 仅限自愿参与的虚构成年角色。互动前请征得双方同意，随时可以<span class="cb-no-break">跳过。</span></p>';
+  const consent = '<p class="cb-consent">18+ · 仅限自愿参与的虚构成年角色。<br>互动前请征得双方同意，<span class="cb-no-break">随时可以跳过。</span></p>';
   const rules = '<p>从 1–100 开始，同屏轮流拖动区间滑杆选数，双指同时按住确认即可锁定（无需传机）。每次排除一侧，猜中即引爆并与上一座互动，首猜命中则与末座互动。</p>';
   const LATCH_MS = 2500;
   let root = local;

@@ -188,7 +188,7 @@ function makeHtmlContainer(id, extra = {}) {
   return Object.assign(el, extra);
 }
 
-function bootLobbyEnv(mode = 'couple', restoreUnpublished = false) {
+function bootLobbyEnv(mode = 'couple', restoreUnpublished = false, storedMode = null) {
   const html = fs.readFileSync(path.join(rootDir, 'public/index.html'), 'utf8');
   const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   const lobbyScript = scriptMatches.map(m => m[1]).find(s => s.includes('function renderFeatureCarousel()'));
@@ -264,7 +264,8 @@ function bootLobbyEnv(mode = 'couple', restoreUnpublished = false) {
   };
   const fakeClearTimeout = id => { timers.delete(id); };
 
-  const store = new Map();
+  const store = new Map(storedMode ? [[PartyMode.STORAGE_KEY, storedMode]] : []);
+  let currentUrl = '';
   const defaultModeSrc = fs.readFileSync(path.join(rootDir, 'public/js/party-mode.js'), 'utf8');
   const modeSrc = restoreUnpublished ? defaultModeSrc.replace('const SHOW_UNPUBLISHED_LOBBY_GAMES = false;', 'const SHOW_UNPUBLISHED_LOBBY_GAMES = true;') : defaultModeSrc;
   const win = {
@@ -290,8 +291,8 @@ function bootLobbyEnv(mode = 'couple', restoreUnpublished = false) {
       return img;
     },
     URLSearchParams,
-    location: { pathname: '/', search: '?mode=' + mode, hash: '', protocol: 'http:', host: '127.0.0.1:3000' },
-    history: { state: null, replaceState() {} },
+    location: { pathname: '/', search: mode === null ? '' : '?mode=' + mode, hash: '', protocol: 'http:', host: '127.0.0.1:3000' },
+    history: { state: null, replaceState(_state, _title, url) { if (url) currentUrl = url; } },
     localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
     sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     fetch: () => Promise.resolve({ json: () => Promise.resolve({ rooms: [] }) }),
@@ -323,6 +324,9 @@ function bootLobbyEnv(mode = 'couple', restoreUnpublished = false) {
     gameSearch,
     timers,
     sentWsPayloads,
+    getMode: () => sandbox.document.documentElement.dataset.partyMode,
+    getStoredMode: () => store.get(PartyMode.STORAGE_KEY),
+    getCurrentUrl: () => currentUrl,
   };
 }
 
@@ -532,4 +536,24 @@ test('unpublished games stay out of both lobby modes and search; one switch rest
     const restored = bootLobbyEnv(mode, true);
     assert.deepEqual(cardIds(restored.gameGrid), expected.concat(hidden));
   }
+});
+
+test('plain homepage and mode=multi reach the published multiplayer lobby even with a saved couple preference', () => {
+  for (const saved of [null, 'couple']) {
+    for (const [query, mode, count] of [[null, 'swap', 12], ['multi', 'swap', 12], ['swap', 'swap', 12], ['couple', 'couple', 11]]) {
+      const lobby = bootLobbyEnv(query, false, saved);
+      assert.equal(lobby.getMode(), mode);
+      assert.equal(lobby.getStoredMode(), mode);
+      assert.equal(lobby.getCurrentUrl(), '/?mode=' + mode);
+      assert.equal((lobby.gameGrid.innerHTML.match(/class="party-card /g) || []).length, count);
+      assert.equal((lobby.gameGrid.innerHTML.match(/联机开房/g) || []).length, mode === 'swap' ? 12 : 0);
+      assert.equal(lobby.gameGrid.innerHTML.includes('coupleundercover.html'), mode === 'swap');
+      assert.ok(!lobby.gameGrid.innerHTML.includes('permission.html'));
+      assert.equal(lobby.swapBtn.style.display === 'none', mode === 'couple');
+      assert.equal(lobby.coupleBtn.getAttribute('aria-selected'), mode === 'couple' ? 'true' : 'false');
+    }
+  }
+  const restored = bootLobbyEnv('multi', true, 'couple');
+  assert.equal(restored.getMode(), 'swap');
+  assert.equal((restored.gameGrid.innerHTML.match(/class="party-card /g) || []).length, 20);
 });

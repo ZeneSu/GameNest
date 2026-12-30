@@ -245,7 +245,8 @@ test('same-device role preview, twelve labels and Freeze share the actual render
     append() {}, before() {},
     querySelector: selector => selector === '[data-close]' ? close : {},
   };
-  const settings = { '[data-night]': {}, '[data-mute]': {} };
+  const settings = { '[data-night]': {} };
+  const muteButton = { setAttribute(key, value) { this[key] = value; } };
   const stored = new Map();
   let audioStarts = 0;
   const panel = { classList: { toggle() {} }, querySelector: selector => settings[selector] };
@@ -257,7 +258,7 @@ test('same-device role preview, twelve labels and Freeze share the actual render
     querySelector: selector => controls[selector],
     querySelectorAll: selector => selector === '[data-action]' ? [button, actorSkip, partnerSkip] : [],
   };
-  const elements = { pwLocal: root, pwFreeze: {}, pwPaused: { showModal() {} } };
+  const elements = { pwLocal: root, pwFreeze: {}, pwMute: muteButton, pwPaused: { showModal() {} } };
   const context = {
     PartyUI: { avatarLabel: (seat, name, label) => label },
     localStorage: { getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value) },
@@ -279,11 +280,16 @@ test('same-device role preview, twelve labels and Freeze share the actual render
   controls['#pwCount'].value = '4';
   controls['#pwCount'].onchange();
   assert.match(controls['#pwRoles'].textContent, /夫妻B妻/);
-  for (const toggle of Object.values(settings)) toggle.onclick({ currentTarget: { setAttribute() {} } });
+  settings['[data-night]'].onclick({ currentTarget: { setAttribute() {} } });
+  assert.doesNotMatch(root.innerHTML, /data-mute/);
+  muteButton.onclick();
+  assert.equal(muteButton['aria-pressed'], true);
   assert.equal(stored.get('pwNight'), '1');
   assert.equal(stored.get('gn_muted'), '1');
   controls['.ps-primary'].onclick();
   assert.match(root.innerHTML, /轮到 夫妻A夫/);
+  assert.doesNotMatch(root.innerHTML, /data-mute/);
+  assert.equal(muteButton['aria-pressed'], true);
   assert.equal(root.innerHTML.match(/class="pw-label/g).length, 12);
   elements.pwFreeze.onclick();
   button.onclick();
