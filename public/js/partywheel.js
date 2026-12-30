@@ -67,7 +67,6 @@ const PartyWheel = (() => {
       currentPlayer: 0, task: null, sector: null,
       angle: 0, prevAngle: 0,
       tier: tiers[0], bags: {},
-      turns: [], left: [], currentPlayer: 0, task: null, sector: null,
       revision: 0, spins: 0, bonus: false, canChain: false, winner: null,
     };
   }
@@ -109,7 +108,7 @@ const PartyWheel = (() => {
   }
 
   function limit(state, cap) {
-    if (!tiers.includes(cap) || tiers.indexOf(state.tier) <= tiers.indexOf(cap)) return false;
+    if (!tiers.includes(cap) || tiers.indexOf(state.tier ?? state.task?.tier) <= tiers.indexOf(cap)) return false;
     state.tier = cap;
     state.task = null;
     state.revision++;
@@ -125,13 +124,18 @@ const PartyWheel = (() => {
     advance(state);
   }
 
-  function settleBets(state, landedId) {
+  function settleBets(state, landedId, sectors) {
     const results = [];
     for (const [seatKey, bet] of Object.entries(state.bets)) {
       const betSeat = Number(seatKey);
       if (!Number.isInteger(betSeat) || state.left[betSeat] !== false) continue;
       const stake = Math.min(bet.stake, state.chips[betSeat] || 0);
       if (stake <= 0) continue;
+      // A tier change can make a previously placed side bet impossible.
+      if (!sectors.some(sector => betMatches(bet.target, sector.id))) {
+        results.push({ seat: betSeat, label: bet.label, voided: true, delta: 0 });
+        continue;
+      }
       const won = betMatches(bet.target, landedId);
       const delta = won ? stake * (bet.mult - 1) : -stake;
       state.chips[betSeat] = Math.max(0, state.chips[betSeat] + delta);
@@ -150,13 +154,19 @@ const PartyWheel = (() => {
     state.bets = {};
     return results;
   }
+
   // Shuffle lazily: choose among sectors still represented in the bag, then
   // remove one random matching card. Special sectors share the same inventory.
   function draw(state, deck, random) {
+    const round = state.task ? state.spins : state.spins + 1;
+    if (deckLib) state.tier = deckLib.effectiveTierForRound(state.tier, round, state);
     const { tier, currentPlayer } = state;
     const bag = state.bags[tier] ??= { remaining: [], last: null };
     if (!bag.remaining.length) {
-      bag.remaining = deck.tasks.filter(card => card.tier === tier).map(card => card.id);
+      const tasks = modeLib && modeLib.isCouple(state._mode)
+        ? modeLib.filterList(deck.tasks, state._mode, card => card.text)
+        : deck.tasks;
+      bag.remaining = tasks.filter(card => card.tier === tier).map(card => card.id);
     }
     const available = deck.tasks.filter(card => bag.remaining.includes(card.id) &&
       (bag.remaining.length === 1 || card.id !== bag.last));
@@ -166,19 +176,31 @@ const PartyWheel = (() => {
     state.sector = deck.sectors.indexOf(sector);
     const special = specials.has(sector.id) ? sector.id : null;
     const matches = special ? available : available.filter(card => card.tags.includes(sector.id));
-    const card = matches[Math.floor(random() * matches.length)];
+    const card = deckLib
+      ? deckLib.pick(matches, { state, namespace: 'partywheel', keyOf: card => card.id, round, random })
+      : matches[Math.floor(random() * matches.length)];
     bag.remaining.splice(bag.remaining.indexOf(card.id), 1);
     bag.last = card.id;
     const neighbor = next(state, false);
-    const [actor, partner] = special === 'transfer' ? [neighbor, currentPlayer] : [currentPlayer, neighbor];
-    state.task = { id: card.id, tier, text: card.text, special, actor, partner };
-    state.spins++;
+    const betMissed = state.task?.betMissed ?? false;
+    state.task = { id: card.id, tier, text: card.text, special, actor: currentPlayer, partner: neighbor, betMissed };
+    if (special === 'transfer') state.task.pendingTransfer = true;
+    state.spins = round;
+    const prev = Number.isFinite(state.angle) ? state.angle : 0;
+    const target = (360 - state.sector * 30) % 360;
+    const currentMod = ((prev % 360) + 360) % 360;
+    const delta = (target - currentMod + 360) % 360;
+    state.prevAngle = prev;
+    state.angle = prev + 1080 + delta;
+    return sectors;
   }
 
   function handleMove(move, state, seat, deck, cap, random = Math.random) {
     if (state.winner !== null || state.left[seat] !== false) return 'g_not_your_turn';
     if (move?.revision !== state.revision || !tiers.includes(cap)) return 'g_invalid_action';
     ensureBetState(state);
+    state.tier ??= state.task?.tier ?? tiers[0];
+    state.bags ??= {};
     if (tiers.indexOf(state.tier) > tiers.indexOf(cap)) return 'g_invalid_action';
     const { task, currentPlayer } = state;
     if (!task) {
@@ -203,35 +225,9 @@ const PartyWheel = (() => {
         }
         state.bonus ||= state.canChain;
         state.canChain = false;
-        state.sector = pickSector(deck.sectors, random);
-        const prev = Number.isFinite(state.angle) ? state.angle : 0;
-        const target = (360 - state.sector * 30) % 360;
-        const currentMod = ((prev % 360) + 360) % 360;
-        const delta = (target - currentMod + 360) % 360;
-        state.prevAngle = prev;
-        state.angle = prev + 1080 + delta;
-        const id = deck.sectors[state.sector].id;
-        const results = settleBets(state, id);
-        const special = specials.has(id) ? id : null;
-        const cleanTasks = modeLib && modeLib.isCouple(state._mode)
-          ? modeLib.filterList(deck.tasks, state._mode, card => card.text)
-          : deck.tasks;
-        const round = (state.spins || 0) + 1;
-        const drawCap = deckLib ? deckLib.effectiveTierForRound(cap, round, state) : cap;
-        let matches = cleanTasks.filter(card => tiers.indexOf(card.tier) <= tiers.indexOf(drawCap) &&
-          (special || card.tags.includes(id)));
-        if (!matches.length) {
-          matches = cleanTasks.filter(card => tiers.indexOf(card.tier) <= tiers.indexOf(cap) &&
-            (special || card.tags.includes(id)));
-        }
-        const card = deckLib
-          ? deckLib.pick(matches, { state, namespace: 'partywheel', keyOf: c => c.id || c.text, tierOf: c => c.tier, round, random })
-          : matches[Math.floor(random() * matches.length)];
-        const neighbor = next(state, false);
-        const betMissed = results.some(r => r.seat === seat && !r.won);
-        state.task = { id: card.id, tier: card.tier, text: card.text, special, actor: seat, partner: neighbor, betMissed };
-        if (special === 'transfer') state.task.pendingTransfer = true;
-        state.spins++;
+        const sectors = draw(state, deck, random);
+        const results = settleBets(state, deck.sectors[state.sector].id, sectors);
+        state.task.betMissed = results.some(result => result.seat === seat && result.won === false);
       } else return 'g_invalid_action';
     } else if (move.action === 'redraw' && canSkip(state, seat)) {
       state.tier = tiers[Math.max(0, tiers.indexOf(state.tier) - 1)];
@@ -239,6 +235,8 @@ const PartyWheel = (() => {
     } else if (move.action === 'skip' && canSkip(state, seat)) {
       if (task.special !== 'pass') state.chips[seat] = Math.max(0, state.chips[seat] - 1);
       finishTurn(state);
+    } else if (move.action === 'set_tier' || move.action === 'redraw') {
+      return 'g_not_your_turn';
     } else if (task.pendingTransfer) {
       if (seat !== currentPlayer || !['confirm_transfer', 'cancel_transfer'].includes(move.action)) return 'g_invalid_action';
       if (move.action === 'confirm_transfer') [task.actor, task.partner] = [task.partner, task.actor];

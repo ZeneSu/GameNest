@@ -1,6 +1,6 @@
 // The server chooses the landing sector. The browser only presents the result.
 (() => {
-  let local = document.getElementById('pwLocal');
+  const local = document.getElementById('pwLocal');
   const tierNames = { light: '1 级 · 轻松', medium: '2 级 · 进阶', heavy: '3 级 · 挑战' };
   const notice = '<small>18+ · 每次任务先征得双方同意，随时可跳过或暂停。</small>';
   const credit = '<a class="ps-credit" href="/third-party/lucky-canvas/NOTICE">转盘参考 · lucky-canvas · Apache-2.0</a>';
@@ -41,15 +41,15 @@
 
   function bindSettings() {
     const panel = root.querySelector('.pw-panel');
-    panel?.classList?.toggle('pw-night', night);
-    const nightBtn = panel?.querySelector('[data-night]'); if (nightBtn) nightBtn.onclick = event => {
+    panel.classList.toggle('pw-night', night);
+    panel.querySelector('[data-night]').onclick = event => {
       night = !night;
-      panel?.classList?.toggle('pw-night', night);
+      panel.classList.toggle('pw-night', night);
       event.currentTarget.setAttribute('aria-pressed', night);
       try { localStorage.setItem('pwNight', night ? '1' : '0'); } catch {}
     };
     // Online play already uses the room's persistent mute control and turn cue.
-    const muteBtn = panel?.querySelector('[data-mute]'); if (local && muteBtn) muteBtn.onclick = event => {
+    if (local) panel.querySelector('[data-mute]').onclick = event => {
       muted = !muted;
       if (muted && audio) {
         audio.close();
@@ -76,7 +76,7 @@
   }
 
   function closeResult() {
-    globalThis.clearInterval?.(timer);
+    clearInterval(timer);
     const dialog = root?.querySelector('.pw-full');
     if (!dialog?.open) return;
     dialog.close();
@@ -93,15 +93,13 @@
     const dismiss = () => {
       seconds = 0;
       closeResult();
-    if (state && deck) draw();
-      if (state && deck) draw();
     };
     dialog.oncancel = dismiss;
-    const closeBtn = dialog.querySelector('[data-close]'); if (closeBtn) closeBtn.onclick = dismiss;
+    dialog.querySelector('[data-close]').onclick = dismiss;
     const pause = local ? document.getElementById('pwFreeze') : document.querySelector('#roomSafety .freeze');
     const freeze = dialog.querySelector('[data-freeze]');
     freeze.hidden = !pause || pause.disabled;
-    if (freeze) freeze.onclick = () => pause.click();
+    freeze.onclick = () => pause.click();
     const counter = dialog.querySelector('output');
     counter.textContent = seconds;
     dialog.showModal();
@@ -130,9 +128,32 @@
     }
   }
 
-  function validGame(state, skips, count) { return !!state && Array.isArray(state.turns) && state.turns.length === count; }
+  function validGame(game, skips, count) {
+    const seat = index => Number.isInteger(index) && index >= 0 && index < count;
+    if (!Array.isArray(game?.turns) || game.turns.length !== count ||
+        !game.turns.every(turn => Number.isInteger(turn) && turn >= 0 && turn <= PartyWheel.rounds) ||
+        !Array.isArray(game.left) || game.left.length !== count || !game.left.every(left => left === false) ||
+        (game.chips !== undefined && (!Array.isArray(game.chips) || game.chips.length !== count ||
+          !game.chips.every(n => Number.isInteger(n) && n >= 0))) ||
+        !seat(game.currentPlayer) ||
+        !(game.sector === null || (Number.isInteger(game.sector) && game.sector >= 0 && game.sector < deck.sectors.length)) ||
+        !Number.isSafeInteger(game.revision) || game.revision < 0 ||
+        !Number.isSafeInteger(game.spins) || game.spins < 0 ||
+        (game.angle !== undefined && !Number.isFinite(game.angle)) ||
+        (game.prevAngle !== undefined && !Number.isFinite(game.prevAngle)) ||
+        typeof game.bonus !== 'boolean' || typeof game.canChain !== 'boolean' ||
+        !(game.winner === null || game.winner === -1) ||
+        !Array.isArray(skips) || skips.length !== count || !skips.every(n => Number.isInteger(n) && n >= 0)) return false;
+    const task = game.task;
+    if (task === null) return true;
+    return game.winner === null && Number.isInteger(game.sector) && seat(task?.actor) && seat(task.partner) &&
+      (task.special === null || Object.hasOwn(effects, task.special)) &&
+      PartyWheel.tiers.includes(task.tier) && PartyWheel.tiers.indexOf(task.tier) <= PartyWheel.tiers.indexOf(cap) &&
+      typeof task.id === 'string' && typeof task.text === 'string' &&
+      (task.pendingTransfer === undefined || typeof task.pendingTransfer === 'boolean');
+  }
 
-  function restore() { local = true;
+  function restore() {
     const freshEntry = typeof PartyUI !== 'undefined' && typeof PartyUI.consumeFreshLocal === 'function' && PartyUI.consumeFreshLocal();
     let saved;
     try {
@@ -140,17 +161,24 @@
     } catch {
       return setup();
     }
-    saved.cap = { mild: 'light', flirty: 'medium', spicy: 'heavy' }[saved?.cap] || saved?.cap; if (![2, 3, 4].includes(saved?.count) || !PartyWheel.tiers.includes(saved.cap)) return setup();
+    if (![2, 3, 4].includes(saved?.count)) return setup();
+    const legacyTiers = { mild: 'light', flirty: 'medium', spicy: 'heavy' };
+    saved.cap = legacyTiers[saved.cap] ?? saved.cap;
+    if (!PartyWheel.tiers.includes(saved.cap)) return setup();
+    if (saved.state?.task && typeof saved.state.task === 'object') {
+      saved.state.task.tier ??= saved.state.tier ?? saved.cap;
+    }
     roles = localRoles(saved.count);
     cap = saved.cap;
-    if (saved.state) { saved.state.tier ||= saved.cap || 'light'; saved.state.bags ||= {}; if (saved.state.task) saved.state.task.tier ||= saved.state.tier; }
-    if (freshEntry || saved.state?.winner != null || !saved.state?.task && !validGame(saved.state, saved.skips, saved.count)) {
+    if (freshEntry || saved.state?.winner !== null || !validGame(saved.state, saved.skips, saved.count)) {
       state = null;
       localSkips = null;
-      if (freshEntry || saved.state?.winner != null) save();
+      if (freshEntry || saved.state?.winner !== null) save();
       return setup();
     }
     state = saved.state;
+    state.tier ??= state.task?.tier ?? PartyWheel.tiers[0];
+    state.bags ??= {};
     localSkips = saved.skips;
     document.getElementById('pwFreeze').hidden = false;
     draw(false);
@@ -168,7 +196,7 @@
   }
 
   function wheel(sector = 0, fromAngle = -sector * 30, toAngle = fromAngle, spinning = false) {
-    const labels = deck.sectors.map(({ label, weight, id }, i) => {
+    const labels = deck.sectors.map(({ label, id }, i) => {
       const angle = i * Math.PI / 6;
       return `<span class="pw-label ${effects[id] ? 'pw-special' : ''}"
         style="--x:${50 + Math.sin(angle) * 35}%;--y:${50 - Math.cos(angle) * 35}%">${label}</span>`;
@@ -179,7 +207,6 @@
     </div>`;
   }
 
-  function countOptions(selected) { return '<label>同屏人数 <select id="pwCount">' + [2,3,4].map((n) => '<option value="' + n + '"' + (n === selected ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>'; }
   function setup() {
     state = null;
     localSkips = null;
@@ -187,7 +214,8 @@
     document.getElementById('pwFreeze').hidden = true;
     root.innerHTML = `<section class="ps-panel pw-panel">
       ${preferences()}<h1>情趣转盘</h1>${notice}${wheel()}
-      ${countOptions(selectedCount)}
+      <label>同屏人数 <select id="pwCount">${[2, 3, 4].map(n =>
+        `<option value="${n}"${n === selectedCount ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
       <p id="pwRoles"></p>
       <label>共同上限 <select id="pwCap"><option value="light">轻松 · 口头与手势</option>
         <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲密互动</option></select></label>
@@ -205,8 +233,8 @@
       root.querySelector('#pwRoles').textContent = roles.join(' · ');
     };
     count.onchange();
-    const startBtn = root.querySelector('.ps-primary'); const plainBtn = root.querySelector('button'); const startHandler = () => {
-      cap = root.querySelector('#pwCap').value;
+    root.querySelector('.ps-primary').onclick = () => {
+      cap = intensity.value;
       state = PartyWheel.createState();
       state._mode = currentMode();
       PartyWheel.initGame(state, roles.length);
@@ -215,8 +243,6 @@
       document.getElementById('pwFreeze').hidden = false;
       draw();
     };
-    if (startBtn) startBtn.onclick = startHandler;
-    if (plainBtn && plainBtn !== startBtn) plainBtn.onclick = startHandler;
   }
 
   function seatToAct() {
@@ -243,14 +269,21 @@
   function move(action, seat = seatToAct(), tier) {
     if (frozen) return;
     const request = { action, tier, revision: state.revision };
-    if (action === 'spin' && betDraft.target !== 'none') request.bet = { target: betDraft.target, stake: betDraft.stake };
-    else if (action === 'bet') request.bet = { target: betDraft.target, stake: betDraft.stake };
+    if (action === 'spin') {
+      const bet = activeBetPayload(seat);
+      if (bet) request.bet = bet;
+    } else if (action === 'bet') {
+      const bet = activeBetPayload(seat);
+      request.target = bet ? bet.target : 'none';
+      request.stake = bet ? bet.stake : 0;
+    }
     if (!local) return window.makeGameMove(request);
-    const countSkip = action === 'skip';
+    const countSkip = action === 'skip' && state.task?.special !== 'pass';
     if (PartyWheel.handleMove(request, state, seat, deck, cap)) return;
-    if (countSkip) localSkips[seat] = (localSkips[seat] || 0) + 1;
+    if (countSkip) localSkips[seat]++;
     if (action === 'spin') betDraft = { target: 'none', stake: 1 };
-    draw(action === 'spin');
+    if (action === 'spin') spinCue();
+    draw(action === 'spin', action === 'spin' || action === 'redraw');
   }
 
   function chipsBar() {
@@ -311,13 +344,12 @@
     const list = state.lastBetResults;
     if (!Array.isArray(list) || !list.length) return '';
     return `<div class="pw-bet-results">${list.map(r => {
+      if (r.voided) return `<small class="pw-bet-outcome">${name(r.seat)} 押注「${escape(r.label)}」无可抽题目，本次不扣筹码</small>`;
       const text = r.won
         ? `${name(r.seat)} 押中「${escape(r.label)}」${r.mult}x · +${r.delta} 筹码`
         : `${name(r.seat)} 未中「${escape(r.label)}」· ${r.delta} 筹码`;
       return `<small class="pw-bet-outcome ${r.won ? 'is-win' : 'is-loss'}">${text}</small>`;
     }).join('')}</div>`;
-    if (action === 'spin') spinCue();
-    draw(action === 'spin', previous, action === 'spin' || action === 'redraw');
   }
 
   function controls() {
@@ -328,26 +360,31 @@
       const hasBet = !!activeBetPayload(betSeat());
       const spinLabel = canChain ? '连锁加转' : (hasBet ? '下注并转动转盘' : '转动转盘');
       const maximum = cap ?? 'light';
-    const choices = PartyWheel.tiers.map((tier, index) => `<option value="${tier}" ${tier === state.tier ? 'selected' : ''} ${index > PartyWheel.tiers.indexOf(maximum) ? 'disabled' : ''}>${tierNames[tier]}</option>`).join('');
-    return `<label>强度 <select id="pwTier">${choices}</select></label>` + (canChain ? '<button data-action="pass_bonus">结束本轮</button>' : '') + `<button class="ps-primary" data-action="spin">${spinLabel}</button>`;
-  }
+      const choices = PartyWheel.tiers.map((tier, index) =>
+        `<option value="${tier}" ${tier === state.tier ? 'selected' : ''}
+          ${index > PartyWheel.tiers.indexOf(maximum) ? 'disabled' : ''}>${tierNames[tier]}</option>`).join('');
+      return `<label>强度 <select id="pwTier">${choices}</select></label>` +
+        (canChain ? '<button data-action="pass_bonus">结束本轮</button>' : '') +
+        `<button class="ps-primary" data-action="spin">${spinLabel}</button>`;
+    }
     const skipLabel = task.special === 'pass' ? '跳过（免记）' : '跳过';
     const redraw = `<button data-action="redraw">换一题 · ${state.tier === 'light' ? '保持轻松' : '降一级'}（免费）</button>`;
     const skip = local
       ? [task.actor, task.partner].map(seat => `<button data-action="skip" data-skip-seat="${seat}">${name(seat)} ${skipLabel}</button>`).join('')
       : `<button data-action="skip">${skipLabel}</button>`;
     if (task.pendingTransfer && (local || me === currentPlayer)) {
-      return skip + '<button data-action="cancel_transfer">取消互换</button>' +
-        '<button class="ps-primary" data-action="confirm_transfer">确认互换</button><button class="ps-primary" data-action="complete">双方已完成</button>';
+      return redraw + skip + '<button data-action="cancel_transfer">取消互换</button>' +
+        '<button class="ps-primary" data-action="confirm_transfer">确认互换</button>';
     }
     if (local || me === task.actor) return redraw + skip + '<button class="ps-primary" data-action="complete">双方已完成</button>';
-    return (local ? '<button class="ps-primary" data-action="complete">双方已完成</button>' : '等待对方完成');
+    return '等待执行者确认' + (PartyWheel.canSkip(state, me) ? redraw + skip : '');
   }
 
-  function draw(spinning = false, previous, fresh = spinning) {
+  function draw(spinning = false, fresh = spinning) {
     closeResult();
     if (!state.task) seconds = 0;
     else if (fresh) seconds = 15;
+    if (local) save();
     const { task, sector, currentPlayer, turns, winner, canChain } = state;
     const done = winner !== null;
     if (local) document.getElementById('pwFreeze').hidden = done;
@@ -369,9 +406,9 @@
     root.innerHTML = `<section class="ps-panel pw-panel">
       ${preferences()}<small>情趣转盘 · ${done ? '谢谢参与' : '第 ' + (turns[currentPlayer] + 1) + ' / ' + PartyWheel.rounds + ' 轮'}</small>
       <h2>${title}</h2>
+      ${done ? '' : `<small>当前强度 · ${tierNames[state.tier]}</small>`}
       ${chipsBar()}
       ${done ? '' : wheel(sector ?? 0, fromAngle, toAngle, spinning)}
-      ${done ? '' : `<small>当前强度 · ${tierNames[state.tier]}</small>`}
       <div class="pw-result ${spinning ? 'pw-reveal' : ''}" aria-live="polite">
         ${betResultsBanner()}${taskText}${bettingBox()}${controls()}
       </div>
@@ -409,14 +446,14 @@
         const targetSeat = button.dataset.action === 'bet'
           ? betSeat()
           : (button.dataset.skipSeat === undefined ? seatToAct() : Number(button.dataset.skipSeat));
-        move(button.dataset.action, targetSeat, tier?.value || state.tier);
+        move(button.dataset.action, targetSeat);
       };
     });
     const again = root.querySelector('[data-again]');
     if (again) again.onclick = setup;
-    root.querySelector('.pw-panel')?.classList?.toggle('pw-paused', frozen);
-    if (spinning && !(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)) {
-      const dialEl = root.querySelector('.pw-dial'); if (dialEl) dialEl.onanimationend = showResult;
+    root.querySelector('.pw-panel').classList.toggle('pw-paused', frozen);
+    if (spinning && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      root.querySelector('.pw-dial').onanimationend = showResult;
     } else showResult();
   }
 
@@ -439,7 +476,7 @@
       if (root) {
         PartyUI.notice('词库加载失败');
       root.innerHTML = '<button>词库加载失败，点此重试</button>';
-        const loadBtn = root.querySelector('button'); if (loadBtn) loadBtn.onclick = load;
+        root.querySelector('button').onclick = load;
       }
       return;
     } finally {
@@ -460,20 +497,29 @@
     window.gameRenderers = window.gameRenderers || new Map();
     window.gameRenderers.set('partywheel', {
       render(next, container, index) {
-      const fresh = !state || next.spins !== state.spins || next.task !== state.task || next.tier !== state.tier;
-      const spinning = fresh && !!state && !state.task;
-      const previous = state?.sector ?? 0;
-      if (state && next.spins > state.spins) betDraft = { target: 'none', stake: 1 };
-      cap = next.cap || cap;
-      state = next; root = container; me = index; frozen = !!next.frozen;
-      if (deck) draw(spinning, previous, fresh);
-      else { pendingSpin ||= spinning; seconds = next.task ? 15 : 0; load(); }
-    },
-    onSafety(common) {
-      setFrozen(common.frozen);
-      if (cap !== common.effectiveCap) { cap = common.effectiveCap; if (state && deck && !state.task) draw(); }
-    },
-    onReturnToLobby() { closeResult(); seconds = 0; root = state = null; pendingSpin = false; betDraft = { target: 'none', stake: 1 }; },
-  });
-}
+        const fresh = !!next.task && (next.spins !== state?.spins || next.task.id !== state?.task?.id);
+        const spinning = fresh && !!state && !state.task;
+        cap = window.roomCommon?.effectiveCap;
+        if (spinning) betDraft = { target: 'none', stake: 1 };
+        state = next;
+        root = container;
+        me = index;
+        frozen = !!window.roomCommon?.frozen;
+        if (deck) draw(spinning, fresh);
+        else {
+          pendingSpin ||= spinning;
+          seconds = next.task ? 15 : 0;
+          load();
+        }
+      },
+      onSafety(common) {
+        setFrozen(common.frozen);
+        if (cap !== common.effectiveCap) {
+          cap = common.effectiveCap;
+          if (state && deck && !state.task) draw();
+        }
+      },
+      onReturnToLobby() { closeResult(); seconds = 0; root = state = null; pendingSpin = false; betDraft = { target: 'none', stake: 1 }; },
+    });
+  }
 })();

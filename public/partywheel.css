@@ -67,8 +67,9 @@
 .pw-settings { display: flex; justify-content: center; gap: 4px; }
 .pw-settings button[aria-pressed="true"] { color: #191310; background: #ffdfa4; }
 .pw-settings button[aria-pressed="true"]::before { content: "✓ "; }
-.pw-panel.pw-night, .pw-night .pw-full { background: #090a0e; color: #f7f4ef; }
-.pw-panel.pw-night small, .pw-night .ps-credit { color: #e1d8cb; }
+:root .ps-panel.pw-panel.pw-night, .pw-night .pw-full { background: #090a0e; color: #f7f4ef; }
+:root .ps-panel.pw-panel.pw-night > :is(h1, h2, .ps-credit, small),
+:root .ps-panel.pw-panel.pw-night .pw-result > small { color: #e1d8cb; }
 .pw-night .pw-stage { box-shadow: none; }
 .pw-full {
   box-sizing: border-box;
@@ -168,6 +169,9 @@
 :root[data-theme="light"] .ps-panel .pw-bet-btn.is-active { background: #6B1829; color: #FFFCF7; border-color: #6B1829; }
 :root[data-theme="light"] .pw-bet-outcome.is-win { background: #e8f5ec; color: #1d5a2e; }
 :root[data-theme="light"] .pw-bet-outcome.is-loss { background: #fbe9ec; color: #7a1c2d; }
+:root[data-theme="light"] .pw-panel:not(.pw-night) .pw-full { background: #FFFCF7; color: #261016; }
+:root[data-theme="light"] .pw-night .pw-result p { color: #fff0db; }
+:root[data-theme="light"] .pw-night .pw-result .pw-effect { color: #ffe0a5; }
 :root[data-theme="light"] .pw-result p { color: #261016; }
 :root[data-theme="light"] .pw-result .pw-effect { color: #6B1829; }
 :root[data-theme="light"] #pwPaused { background: #FFFCF7; color: #261016; border-color: #6B1829; }
