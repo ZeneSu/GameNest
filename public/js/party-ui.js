@@ -202,9 +202,8 @@ const PartyUI = (() => {
     busy?.remove();
   }
 
-  function dialog(title, content, confirm) {
+  function dialog(title, content, confirm, leaving = content === leaveHint) {
     const modal = document.createElement('dialog');
-    const leaving = content === leaveHint;
     modal.className = leaving ? 'party-dialog party-leave' : 'party-dialog';
     modal.setAttribute('aria-label', title);
     modal.innerHTML = '<h2></h2><div class="party-body"></div><form method="dialog"><button value="cancel"></button></form>';
@@ -454,7 +453,8 @@ const PartyUI = (() => {
     link.textContent = '离开房间';
     link.onclick = event => {
       event.preventDefault();
-      dialog('离开房间', leaveHint, () => {
+      const warning = opts.leaveWarning?.();
+      dialog('离开房间', warning ? warning + ' ' + leaveHint : leaveHint, () => {
         if (socket.readyState !== WebSocket.OPEN) return notice('正在重连，请稍后再试');
         socket.send(JSON.stringify({ type: 'leave_room', data: { release: true } }));
         socket.onclose = null;
@@ -462,7 +462,7 @@ const PartyUI = (() => {
         socket.close();
         const mode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : null;
         location.replace(mode ? '/?mode=' + encodeURIComponent(mode) : '/');
-      });
+      }, true);
     };
     const isReconnect = !!(opts && opts.reconnecting) || boardBound;
     boardBound = true;
