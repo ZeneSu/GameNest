@@ -879,7 +879,8 @@ body.gn-in-play:has(.ps-slots-play) #playerBar {
   transform: translateY(1px);
 }
 
-.ps-slots button.ps-ghost-btn {
+.ps-slots button.ps-ghost-btn,
+#psPaused button.ps-ghost-btn {
   flex: 0 0 auto;
   margin: 0;
   min-height: clamp(46px, 6.4dvh, 52px);
@@ -947,7 +948,7 @@ body.gn-in-play:has(.ps-slots-play) #playerBar {
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.82);
 }
 #psPaused::backdrop { background: rgba(7, 4, 6, 0.82); backdrop-filter: blur(10px); }
-#psPaused form { margin-top: 14px; display: flex; }
+#psPaused form { margin-top: 14px; display: flex; gap: 8px; }
 
 @media (max-width: 390px) {
   .ps-reel-icon {
@@ -1117,7 +1118,8 @@ body.gn-in-play:has(.ps-slots-play) #playerBar {
 :root[data-theme="light"] .ps-setup-row select,
 :root[data-theme="light"] .ps-special-bar button,
 :root[data-theme="light"] .ps-special-bar select,
-:root[data-theme="light"] .ps-slots button.ps-ghost-btn {
+:root[data-theme="light"] .ps-slots button.ps-ghost-btn,
+:root[data-theme="light"] #psPaused button.ps-ghost-btn {
   background: #FFFCF7;
   color: #6B1829;
   border-color: rgba(107, 24, 41, 0.34);

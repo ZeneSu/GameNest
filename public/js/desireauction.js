@@ -98,7 +98,7 @@ const DesireAuction = (() => {
       rounds: [5, 10, 15].includes(rounds) ? rounds : 10,
       players: labels.map(role => ({ role, coins: 100, stars: 0, agreed: true, level, disabled })),
       deck: [], card: null, notice: '', currentPlayer: 0, winners: [],
-      price: 0, leader: null, revealed: false
+      price: 0, leader: null, revealed: false, endReason: null, departedSeat: null
     });
     nextRound(state, random);
   }
@@ -107,12 +107,16 @@ const DesireAuction = (() => {
     const { phase, revision, round, rounds, players, currentPlayer, price, leader,
       winner, winners, notice, frozenBy, card, revealed } = state;
     const visible = card && frozenBy === null;
-    return {
+    const view = {
       phase, revision, round, rounds, currentPlayer, price, leader, winner, winners, notice, frozenBy,
       players: players.map(({ role, coins, stars, agreed, passed }) => ({ role, coins, stars, agreed, passed })),
       lot: visible ? { level: card.level, tags: card.tags } : null,
       card: visible && phase === 'task' && revealed && seat === leader ? card : null
     };
+    if (state.endReason === 'player_left') Object.assign(view, {
+      endReason: state.endReason, departedSeat: state.departedSeat
+    });
+    return view;
   }
 
   function finish(state, notice) {
@@ -220,6 +224,93 @@ const DesireAuction = (() => {
     return null;
   }
 
-  return { createState, initGame, handleMove, playerView, finish, tags, cards };
+  // Same-device only. Keep the private lot, remaining deck and anti-repeat
+  // tracker intact, but never save that a player has opened the current task.
+  // Online playerView remains filtered and never contains this snapshot.
+  function exportLocal(state) {
+    const tracker = deckLib?.getTracker(state);
+    const bucket = tracker?.bucket('desireauction');
+    return JSON.parse(JSON.stringify({
+      state: { ...state, revealed: false },
+      draws: bucket ? { seen: [...bucket.seen], recent: bucket.recent, draws: bucket.draws,
+        cooldown: tracker.cooldown, icebreakerRounds: tracker.icebreakerRounds } : null
+    }));
+  }
+
+  function restoreLocal(snapshot, mode) {
+    const state = snapshot?.state;
+    const opts = state?._options;
+    const n = state?.players?.length;
+    const validSeat = i => Number.isInteger(i) && i >= 0 && i < n;
+    const tagList = list => Array.isArray(list) && list.every(tag => tags.includes(tag)) && new Set(list).size === list.length;
+    const sameList = (a, b) => Array.isArray(a) && Array.isArray(b) &&
+      a.length === b.length && a.every((value, index) => value === b[index]);
+    if (!state || state._mode !== mode || !['couple', 'swap'].includes(mode) ||
+        !(mode === 'couple' ? [2] : [2, 3, 4]).includes(n) ||
+        !['bidding', 'settlement', 'task', 'finished'].includes(state.phase) ||
+        !opts || ![5, 10, 15].includes(state.rounds) || opts.rounds !== state.rounds ||
+        (opts.mode !== undefined && opts.mode !== mode) || ![1, 2, 3].includes(opts.level) ||
+        !tagList(opts.disabled) || !Number.isSafeInteger(state.revision) || state.revision < 1 ||
+        state.revision > Number.MAX_SAFE_INTEGER - 1000 || !Number.isInteger(state.round) ||
+        state.round < (state.phase === 'finished' ? 0 : 1) || state.round > state.rounds ||
+        !Number.isInteger(state.price) || state.price < 0 || state.price > 100 ||
+        !(state.leader === null || validSeat(state.leader)) || (state.leader === null ? state.price !== 0 : state.price < 10) ||
+        !(state.frozenBy === null || validSeat(state.frozenBy)) || typeof state.notice !== 'string' || state.notice.length > 200 ||
+        !Array.isArray(state.winners) || !state.winners.every(validSeat) ||
+        new Set(state.winners).size !== state.winners.length || state.endReason === 'player_left') return null;
+    const labels = rolesFor(n, mode);
+    if (!state.players.every((p, i) => p && p.role === labels[i] && p.agreed === true &&
+        Number.isInteger(p.coins) && p.coins >= 0 && p.coins <= 100 &&
+        Number.isInteger(p.stars) && p.stars >= 0 && p.stars <= state.round &&
+        p.level === opts.level && sameList(p.disabled, opts.disabled) &&
+        (typeof p.passed === 'boolean' || (state.round === 0 && p.passed === undefined)))) return null;
+
+    const finished = state.phase === 'finished';
+    if (finished ? (state.currentPlayer !== -1 || state.frozenBy !== null || state.winner !== (state.winners[0] ?? -1)) :
+        (!validSeat(state.currentPlayer) || state.winner !== null || state.winners.length)) return null;
+    if (state.phase === 'bidding' && (state.currentPlayer === state.leader ||
+        state.players[state.currentPlayer].passed || (state.leader !== null && state.players[state.leader].coins < state.price))) return null;
+    if (['settlement', 'task'].includes(state.phase) && state.leader !== null && state.currentPlayer !== state.leader) return null;
+    if (state.phase === 'task' && state.leader === null) return null;
+
+    const pool = (modeLib && modeLib.isCouple(mode) ? modeLib.filterList(cards, mode, c => c.text) : cards)
+      .filter(c => c.level <= opts.level && !c.tags.some(tag => opts.disabled.includes(tag)));
+    const byText = new Map(pool.map(c => [c.text, c]));
+    const validCard = (card, actor, target) => {
+      const original = byText.get(card?.text);
+      return original && card.level === original.level && sameList(card.tags, original.tags) &&
+        card.actor === actor && card.target === target;
+    };
+    if (!Array.isArray(state.deck) || !state.deck.every(c => validCard(c, '成交者', '下一席')) ||
+        new Set(state.deck.map(c => c.text)).size !== state.deck.length ||
+        state.deck.some(c => c.text === state.card?.text)) return null;
+    if (finished) {
+      if (state.card !== null || state.deck.length !== 0) return null;
+    } else if (state.phase === 'bidding') {
+      if (!validCard(state.card, '成交者', '下一席')) return null;
+    } else if (state.leader === null) {
+      if (state.card !== null) return null;
+    } else if (!validCard(state.card, labels[state.leader], labels[(state.leader + 1) % n])) return null;
+
+    // The shared draw tracker is stored by identity outside the reducer, so
+    // restore its exact history as well as the remaining private deck.
+    if (deckLib) {
+      const history = snapshot.draws;
+      const known = new Set(cards.map(c => c.text));
+      const keys = values => Array.isArray(values) && values.every(key => known.has(key)) && new Set(values).size === values.length;
+      if (!history || !keys(history.seen) || !keys(history.recent) ||
+          history.recent.some(key => !history.seen.includes(key)) ||
+          !Number.isSafeInteger(history.draws) || history.draws < history.seen.length ||
+          !Number.isInteger(history.cooldown) || history.cooldown < 0 || history.cooldown > 64 ||
+          !Number.isInteger(history.icebreakerRounds) || history.icebreakerRounds < 0 || history.icebreakerRounds > 15) return null;
+      const tracker = deckLib.createTracker({ cooldown: history.cooldown, icebreakerRounds: history.icebreakerRounds });
+      Object.assign(tracker.bucket('desireauction'), { seen: new Set(history.seen), recent: history.recent.slice(), draws: history.draws });
+      deckLib.bindState(state, tracker);
+    }
+    state.revealed = false;
+    return state;
+  }
+
+  return { createState, initGame, handleMove, playerView, finish, exportLocal, restoreLocal, tags, cards };
 })();
 if (typeof module === 'object') module.exports = DesireAuction;

@@ -226,7 +226,7 @@ module.exports = {
 
   // Truth or Dare (td_)
   'td_choose_kind': 'Please choose Truth or Dare',
-  'td_wait_players': 'Paused. Wait for a second player or return to the lobby.',
+  'td_wait_players': 'Fewer than two players are online. Wait for a disconnected player to reconnect, or return to the room to start again.',
   'td_finish_first': 'Complete or skip the current card first.',
   'td_empty_deck': 'No cards available in the current deck',
 

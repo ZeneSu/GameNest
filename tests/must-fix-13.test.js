@@ -184,7 +184,7 @@ test('3. couplemono rapid consecutive clicks (event.detail > 1) are not dropped'
 
 test('4. same-screen entry from lobby (?fresh=1 / gn_local_fresh) clears old finished results instead of exposing them', async () => {
   const indexHtml = fs.readFileSync(path.join(rootDir, 'public/index.html'), 'utf8');
-  assert.match(indexHtml, /modeQuery \+ '&fresh=1"/);
+  assert.match(indexHtml, /RESUME_LOCAL_GAMES\.has\(gameId\) \? '' : '&fresh=1'/);
   assert.match(indexHtml, /gn_local_fresh/);
 
   // PartyUI.consumeFreshLocal strips ?fresh=1 so subsequent reloads still restore new games

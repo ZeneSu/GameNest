@@ -158,7 +158,8 @@ const PartyWheel = (() => {
   // Shuffle lazily: choose among sectors still represented in the bag, then
   // remove one random matching card. Special sectors share the same inventory.
   function draw(state, deck, random) {
-    const round = state.task ? state.spins : state.spins + 1;
+    const previousTask = state.task;
+    const round = previousTask ? state.spins : state.spins + 1;
     if (deckLib) state.tier = deckLib.effectiveTierForRound(state.tier, round, state);
     const { tier, currentPlayer } = state;
     const bag = state.bags[tier] ??= { remaining: [], last: null };
@@ -183,7 +184,10 @@ const PartyWheel = (() => {
     bag.last = card.id;
     const neighbor = next(state, false);
     const betMissed = state.task?.betMissed ?? false;
-    state.task = { id: card.id, tier, text: card.text, special, actor: currentPlayer, partner: neighbor, betMissed };
+    // Free redraw replaces the task/landing sector, not the settled spin.
+    // A legacy task without its original sector cannot reconstruct that result.
+    state.task = { id: card.id, tier, text: card.text, special, actor: currentPlayer, partner: neighbor, betMissed,
+      originalSector: previousTask ? (previousTask.originalSector ?? null) : state.sector, redrawn: !!previousTask };
     if (special === 'transfer') state.task.pendingTransfer = true;
     state.spins = round;
     const prev = Number.isFinite(state.angle) ? state.angle : 0;

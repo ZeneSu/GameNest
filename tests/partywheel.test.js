@@ -63,9 +63,16 @@ test('room icebreakers and bet settlement survive a free redraw', () => {
   assert.equal(rules.handleMove({ action: 'spin', bet, revision: state.revision }, state, 0, deck, 'heavy', () => 0), null);
   assert.equal(state.task.tier, 'light');
   assert.equal(state.chips[0], 8);
+  const initialSector = state.sector;
+  const betResults = structuredClone(state.lastBetResults);
+  assert.equal(state.task.originalSector, initialSector);
+  assert.equal(state.task.redrawn, false);
   assert.equal(rules.handleMove({ action: 'redraw', revision: state.revision }, state, 1, deck, 'heavy', () => 0), null);
   assert.equal(state.chips[0], 8);
   assert.equal(state.spins, 1);
+  assert.equal(state.task.originalSector, initialSector);
+  assert.equal(state.task.redrawn, true);
+  assert.deepEqual(state.lastBetResults, betResults);
   assert.equal(state.task.betMissed, true);
   assert.equal(move(state, 'complete'), null);
   assert.equal(state.chips[0], 10);
@@ -336,7 +343,10 @@ test('local refresh restores wheel progress, restart keeps settings, and 4p avat
       querySelector: selector => controls[selector],
       querySelectorAll: selector => selector === '[data-action]' ? actions : [],
     };
-    const elements = { pwLocal: root, pwFreeze: {}, pwPaused: { showModal() {} } };
+    const elements = { pwLocal: root, pwFreeze: {}, pwPaused: {
+      showModal() { this.open = true; },
+      close() { this.open = false; this.onclose?.(); },
+    } };
     const context = {
       clearInterval() {},
       matchMedia: () => ({ matches: false }),
@@ -366,7 +376,15 @@ test('local refresh restores wheel progress, restart keeps settings, and 4p avat
   assert.ok(page.root.innerHTML.includes('aria-hidden="true">夫</span><span>夫妻A夫</span>'));
   assert.ok(page.root.innerHTML.includes('aria-hidden="true">妻</span><span>夫妻A妻</span>'));
 
+  const old = JSON.parse(storage.getItem('partywheel.local.v1')).state;
+  page.elements.pwFreeze.onclick();
   const resumed = await localPage();
+  assert.equal(resumed.elements.pwPaused.open, true);
+  assert.deepEqual(JSON.parse(storage.getItem('partywheel.local.v1')).pause, { frozen: true, condition: 'explicit_resume' });
+  resumed.completeBtn.onclick();
+  assert.deepEqual(JSON.parse(storage.getItem('partywheel.local.v1')).state, old);
+  resumed.elements.pwPaused.close();
+  assert.equal(JSON.parse(storage.getItem('partywheel.local.v1')).pause, null);
   assert.match(resumed.root.innerHTML, /双方已完成/);
   assert.doesNotMatch(resumed.root.innerHTML, /pw-spin/);
   assert.equal(resumed.elements.pwFreeze.hidden, false);
@@ -379,7 +397,12 @@ test('local refresh restores wheel progress, restart keeps settings, and 4p avat
     resumed.completeBtn.onclick();
   }
   assert.match(resumed.root.innerHTML, /本局结束/);
-  resumed.controls['[data-again]'].onclick();
+  const finalState = JSON.parse(storage.getItem('partywheel.local.v1')).state;
+  const finished = await localPage();
+  assert.match(finished.root.innerHTML, /本局结束/);
+  assert.equal(finished.elements.pwFreeze.hidden, true);
+  assert.deepEqual(JSON.parse(storage.getItem('partywheel.local.v1')).state, finalState);
+  finished.controls['[data-again]'].onclick();
   const setup = await localPage();
   assert.equal(setup.controls['#pwCount'].value, '4');
   assert.equal(setup.controls['#pwCap'].value, 'heavy');
@@ -488,4 +511,50 @@ test('partywheel hides pause on settlement, preserves 2p count on replay, and st
     section('function isGameFinished(', 'function showGame(') + '({ syncGameActions })', ctx);
   syncGameActions();
   assert.equal(freezeBtn.hidden, true);
+});
+
+test('wheel renders original bet outcome separately and accepts the exact four-chip stake', async () => {
+  const state = start();
+  state.chips[0] = 4;
+  const data = new Map([['partywheel.local.v1', JSON.stringify({ count: 3, cap: 'light', state, skips: [0, 0, 0] })]]);
+  const storage = { getItem: k => data.get(k), setItem: (k, v) => data.set(k, v) };
+  const target = { dataset: { betTarget: 'talk' } };
+  const stake = { dataset: { betStake: '4' } };
+  const actions = ['spin', 'redraw'].map(action => ({ dataset: { action } }));
+  const controls = { '#pwCount': { value: '3' }, '#pwRoles': {}, '#pwCap': { value: 'light' }, ...wheelControls(),
+    '.pw-result': { classList: { remove() {} } },
+    '.pw-full': { append() {}, showModal() {}, querySelector() { return {}; } },
+  };
+  const page = {
+    querySelector: s => controls[s],
+    querySelectorAll: s => s === '[data-bet-target]' ? [target] : s === '[data-bet-stake]' ? [stake] : s === '[data-action]' ? actions : [],
+  };
+  const elements = { pwLocal: page, pwFreeze: {}, pwPaused: { showModal() {} } };
+  let random = 0;
+  const ctx = {
+    PartyUI: { avatarLabel: (_seat, _name, label) => label },
+    localStorage: storage, clearInterval() {}, setInterval() {},
+    window: { matchMedia: () => ({ matches: false }) },
+    document: { getElementById: id => elements[id] },
+    fetch: async () => ({ json: () => deck }),
+    Math: Object.assign(Object.create(Math), { random: () => random }),
+  };
+  for (const script of ['party-roles', 'party-freeze', 'partywheel', 'renderers/partywheel']) {
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + script), 'utf8'), ctx);
+  }
+  await new Promise(resolve => setImmediate(resolve));
+  target.onclick();
+  assert.match(page.innerHTML, /data-bet-stake="4">梭哈\(4\)/);
+  stake.onclick();
+  actions[0].onclick();
+  const initial = JSON.parse(storage.getItem('partywheel.local.v1')).state;
+  assert.equal(initial.lastBetResults[0].stake, 4);
+  const label = deck.sectors[initial.sector].label;
+  random = .99;
+  actions[1].onclick();
+  const redrawn = JSON.parse(storage.getItem('partywheel.local.v1')).state;
+  assert.notEqual(redrawn.sector, initial.sector);
+  assert.deepEqual(redrawn.lastBetResults, initial.lastBetResults);
+  assert.ok(page.innerHTML.includes('首次转盘落点：' + label));
+  assert.match(page.innerHTML, /换题结果/);
 });

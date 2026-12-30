@@ -1018,10 +1018,10 @@ test('heartcards broadcasts and resume use only the requesting seat hand', async
 test('truthdare double draw, host departure and single-player pause preserve authorship', async () => {
   await withServer('server.js', async () => {
     const host = await client();
-    const guest = await client();
+    let guest = await client();
     const { roomId } = await requestRoom(host, 'truthdare');
     guest.send({ type: 'join_room', data: { roomId } });
-    const { players } = await waitForMessage(guest, 'room_joined');
+    const { players, resumeToken } = await waitForMessage(guest, 'room_joined');
     const author = players.find(p => p.isHost).name;
     guest.send({ type: 'player_ready' });
     await waitForMessage(guest, 'room_update');
@@ -1034,16 +1034,46 @@ test('truthdare double draw, host departure and single-player pause preserve aut
     assert.equal((await waitForMessage(host, 'error')).code, 'td_finish_first');
     const { state } = await waitForMessage(guest, 'game_state');
     assert.equal(state.currentCard.playerName, author);
+    host.msgs.length = 0;
+    guest.ws.close();
+    const waiting = (await waitForMessage(host, 'game_state')).state;
+    assert.deepEqual(waiting._absentSeats, [1]);
+    assert.deepEqual(waiting._rejoinableSeats, [1]);
+    assert.deepEqual(waiting.currentCard, state.currentCard);
+    guest = await client();
+    guest.send({ type: 'join_room', data: { roomId, resumeToken } });
+    const resumed = await waitForMessage(guest, 'room_joined');
+    assert.deepEqual(resumed.state._absentSeats, []);
+    assert.deepEqual(resumed.state._rejoinableSeats, []);
+    assert.deepEqual(resumed.state.currentCard, state.currentCard);
+    // A permanent departure from a manually paused two-player room must
+    // dismiss the now-unrecoverable pause while preserving the drawn history.
+    host.send({ type: 'common:freeze' });
+    const signal = AbortSignal.timeout(3000);
+    while (!guest.msgs.some(msg => msg.type === 'common:snapshot' && msg.common.frozen)) {
+      await once(guest.ws, 'message', { signal });
+    }
     guest.msgs.length = 0;
     host.send({ type: 'leave_room', data: { release: true } });
     const paused = (await waitForMessage(guest, 'game_state')).state;
     assert.deepEqual(paused._absentSeats, [0]);
+    assert.deepEqual(paused._rejoinableSeats, []);
     assert.equal(paused.currentPlayer, 1);
     assert.equal(paused.currentCard, null);
     assert.equal(paused.drawCount, 1);
     assert.deepEqual(paused.history, [state.currentCard]);
+    const resumedSignal = AbortSignal.timeout(3000);
+    while (!guest.msgs.some(msg => msg.type === 'common:snapshot' && !msg.common.frozen)) {
+      await once(guest.ws, 'message', { signal: resumedSignal });
+    }
+    const newcomer = await client();
+    newcomer.send({ type: 'join_room', data: { roomId } });
+    const spectating = await waitForMessage(newcomer, 'room_joined');
+    assert.equal(spectating.spectator, true);
+    assert.deepEqual(spectating.state._rejoinableSeats, []);
     guest.send(draw);
     assert.equal((await waitForMessage(guest, 'error')).code, 'td_wait_players');
+    newcomer.ws.close();
     host.ws.close();
     guest.ws.close();
   });

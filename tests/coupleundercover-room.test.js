@@ -5,6 +5,20 @@ const net = require('node:net');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const WebSocket = require('ws');
+const { readFileSync } = require('node:fs');
+const vm = require('node:vm');
+const renderer = readFileSync(require.resolve('../public/js/renderers/coupleundercover'), 'utf8');
+
+function render({ state, players }) {
+  // Start a fresh renderer for each snapshot, as if a surviving player reloaded.
+  const window = { gamePlayers: players, addEventListener() {} };
+  const document = { getElementById: () => null, addEventListener() {} };
+  const root = { contains: () => false, querySelector: () => null, querySelectorAll: () => [] };
+  vm.runInNewContext(renderer, { window, document, PartyUI: { avatarLabel: (_, __, label) => label } });
+  window.gameRenderers.get('coupleundercover').render(state, root, 0);
+  return root.innerHTML;
+}
+
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 test('live undercover retains a disconnected seat but removes permanent departures from ballots and aborts below three', { timeout: 30000 }, async t => {
@@ -59,7 +73,7 @@ test('live undercover retains a disconnected seat but removes permanent departur
       return view;
     }
     await move(0, 'force');
-    for (let i = 0; i < n; i++) await move(0, 'force');
+    for (let i = 0; i < n; i++) await move(i, 'describe', { text: 'dot2 线索 ' + i });
     return { peers, host, roomId, tokens, deals, move, getView: () => view, setView: next => { view = next; } };
   }
 
@@ -85,10 +99,22 @@ test('live undercover retains a disconnected seat but removes permanent departur
   assert.equal(joined.state.submitted[voter], true);
   assert.ok(joined.state.alive[voter]);
 
+  const nickname = '离场小鹿';
   let mark = host.msgs.length;
+  peers[leaving].send('common:set_nickname', { nickname });
+  const renamed = await until(host, m => m.type === 'room_update' && m.players.some(p => p.index === leaving && p.name === nickname), mark);
+  const clue = `<strong>${nickname}</strong> · dot2 线索 ${leaving}`;
+  assert.ok(render({ state: four.getView(), players: renamed.players }).includes(clue));
+
+  mark = host.msgs.length;
   peers[leaving].send('leave_room', { release: true });
   await until(host, m => m.type === 'player_left' && !m.players.some(p => p.index === leaving), mark);
-  const after = (await byType(host, 'game_state', mark)).state;
+  const afterMessage = await byType(host, 'game_state', mark);
+  const after = afterMessage.state;
+  assert.ok(!afterMessage.players.some(p => p.index === leaving));
+  assert.ok(render(afterMessage).includes(clue), 'leaving must not replace the nickname on an earlier clue with a role');
+  assert.ok(render(afterMessage).includes(`座位 ${leaving + 1} · ${nickname}<br>已离场`));
+  for (const token of tokens.filter(Boolean)) assert.ok(!JSON.stringify(after).includes(token));
   four.setView(after);
   assert.equal(after.alive[leaving], false);
   assert.equal(after.departed[leaving], true);
@@ -117,6 +143,19 @@ test('live undercover retains a disconnected seat but removes permanent departur
   assert.equal(view.winner, 'civilian');
   assert.equal(view.history[0].votes[leaving], null);
   assert.equal(view.assignments[leaving], null);
+  const finalPage = render({ state: view, players: afterMessage.players });
+  assert.ok(finalPage.includes(clue) && finalPage.includes(`<li>${nickname} · 已离场</li>`));
+
+  // A different player may reuse the vacated nickname; logs remain seat-bound.
+  mark = host.msgs.length;
+  peers[voter].send('set_name', { name: nickname });
+  await until(host, m => m.type === 'room_update' && m.players.some(p => p.index === voter && p.name === nickname), mark);
+  const recover = await connect();
+  recover.send('join_room', { roomId, resumeToken: tokens[voter] });
+  const reloaded = await byType(recover, 'room_joined');
+  assert.equal(reloaded.playerIndex, voter);
+  assert.ok(render(reloaded).includes(clue));
+  assert.ok(render(reloaded).includes(`<strong>${nickname}</strong> · dot2 线索 ${voter}`));
   peers.forEach(p => p.w.terminate());
 
   // A lost connection stays reserved briefly. Once that grace actually expires,

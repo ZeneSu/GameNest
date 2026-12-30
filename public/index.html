@@ -239,6 +239,23 @@ const featuredGames = __allFeatured.filter(playable);
 const isCoupleLobby = () => activeMode === 'couple';
 const visibleGame = game => PartyMode.isLobbyPublished(game.id) && (!isCoupleLobby() || game.id !== 'coupleundercover');
 const networkLobby = () => !isCoupleLobby() && !__isMobileData;
+// These games preserve the current same-screen match when an ordinary
+// lobby card is opened again. A true fresh=1 link still starts from setup.
+const RESUME_LOCAL_GAMES = new Set(['desireauction', 'peachslots', 'partywheel', 'truthdare']);
+function localEntryHref(gameId) {
+  const page = gameId === 'partyludo' ? 'party-ludo' : gameId;
+  const modeQuery = '?mode=' + encodeURIComponent(activeMode);
+  return '/' + page + '.html' + modeQuery + (RESUME_LOCAL_GAMES.has(gameId) ? '' : '&fresh=1');
+}
+function beginLocalEntry(link, event) {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  if (!PartyUI.begin('正在进入游戏')) return event.preventDefault();
+  try {
+    const query = new URLSearchParams((link.getAttribute('href') || '').split('?')[1] || '');
+    if (query.get('fresh') === '1') sessionStorage.setItem('gn_local_fresh', '1');
+    else sessionStorage.removeItem('gn_local_fresh');
+  } catch {}
+}
 const iconGames = new Set(['couplemono']);
 const lobbyCovers = new Map();
 for (const game of catalog) {
@@ -506,15 +523,12 @@ function renderFeatureCarousel() {
   featureEl.style.display = '';
   const total = games.length;
   featureSlideIndex = ((featureSlideIndex % total) + total) % total;
-  const modeQuery = '?mode=' + encodeURIComponent(activeMode);
-
   const slidesHtml = games.map(function(game, i) {
     const isActive = i === featureSlideIndex;
     const displayName = window.PartyMode ? PartyMode.gameName(game.id, game.name, activeMode) : game.name;
     const rawSub = game.subtitle || game.description || '';
     const subtitle = window.PartyMode ? PartyMode.cleanText(rawSub, activeMode) : rawSub;
     const cardMeta = isCoupleLobby() ? (game.vibe || '') : (game.players || '');
-    const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
     const tabIdx = isActive ? '0' : '-1';
     const mediaHtml = buildPartyArt(game, true);
     return '<article class="party-feature-slide' + (isActive ? ' is-active' : '') + '" data-game="' + escapeHtml(game.id) + '" data-index="' + i + '" aria-hidden="' + (isActive ? 'false' : 'true') + '">' +
@@ -525,7 +539,7 @@ function renderFeatureCarousel() {
         (subtitle ? '<p class="party-feature-sub">' + escapeHtml(subtitle) + '</p>' : '') +
         '<div class="party-feature-actions">' +
           (!networkLobby() ? '' : '<button type="button" class="party-cta" data-game="' + escapeHtml(game.id) + '" tabindex="' + tabIdx + '">联机开房</button>') +
-          '<a class="party-cta party-cta-alt" href="/' + page + '.html' + modeQuery + '&fresh=1" tabindex="' + tabIdx + '">同屏轮玩</a>' +
+          '<a class="party-cta party-cta-alt" href="' + localEntryHref(game.id) + '" tabindex="' + tabIdx + '">同屏轮玩</a>' +
         '</div>' +
       '</div>' +
     '</article>';
@@ -615,11 +629,7 @@ function renderFeatureCarousel() {
   });
 
   featureEl.querySelectorAll('a[href]').forEach(function(link) {
-    link.onclick = function(event) {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      try { sessionStorage.setItem('gn_local_fresh', '1'); } catch (e) {}
-      if (!PartyUI.begin('正在进入游戏')) event.preventDefault();
-    };
+    link.onclick = event => beginLocalEntry(link, event);
   });
 
   featureEl.querySelectorAll('button[data-game]').forEach(function(btn) {
@@ -692,14 +702,12 @@ function renderFeatureCarousel() {
 function buildBrowseCard(game) {
   const displayName = window.PartyMode ? PartyMode.gameName(game.id, game.name, activeMode) : game.name;
   const title = '<strong>' + escapeHtml(displayName) + '</strong>';
-  const modeQuery = '?mode=' + encodeURIComponent(activeMode);
   const cardMeta = isCoupleLobby() ? (game.vibe || '') : (game.players || '');
-  const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
   const cover = buildPartyArt(game);
   return '<div class="party-card party-plane">' + cover +
     title + '<small>' + escapeHtml(cardMeta) + '</small>' +
     (!networkLobby() ? '' : '<button data-game="' + game.id + '">联机开房</button>') +
-    '<a href="/' + page + '.html' + modeQuery + '&fresh=1">同屏轮玩</a></div>';
+    '<a href="' + localEntryHref(game.id) + '">同屏轮玩</a></div>';
 }
 
 // The floating button names the game it will open, so a tap is never a surprise
@@ -982,11 +990,7 @@ function renderCatalog(opts) {
     wirePartyArt(art, img);
   });
   grid.querySelectorAll('a[href]').forEach(link => {
-    link.onclick = event => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      try { sessionStorage.setItem('gn_local_fresh', '1'); } catch (e) {}
-      if (!PartyUI.begin('正在进入游戏')) event.preventDefault();
-    };
+    link.onclick = event => beginLocalEntry(link, event);
   });
   grid.querySelectorAll('button[data-game]').forEach(function(card) {
     card.addEventListener('click', function() {

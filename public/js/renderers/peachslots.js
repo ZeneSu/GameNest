@@ -115,9 +115,53 @@
     return Object.values(ROLE_PRESETS['3p_hwb']).slice(0, count);
   }
 
+  function saveDeckHistory() {
+    if (!state || typeof PartyDeck === 'undefined') return null;
+    const tracker = PartyDeck.getTracker(state);
+    return {
+      round: PartyDeck.currentLocalDraw(state, 'peachslots:round'),
+      buckets: [...tracker.buckets].map(([key, bucket]) => [key, {
+        seen: [...bucket.seen], recent: bucket.recent.slice(), draws: bucket.draws,
+      }]),
+    };
+  }
+
+  function restoreDeckHistory(saved) {
+    if (!saved || typeof PartyDeck === 'undefined' || !Number.isSafeInteger(saved.round) ||
+        saved.round < 0 || saved.round > state.revision || saved.round > 10000 ||
+        !Array.isArray(saved.buckets) || saved.buckets.length > 9) return;
+    const tracker = PartyDeck.createTracker({ icebreakerRounds: 0 });
+    const activeDeck = rules.filterDeck(deck, currentMode());
+    const used = new Set();
+    for (const row of saved.buckets) {
+      if (!Array.isArray(row) || row.length !== 2) return;
+      const [key, data] = row;
+      const match = typeof key === 'string' && /^peachslots:(light|medium|heavy):([0-2])$/.exec(key);
+      if (!match || used.has(key) || !data || !Array.isArray(data.seen) || !Array.isArray(data.recent) ||
+          !Number.isSafeInteger(data.draws) || data.draws < 0 || data.draws > saved.round) return;
+      const pool = activeDeck[match[1]][Number(match[2])];
+      if (data.seen.length > pool.length || data.recent.length > 64 ||
+          data.seen.some(word => !pool.includes(word)) || new Set(data.seen).size !== data.seen.length ||
+          data.recent.some(word => !data.seen.includes(word)) || new Set(data.recent).size !== data.recent.length ||
+          data.draws < data.seen.length) return;
+      used.add(key);
+      const entry = tracker.bucket(key);
+      entry.seen = new Set(data.seen);
+      entry.recent = data.recent.slice();
+      entry.draws = data.draws;
+    }
+    PartyDeck.bindState(state, tracker, { icebreakerRounds: 0 });
+    for (let i = 0; i < saved.round; i++) PartyDeck.nextLocalDraw(state, 'peachslots:round');
+  }
+
   function save() {
+    if (!local || !roles) return;
     try {
-      localStorage.setItem(saveKey, JSON.stringify({ count: roles.length, cap, state }));
+      localStorage.setItem(saveKey, JSON.stringify({
+        version: 1, mode: currentMode(), count: roles.length, cap, state,
+        pause: frozen ? { frozen: true, condition: 'explicit_resume' } : null,
+        deckHistory: saveDeckHistory(),
+      }));
     } catch {
       // Storage can be disabled in private browsing.
     }
@@ -125,19 +169,26 @@
 
   function validGame(game, count) {
     const seat = index => Number.isInteger(index) && index >= 0 && index < count;
-    if (!Array.isArray(game?.scores) || game.scores.length !== count ||
+    if (game?._mode !== currentMode() || !Array.isArray(game?.scores) || game.scores.length !== count ||
         !game.scores.every(score => Number.isInteger(score) && score >= 0 && score <= 100) ||
         !Array.isArray(game.left) || game.left.length !== count || !game.left.every(left => left === false) ||
         !seat(game.currentPlayer) || !Number.isSafeInteger(game.revision) || game.revision < 0 ||
         !(game.winner === null || seat(game.winner))) return false;
     const task = game.task;
+    const last = game.lastScore;
+    if (last != null && (!seat(last.seat) || !['complete', 'skip'].includes(last.action) ||
+        !Number.isInteger(last.delta) || last.delta < 0 || last.delta > rules.DOUBLE_POINTS ||
+        last.total !== game.scores[last.seat] || (last.action === 'skip' && last.delta !== 0))) return false;
+    if (game.winner !== null && (game.scores[game.winner] !== rules.WIN_SCORE || task !== null)) return false;
     if (task === null) return true;
-    return game.winner === null && seat(task?.actor) && seat(task.partner) &&
+    const activeDeck = rules.filterDeck(deck, currentMode());
+    return game.winner === null && seat(task?.actor) && seat(task.partner) && task.actor !== task.partner &&
+      typeof task.used === 'boolean' &&
       (!task.swap || (seat(task.swap.actor) && seat(task.swap.partner))) &&
       (task.special === null || Object.hasOwn(rules.specials, task.special)) &&
       rules.levels.includes(task.tier) && rules.levels.indexOf(task.tier) <= rules.levels.indexOf(cap) &&
       Array.isArray(task.words) && task.words.length === 3 &&
-      task.words.every((word, i) => deck[task.tier][i].includes(word));
+      task.words.every((word, i) => activeDeck[task.tier][i].includes(word));
   }
 
   function restore() {
@@ -148,21 +199,24 @@
     } catch {
       return setup();
     }
-    if (!(currentMode() === 'couple' ? [2] : [2, 3, 4]).includes(saved?.count) || !rules.levels.includes(saved.cap)) return setup();
+    // Preserve valid pre-version snapshots stored under this existing key.
+    if ((saved?.version != null && (saved.version !== 1 || saved.mode !== currentMode())) ||
+        !(currentMode() === 'couple' ? [2] : [2, 3, 4]).includes(saved?.count) || !rules.levels.includes(saved.cap)) return setup();
     roles = localRoles(saved.count);
     cap = saved.cap;
-    if (freshEntry || saved.state?.winner !== null || !validGame(saved.state, saved.count)) {
-      state = null;
-      if (freshEntry || saved.state?.winner !== null) save();
-      return setup();
-    }
+    if (freshEntry || !validGame(saved.state, saved.count)) return setup();
     state = saved.state;
-    document.getElementById('psFreeze').hidden = false;
-    draw(null);
+    frozen = state.winner === null && saved.pause?.frozen === true;
+    restoreDeckHistory(saved.deckHistory);
+    document.getElementById('psFreeze').hidden = state.winner !== null;
+    draw(null); // A committed reel outcome settles directly; never spin again after reload.
+    if (frozen) showPause();
   }
 
   function setup() {
     state = null;
+    frozen = false;
+    document.getElementById('psFreeze').hidden = true;
     setInGame(false);
     const isCouple = currentMode() === 'couple';
     const defaultCount = roles ? roles.length : (isCouple ? 2 : 3);
@@ -230,6 +284,7 @@
       if (value) animation.pause();
       else animation.play();
     }
+    if (local && state) save();
   }
 
   function spin(previous) {
@@ -295,6 +350,7 @@
     const { task, scores, currentPlayer, winner } = state;
     const active = local || me === currentPlayer;
     const done = winner !== null;
+    if (local) document.getElementById('psFreeze').hidden = done;
     const waiting = rules.participates(task, me)
       ? '<button class="ps-ghost-btn" data-action="skip">跳过</button><span class="ps-waiting-pill">等待当前玩家确认</span>'
       : '<span class="ps-waiting-pill">等待当前玩家操作</span>';
@@ -387,15 +443,44 @@
     root = state = null;
   }
 
+  function showPause() {
+    const pause = document.getElementById('psPaused');
+    if (!pause.open) {
+      pause.returnValue = '';
+      pause.showModal();
+    }
+  }
+
+  function leaveLocal() {
+    const navigate = () => {
+      save();
+      location.href = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', currentMode()) : '/';
+    };
+    if (!state || state.winner !== null) return navigate();
+    const message = '本局尚未结束。返回大厅会保留当前进度，下次可以继续轮玩。确定返回吗？';
+    if (typeof PartyUI !== 'undefined' && typeof PartyUI.dialog === 'function') PartyUI.dialog('返回大厅', message, navigate);
+    else if (typeof window.confirm === 'function' && window.confirm(message)) navigate();
+  }
+
   if (local) {
     root = local;
     const pause = document.getElementById('psPaused');
     document.getElementById('psFreeze').onclick = () => {
       setFrozen(true);
-      pause.showModal();
+      showPause();
     };
+    const back = document.getElementById('psLeavePaused');
+    if (back) back.onclick = leaveLocal;
     pause.oncancel = e => e.preventDefault();
-    pause.onclose = () => setFrozen(false);
+    pause.onclose = () => {
+      if (pause.returnValue === 'resume') setFrozen(false);
+      else if (frozen && state) showPause();
+    };
+    document.addEventListener('click', event => {
+      if (!state || state.winner !== null || !event.target.closest?.('a.ps-nav-link, a.gn-nav-back')) return;
+      event.preventDefault();
+      leaveLocal();
+    });
     load();
   } else {
     window.gameRenderers = window.gameRenderers || new Map();

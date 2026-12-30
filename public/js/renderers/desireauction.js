@@ -4,13 +4,14 @@
   const freeze = document.getElementById('freeze');
   const room = new URLSearchParams(location.search).get('room');
   let activeMode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
-  const local = room ? null : DesireAuction.createState();
+  let local = room ? null : DesireAuction.createState();
   const levels = ['轻', '中', '重'];
   let seat = 0;
   let roster = [];
   let view = DesireAuction.createState();
   let socket;
   let rounds = 10;
+  let lobbyCount = 2;
   let lobbyLevel = 3;
   let disabledTags = new Set();
   let concealed = false;
@@ -21,6 +22,74 @@
   let customBidKey = '';
   let retryTimer = null;
   let hasJoinedOnce = false;
+  let notifiedDepartureRevision = null;
+
+  const localSaveKey = () => 'desireauction.local.' + activeMode + '.v1';
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, char =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+
+  function saveLocal() {
+    if (!local || local.phase === 'lobby') return;
+    try {
+      const draftKey = local.phase === 'bidding' ? `${local.round}:${local.price}:${local.currentPlayer}` : '';
+      const draft = draftKey && customBidKey === draftKey && /^\d{0,3}$/.test(customBidDraft) ? customBidDraft : '';
+      sessionStorage.setItem(localSaveKey(), JSON.stringify({
+        version: 1, snapshot: DesireAuction.exportLocal(local), customBidDraft: draft, customBidKey: draftKey,
+        pause: local.frozenBy !== null ? { frozen: true, condition: 'explicit_resume' } : null
+      }));
+    } catch {} // unavailable storage must not prevent ordinary play
+  }
+
+  function restoreLocal() {
+    const fresh = PartyUI.consumeFreshLocal?.();
+    try {
+      if (fresh) sessionStorage.removeItem(localSaveKey());
+      const saved = fresh ? null : JSON.parse(sessionStorage.getItem(localSaveKey()) || 'null');
+      const restored = saved?.version === 1 && DesireAuction.restoreLocal(saved.snapshot, activeMode);
+      if (restored && (saved.pause?.frozen === true) === (restored.frozenBy !== null)) {
+        local = restored;
+        rounds = restored.rounds;
+        lobbyCount = restored.players.length;
+        lobbyLevel = restored._options.level;
+        disabledTags = new Set(restored._options.disabled);
+        const key = `${restored.round}:${restored.price}:${restored.currentPlayer}`;
+        if (restored.phase === 'bidding' && key === saved.customBidKey &&
+            typeof saved.customBidDraft === 'string' && /^\d{0,3}$/.test(saved.customBidDraft)) {
+          customBidKey = key;
+          customBidDraft = saved.customBidDraft;
+        }
+        // A restored auction lot is still private. The buyer must deliberately
+        // open the existing card again before carrying out its task.
+        concealed = true;
+        return updateLocal();
+      }
+      sessionStorage.removeItem(localSaveKey());
+    } catch {}
+    render();
+  }
+
+  function resetLocal() {
+    try { sessionStorage.removeItem(localSaveKey()); } catch {}
+    const tracker = typeof PartyDeck !== 'undefined' && PartyDeck.isBound(local) ? PartyDeck.getTracker(local) : null;
+    local = DesireAuction.createState();
+    if (tracker) PartyDeck.bindState(local, tracker);
+    view = DesireAuction.createState();
+    seat = 0;
+    concealed = true;
+    customBidDraft = '';
+    customBidKey = '';
+    render();
+  }
+
+  function leaveLocal() {
+    // Conceal a private task while the confirmation is on screen; the
+    // current auction and its persisted state remain unchanged on cancel.
+    conceal();
+    PartyUI.dialog('返回大厅', '本局尚未结束。返回大厅会保留本局，再次选择同屏轮玩即可继续。确定离开吗？', () => {
+      saveLocal();
+      location.href = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', activeMode) : '/';
+    });
+  }
 
   function select(id, label, values, selected) {
     return `<label>${label}<select id="${id}">${values.map(([value, text]) =>
@@ -45,7 +114,7 @@
     const levelSelect = select('level', '尺度上限', levels.map((name, i) => [i + 1, name]), lobbyLevel);
     const tagsField = `<fieldset><legend>禁用标签（可选）</legend>${DesireAuction.tags.map(tagCheck).join('')}</fieldset>`;
     if (local) return `<section><h1>同屏传机</h1><p>每人 100 欲望币，轮流竞拍私密任务。</p>
-      ${select('count', '人数', (activeMode === 'couple' ? [2] : [2, 3, 4]).map(n => [n, n]), 2)}${roundsSelect}${levelSelect}${tagsField}${button('setup', '开始拍卖')}</section>`;
+      ${select('count', '人数', (activeMode === 'couple' ? [2] : [2, 3, 4]).map(n => [n, n]), lobbyCount)}${roundsSelect}${levelSelect}${tagsField}${button('setup', '开始拍卖')}</section>`;
     const me = roster.find(p => p.index === seat);
     const list = roster.map(p => {
       const label = p.isHost ? '房主' : p.ready ? '已准备' : '待准备';
@@ -71,7 +140,7 @@
     const controls = seat === view.currentPlayer ? `<div class="row">
       ${[10, 20, 50].map(delta => button('bid-' + delta, '加 ' + delta, view.price + delta > coins)).join('')}
       ${button('pass', '放弃本轮', false, true)}</div>
-      <div class="row"><label>自定义总价 <input id="amount" type="number" inputmode="numeric" min="${min}" max="${coins}" step="1" value="${customBidDraft}"></label>
+      <div class="row"><label>自定义总价 <input id="amount" type="number" inputmode="numeric" min="${min}" max="${coins}" step="1" value="${escape(customBidDraft)}"></label>
       ${button('custom', '出价', min > coins)}</div>` : '';
     const role = view.players[view.currentPlayer].role;
     return `<h2>轮到 ${PartyUI.avatarLabel(view.currentPlayer, role, role + ' 出价', roster)}</h2>
@@ -101,14 +170,14 @@
       return PartyUI.avatarLabel(i, role, role, roster);
     }).join('、') : '';
     const title = finished
-      ? winners ? winners + ' 获胜' : '本局结束'
+      ? view.endReason === 'player_left' ? '本桌拍卖已结束' : winners ? winners + ' 获胜' : '本局结束'
       : `第 ${view.round} / ${view.rounds} 轮`;
     const lot = view.lot ? `<p>拍品 · ${levels[view.lot.level - 1]} · ${view.lot.tags.join('、')}</p>` : '';
     const players = view.players.map((p, i) => `<article class="${!finished && i === view.currentPlayer ? 'active' : ''}">
       <strong>${PartyUI.avatarLabel(i, p.role, p.role, roster)}${room && seat === i ? '（我）' : ''}</strong>
       <div>${p.coins} 币 · ${p.stars} 心动星</div>
       ${view.phase === 'bidding' && p.passed ? '<small>已放弃本轮</small>' : ''}</article>`).join('');
-    const notice = view.notice ? `<p>${view.notice}</p>` : '';
+    const notice = view.notice ? `<p${view.endReason === 'player_left' ? ' role="status"' : ''}>${escape(view.notice)}</p>` : '';
     return `<section><h1>${title}</h1>${notice}${lot}
       ${finished ? '' : view.phase === 'bidding' ? bidding() : settlement()}</section>
       <div class="seats">${players}</div>`;
@@ -142,6 +211,7 @@
     seat = local.frozenBy ?? local.currentPlayer;
     view = DesireAuction.playerView(local, seat);
     render();
+    saveLocal();
   }
 
   function send(type, data) {
@@ -161,10 +231,15 @@
 
   freeze.onclick = () => move(view.frozenBy === null ? 'freeze' : 'resume');
   root.oninput = ({ target }) => {
-    if (target.id === 'amount') customBidDraft = target.value;
+    if (target.id === 'amount') {
+      customBidDraft = target.value;
+      saveLocal();
+    }
   };
   root.onchange = ({ target }) => {
-    if (target.id === 'rounds') {
+    if (target.id === 'count' && local) {
+      lobbyCount = Number(target.value);
+    } else if (target.id === 'rounds') {
       rounds = Number(target.value);
       if (room) send('set_option', { key: 'rounds', value: rounds });
     } else if (target.id === 'level') {
@@ -183,13 +258,14 @@
     if (action === 'setup') {
       local._mode = activeMode;
       local._options = { rounds, level: lobbyLevel, disabled: DesireAuction.tags.filter(t => disabledTags.has(t)), mode: activeMode };
-      DesireAuction.initGame(local, Number(document.getElementById('count').value), rounds, activeMode, browserRandomInt);
+      lobbyCount = Number(document.getElementById('count').value);
+      concealed = true;
+      DesireAuction.initGame(local, lobbyCount, rounds, activeMode, browserRandomInt);
       return updateLocal();
     }
     if (action === 'restart') {
       if (room) return send('return_to_room');
-      view = DesireAuction.createState();
-      return render();
+      return resetLocal();
     }
     if (action === 'remove') return send('kick_player', { playerIndex: Number(target.dataset.seat) });
     if (action === 'remove-active' || action === 'wait') {
@@ -271,6 +347,7 @@
         customBidDraft = '';
         customBidKey = '';
         offlineSeat = null;
+        notifiedDepartureRevision = null;
       }
       if (msg.type === 'seat_waiting' && msg.reason === 'away' && Number.isInteger(msg.index) &&
           roster.some(p => p.index === msg.index && !p.connected)) offlineSeat = msg.index;
@@ -288,6 +365,7 @@
       if (['room_joined', 'game_started', 'game_state'].includes(msg.type)) {
         view = msg.state || DesireAuction.createState();
         status.textContent = '';
+        if (msg.type === 'game_started') notifiedDepartureRevision = null;
       }
       if (joined && (msg.state || msg.players ||
           ['host_changed', 'seat_waiting', 'seat_waiting_over'].includes(msg.type))) {
@@ -300,6 +378,11 @@
           visible: view.frozenBy == null,
         });
         render();
+        if (view.phase === 'finished' && view.endReason === 'player_left' &&
+            notifiedDepartureRevision !== view.revision) {
+          notifiedDepartureRevision = view.revision;
+          PartyUI.notice?.(view.notice);
+        }
       }
     };
     socket.onclose = () => {
@@ -315,5 +398,14 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) connect(); });
     connect();
   }
-  else render();
+  else {
+    document.addEventListener('click', event => {
+      if (!local || ['lobby', 'finished'].includes(local.phase) ||
+          event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+          !event.target.closest?.('nav a')) return;
+      event.preventDefault();
+      leaveLocal();
+    });
+    restoreLocal();
+  }
 })();

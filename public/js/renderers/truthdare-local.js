@@ -1,37 +1,45 @@
 (() => {
   const root = document.getElementById('turn');
   const restart = document.getElementById('restart');
+  const pause = document.getElementById('tdFreeze');
+  const back = document.querySelector('body > nav a');
   const mode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   const isCouple = mode === 'couple';
   const consent = document.getElementById('truthdareConsent');
   if (isCouple && consent) consent.textContent = '18+ · 请先确认双方意愿，任何题目均可跳过。';
   const saveKey = isCouple ? 'truthdare.local.couple.v1' : 'truthdare.local.v1';
   const { minPlayers, maxPlayers } = isCouple ? { minPlayers: 2, maxPlayers: 2 } : window.partyLimits.truthdare;
-  let rules, state;
+  let rules, state, screen;
+  let frozen = false;
 
   function restore() {
     try {
       const saved = JSON.parse(localStorage.getItem(saveKey));
       if (!saved) return false;
-      const { players, intensity, currentPlayer, history, drawCount, screen, pendingChoices } = saved;
+      const { players, intensity, currentPlayer, history, drawCount, screen: savedScreen, pendingChoices } = saved;
       const validCard = card => typeof card?.text === 'string' && ['truth', 'dare'].includes(card.kind);
-      if (!Number.isInteger(players) || players < minPlayers || players > maxPlayers ||
+      if ((saved.version !== undefined && saved.version !== 1) ||
+          (saved.mode !== undefined && saved.mode !== mode) ||
+          (saved.pause != null && (saved.pause.frozen !== true || saved.pause.condition !== 'explicit_resume')) ||
+          !Number.isInteger(players) || players < minPlayers || players > maxPlayers ||
           !Number.isInteger(currentPlayer) || currentPlayer < 0 || currentPlayer >= players ||
           !['light', 'medium', 'heavy'].includes(intensity) ||
-          !['pass', 'choose', 'pick', 'card'].includes(screen) ||
+          !['pass', 'choose', 'pick', 'card'].includes(savedScreen) ||
           !Number.isInteger(drawCount) || drawCount < 0 ||
           !Array.isArray(history) || history.length > 12 ||
           !history.every(validCard) ||
-          (screen === 'card' && history[0]?.player !== currentPlayer) ||
-          (screen === 'pick' && (!Array.isArray(pendingChoices) || !pendingChoices.length || pendingChoices.length > 2 ||
+          (savedScreen === 'card' && history[0]?.player !== currentPlayer) ||
+          (savedScreen === 'pick' && (!Array.isArray(pendingChoices) || !pendingChoices.length || pendingChoices.length > 2 ||
             !pendingChoices.every(card => validCard(card) && card.player === currentPlayer)))) return false;
       state = rules.createState();
       state._mode = mode;
       state._options = { intensity, mode };
       rules.initGame(state, players);
       Object.assign(state, { currentPlayer, history, drawCount });
-      if (screen === 'card') state.currentCard = history[0];
-      if (screen === 'pick') state.pendingChoices = pendingChoices;
+      if (savedScreen === 'card') state.currentCard = history[0];
+      if (savedScreen === 'pick') state.pendingChoices = pendingChoices;
+      frozen = saved.pause?.frozen === true;
+      screen = savedScreen;
       render(screen);
       return true;
     } catch {
@@ -39,20 +47,35 @@
     }
   }
 
-  function show(screen) {
+  function save() {
     const { players, currentPlayer, history, drawCount, pendingChoices } = state;
     try {
       localStorage.setItem(saveKey, JSON.stringify({
-        players, intensity: state._options.intensity, currentPlayer, history, drawCount, pendingChoices, screen
+        version: 1, mode, players, intensity: state._options.intensity, currentPlayer, history, drawCount, pendingChoices, screen,
+        pause: frozen ? { frozen: true, condition: 'explicit_resume' } : null
       }));
+      return true;
     } catch {
       PartyUI.notice('无法保存进度，刷新后可能丢失本局');
+      return false;
     }
+  }
+
+  function show(next) {
+    screen = next;
+    save();
     render(screen);
   }
 
   function render(screen) {
     restart.hidden = false;
+    pause.hidden = false;
+    pause.textContent = frozen ? '继续游戏' : '暂停游戏';
+    if (frozen) {
+      root.innerHTML = `<h2>已暂停</h2><p>${isCouple ? '双方' : '全员'}都愿意后再继续。</p><button>继续游戏</button>`;
+      root.querySelector('button').onclick = pause.onclick;
+      return;
+    }
     const name = isCouple && typeof PartyMode !== 'undefined'
       ? PartyMode.coupleRoleLabel(state.currentPlayer)
       : '玩家 ' + (state.currentPlayer + 1);
@@ -81,17 +104,40 @@
   }
 
   restart.onclick = () => {
-    try {
-      localStorage.removeItem(saveKey);
-    } catch {
-      PartyUI.notice('无法清除存档');
-    }
-    state = null;
-    settings();
+    if (!state) return;
+    PartyUI.dialog('重新开局', '确定重新开局吗？当前对局进度和战绩将清零。', () => {
+      try {
+        localStorage.removeItem(saveKey);
+      } catch {
+        return PartyUI.notice('无法清除存档');
+      }
+      settings();
+    });
   };
 
+  pause.onclick = () => {
+    if (!state) return;
+    frozen = !frozen;
+    show(screen);
+  };
+
+  if (back) {
+    back.href = PartyMode.withMode('/', mode);
+    back.onclick = event => {
+      if (!state) return;
+      event.preventDefault();
+      PartyUI.dialog('返回大厅', '当前对局将保留，下次进入可继续。确定返回大厅吗？', () => {
+        if (save()) location.assign(back.href);
+      });
+    };
+  }
+
   function settings() {
+    state = null;
+    screen = null;
+    frozen = false;
     restart.hidden = true;
+    pause.hidden = true;
     root.innerHTML = `<h2>${isCouple ? '情侣设置' : '房间设置'}</h2>
       <label>同屏人数 <select id="count"></select></label>
       <label>强度 <select id="level"><option value="light">轻松</option>
@@ -111,7 +157,7 @@
   function pass(name) {
     root.innerHTML = `<h2 class="party-handoff">${PartyUI.avatar(state.currentPlayer, name)}<span>请传给 ${name}</span></h2>
       <button>本人已接手</button>`;
-    root.querySelector('button').onclick = () => show('choose');
+    root.querySelector('button').onclick = () => { if (!frozen) show('choose'); };
   }
 
   function escapeHtml(text) {
@@ -123,6 +169,7 @@
       <button data-kind="truth">真心话</button><button data-kind="dare">大冒险</button><button data-kind="random">随机</button>`;
     for (const button of root.querySelectorAll('button')) {
       button.onclick = () => {
+        if (frozen) return;
         const error = rules.handleMove({ action: 'deal', kind: button.dataset.kind }, state, state.currentPlayer);
         if (error) return PartyUI.notice('暂无可抽题目，请换一种类型');
         show('pick');
@@ -144,6 +191,7 @@
       <button data-skip="1">跳过本轮</button>`;
     for (const button of root.querySelectorAll('button')) {
       button.onclick = () => {
+        if (frozen) return;
         if (button.dataset.skip) {
           rules.handleMove({ action: 'skip' }, state, state.currentPlayer);
           return show('pass');
@@ -163,6 +211,7 @@
     root.querySelector('p').textContent = card.text;
     for (const next of root.querySelectorAll('button')) {
       next.onclick = () => {
+        if (frozen) return;
         rules.advance(state);
         show('pass');
       };
