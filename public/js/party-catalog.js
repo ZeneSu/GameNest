@@ -50,6 +50,7 @@ const PartyCatalog = (() => {
   }
 
   function matches(game, query, filter, extra = '', mode = 'couple') {
+    if (mode === 'couple' && game.id === 'coupleundercover') return false;
     const activeFilter = filter && filter !== ALL ? filter : '';
     if (activeFilter) {
       if (mode === 'swap') {

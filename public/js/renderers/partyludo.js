@@ -236,7 +236,7 @@
     root.innerHTML = `<section class="pl-setup">
       <header><h2>飞行棋</h2>${local ? `<a href="${backHref}">返回大厅</a><button id="library">主题库</button>` : '联机选题'}</header>
       <p>${introText}</p>
-      ${local ? `<nav>同屏人数 ${[2,3,4].map(n => `<button data-count="${n}" class="${settings.count === n ? 'primary' : ''}">${n}</button>`).join('')}</nav>` :
+      ${local ? `<nav>同屏人数 ${(isCouple ? [2] : [2,3,4]).map(n => `<button data-count="${n}" class="${settings.count === n ? 'primary' : ''}">${n}</button>`).join('')}</nav>` :
         state.players.map((p, i) => `<small>${PartyUI.avatar(i, p.config?.name)} ${escape(seatTag(i, p.config?.name || window.getPlayerName(i)))} · ${p.left ? '已离席' : p.config ? '已确认' : '选题中'}</small>`).join(' ')}
       ${indexes.map(i => {
         const seat = settings.seats[i];
@@ -709,6 +709,11 @@
       freezeBtn.onclick = () => setFrozen(true);
       pauseModal.oncancel = event => event.preventDefault();
       pauseModal.onclose = () => { if (frozen) setFrozen(false); };
+    }
+    if (currentMode() === 'couple' && settings.count !== 2) {
+      settings.count = 2;
+      settings.state = rules.createState();
+      settings.pause = null;
     }
     if (freshEntry || (settings.state && settings.state.winner !== null)) {
       settings.state = rules.createState();

@@ -453,6 +453,7 @@
   }
 
   leave.onclick = event => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
     event.preventDefault();
     PartyUI.dialog('离开房间', PartyUI.leaveHint, () => {
       if (socket) {
@@ -464,7 +465,7 @@
   };
 
   function connect() {
-    if (stopped || (socket && socket.readyState < WebSocket.CLOSING)) return;
+    if (PartyUI.redirecting || stopped || (socket && socket.readyState < WebSocket.CLOSING)) return;
     clearTimeout(retry);
     let token;
     try { token = sessionStorage.getItem('mooncourt-' + room); } catch {}

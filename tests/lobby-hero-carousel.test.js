@@ -188,7 +188,7 @@ function makeHtmlContainer(id, extra = {}) {
   return Object.assign(el, extra);
 }
 
-function bootLobbyEnv() {
+function bootLobbyEnv(mode = 'couple') {
   const html = fs.readFileSync(path.join(rootDir, 'public/index.html'), 'utf8');
   const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   const lobbyScript = scriptMatches.map(m => m[1]).find(s => s.includes('function renderFeatureCarousel()'));
@@ -289,7 +289,7 @@ function bootLobbyEnv() {
       return img;
     },
     URLSearchParams,
-    location: { pathname: '/', search: '', hash: '', protocol: 'http:', host: '127.0.0.1:3000' },
+    location: { pathname: '/', search: '?mode=' + mode, hash: '', protocol: 'http:', host: '127.0.0.1:3000' },
     history: { state: null, replaceState() {} },
     localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
     sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
@@ -341,7 +341,7 @@ test('1. CSS configures lobby hero card as left-image / right-text without legac
   assert.match(css, /:root\[data-theme="light"\]\s+\.party-feature-arrow\s*\{/);
 });
 
-test('2. hero carousel renders 3-5 featured games with left media, right text, real covers, and 20 grid cards below', () => {
+test('2. hero carousel renders 3-5 featured games with left media, right text, real covers, and 19 couple grid cards below', () => {
   const { html, featureCarousel, gameGrid } = bootLobbyEnv();
 
   const idsMatch = html.match(/const FEATURED_HERO_IDS = \[([^\]]+)\];/);
@@ -370,7 +370,7 @@ test('2. hero carousel renders 3-5 featured games with left media, right text, r
 
     const title = slide.querySelector('.party-feature-title');
     assert.ok(title && title.textContent.trim().length > 0);
-    assert.ok(slide.querySelector('button.party-cta[data-game]'), 'slide must have 联机开房 button');
+    assert.equal(slide.querySelector('button.party-cta[data-game]'), null, 'couple slide must not have 联机开房');
     assert.ok(slide.querySelector('a.party-cta[href]'), 'slide must have 同屏轮玩 link');
     assert.ok(!PartyMode.containsBlacklisted(slide.textContent), `couple-mode hero slide ${heroIds[i]} must not leak swap copy`);
   }
@@ -378,11 +378,12 @@ test('2. hero carousel renders 3-5 featured games with left media, right text, r
   const dots = featureCarousel.querySelectorAll('.party-feature-dot');
   assert.equal(dots.length, heroIds.length);
   assert.equal(featureCarousel.querySelector('.party-feature-counter').textContent.trim(), `1 / ${heroIds.length}`);
-  assert.equal(gameGrid.querySelectorAll('.party-card.party-plane').length, 20);
+  assert.equal(gameGrid.querySelectorAll('.party-card.party-plane').length, 19);
+  assert.doesNotMatch(gameGrid.innerHTML, /coupleundercover\.html|联机开房/);
 });
 
 test('3. left/right arrows, dots, keyboard, touch swipe, and autoplay switch carousel slides cleanly', async () => {
-  const { featureCarousel, timers, sentWsPayloads } = bootLobbyEnv();
+  const { featureCarousel, timers, sentWsPayloads } = bootLobbyEnv('swap');
 
   const carousel = featureCarousel.querySelector('.party-feature-carousel');
   const track = featureCarousel.querySelector('.party-feature-track');
@@ -478,12 +479,12 @@ test('4. hero carousel syncs with couple/swap mode switch and hides during categ
   swapBtn.click();
   const swapCarousel = featureCarousel.querySelector('.party-feature-carousel');
   assert.equal(swapCarousel.dataset.activeIndex, '1', 'active slide index should persist across mode toggle');
-  assert.match(featureCarousel.innerHTML, /href="\/adventure\.html\?mode=swap"/);
+  assert.match(featureCarousel.innerHTML, /href="\/adventure\.html\?mode=swap&fresh=1"/);
   assert.match(featureCarousel.querySelectorAll('.party-feature-meta')[1].textContent, /2–8 人/);
 
   // Switch back to couple mode
   coupleBtn.click();
-  assert.match(featureCarousel.innerHTML, /href="\/adventure\.html\?mode=couple"/);
+  assert.match(featureCarousel.innerHTML, /href="\/adventure\.html\?mode=couple&fresh=1"/);
   assert.ok(!PartyMode.containsBlacklisted(featureCarousel.textContent));
 
   // Selecting a non-ALL category hides the hero carousel

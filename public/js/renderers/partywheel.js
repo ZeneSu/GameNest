@@ -161,7 +161,7 @@
     } catch {
       return setup();
     }
-    if (![2, 3, 4].includes(saved?.count)) return setup();
+    if (!(currentMode() === 'couple' ? [2] : [2, 3, 4]).includes(saved?.count)) return setup();
     const legacyTiers = { mild: 'light', flirty: 'medium', spicy: 'heavy' };
     saved.cap = legacyTiers[saved.cap] ?? saved.cap;
     if (!PartyWheel.tiers.includes(saved.cap)) return setup();
@@ -214,12 +214,12 @@
     document.getElementById('pwFreeze').hidden = true;
     root.innerHTML = `<section class="ps-panel pw-panel">
       ${preferences()}<h1>情趣转盘</h1>${notice}${wheel()}
-      <label>同屏人数 <select id="pwCount">${[2, 3, 4].map(n =>
+      <label>同屏人数 <select id="pwCount">${(currentMode() === 'couple' ? [2] : [2, 3, 4]).map(n =>
         `<option value="${n}"${n === selectedCount ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
       <p id="pwRoles"></p>
       <label>共同上限 <select id="pwCap"><option value="light">轻松 · 口头与手势</option>
         <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲密互动</option></select></label>
-      <p>按全员最低边界选档。每人三轮，从 1 级开始，转动前可选档。</p>
+      <p>按${currentMode() === 'couple' ? '双方' : '全员'}最低边界选档。每人三轮，从 1 级开始，转动前可选档。</p>
       <button class="ps-primary">开始轮玩</button>${credit}</section>`;
     bindSettings();
     const count = root.querySelector('#pwCount');

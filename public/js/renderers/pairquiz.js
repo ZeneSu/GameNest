@@ -8,8 +8,6 @@
   const isCouple = mode === 'couple';
   const couplePresets = {
     '2p_couple': { p0: '玩家A', p1: '玩家B' },
-    '3p_couple': { p0: '玩家A', p1: '玩家B', p2: '玩家C' },
-    '4p_couple': { p0: '玩家A', p1: '玩家B', p2: '玩家C', p3: '玩家D' },
   };
   const swapPresets = typeof ROLE_PRESETS !== 'undefined'
     ? { '2p_pair': { p0: '恋人甲', p1: '恋人乙' }, ...ROLE_PRESETS }
@@ -153,7 +151,7 @@
     card(`<header>色心成双 · ${done ? '本局结束' : '第 ' + view.stage + ' 阶段'}</header>
       <h2 class="party-handoff">${done ? '请大家一起查看' : `${PartyUI.avatar(me, role)}
         <span>请 ${letter(me)} 席 · ${role || '玩家'} 接手</span>`}</h2>
-      <p>${done ? '确认全员同意后点「查看默契」。' : '请其他人移开视线。接手后连续作答，想略过的问题可以跳过。'}</p>
+      <p>${done ? (isCouple ? '确认双方同意后点「查看默契」。' : '确认全员同意后点「查看默契」。') : '请其他人移开视线。接手后连续作答，想略过的问题可以跳过。'}</p>
       <button class="pq-primary" disabled>交接保护中…</button>`);
     const button = root.querySelector('button');
     timer = setTimeout(() => {
@@ -176,7 +174,7 @@
     if (!view) return;
     syncPause();
     if (frozen) {
-      card('<h2>已暂停</h2><p>先确认每个人都愿意继续。</p>');
+      card(`<h2>已暂停</h2><p>先确认${isCouple ? '双方' : '每个人'}都愿意继续。</p>`);
     } else show();
   }
 
@@ -338,7 +336,7 @@
 
   function show() {
     syncPause();
-    if (frozen) return card('<h2>已暂停</h2><p>先确认每个人都愿意继续。</p>');
+    if (frozen) return card(`<h2>已暂停</h2><p>先确认${isCouple ? '双方' : '每个人'}都愿意继续。</p>`);
     if (me < 0) return card('<h2>私密问卷进行中</h2><p>请等待下一局入座。</p>');
     if (locked) return handoff();
     if (view.phase === 'over') return results();
@@ -371,8 +369,8 @@
 
   function showSetup() {
     state = null;
-    card(`<header>同屏轮玩 · 18+</header><h2>色心成双</h2>
-      <p>三阶段轮流私密作答，全部完成后看两两默契。请先确认每个人同意参与，随时可跳过或暂停。</p>
+    card(`<header>同屏轮玩 · 18+</header><h1>色心成双</h1>
+      <p>三阶段轮流私密作答，全部完成后看两两默契。请先确认${isCouple ? '双方' : '每个人'}同意参与，随时可跳过或暂停。</p>
       <label>${isCouple ? '参与人数' : '座位预设'}<select>${Object.entries(presetTable).map(([id, entry]) =>
         `<option value="${id}">${Object.values(entry).join(' / ')}</option>`).join('')}</select></label>
       <label><input type="checkbox"> 第三阶段使用轻松备用题</label>

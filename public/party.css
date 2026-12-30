@@ -642,3 +642,33 @@ body .td-btn.random { background: var(--accent); color: var(--velvet); }
 }
 :root[data-theme="light"] .adult-gate-card h2 { color: #6B1829; }
 :root[data-theme="light"] .adult-gate-card p { color: #573C42; }
+
+/* Couple entry controls: keep the visible single-device path touch-accessible. */
+:root[data-party-mode="couple"] :is(#gameGrid .party-plane a, .party-feature-actions .party-cta, .lb-chips.lb-cat-chips .lb-cat-chip) {
+  min-height: 44px;
+  min-width: 44px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+:root[data-party-mode="couple"] .party-feature-arrow { width: 44px; height: 44px; }
+:root[data-party-mode="couple"] .party-feature-dots { gap: 0; }
+:root[data-party-mode="couple"] .party-feature-dot {
+  width: 44px; height: 44px; background: transparent; position: relative;
+}
+:root[data-party-mode="couple"] .party-feature-dot::after {
+  content: ""; position: absolute; width: 8px; height: 8px; border-radius: 99px;
+  top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--border);
+}
+:root[data-party-mode="couple"] .party-feature-dot.is-active::after { width: 22px; background: var(--accent); }
+@media (max-width: 679px) {
+  :root[data-party-mode="couple"] .party-feature-controls {
+    display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px;
+    justify-items: center; gap: 2px;
+  }
+  :root[data-party-mode="couple"] .party-feature-dots { grid-column: 1 / -1; grid-row: 1; }
+  :root[data-party-mode="couple"] .party-feature-prev { grid-column: 1; grid-row: 2; }
+  :root[data-party-mode="couple"] .party-feature-counter { grid-column: 2; grid-row: 2; }
+  :root[data-party-mode="couple"] .party-feature-next { grid-column: 3; grid-row: 2; }
+}

@@ -45,7 +45,7 @@
     const levelSelect = select('level', '尺度上限', levels.map((name, i) => [i + 1, name]), lobbyLevel);
     const tagsField = `<fieldset><legend>禁用标签（可选）</legend>${DesireAuction.tags.map(tagCheck).join('')}</fieldset>`;
     if (local) return `<section><h1>同屏传机</h1><p>每人 100 欲望币，轮流竞拍私密任务。</p>
-      ${select('count', '人数', [2, 3, 4].map(n => [n, n]), 2)}${roundsSelect}${levelSelect}${tagsField}${button('setup', '开始拍卖')}</section>`;
+      ${select('count', '人数', (activeMode === 'couple' ? [2] : [2, 3, 4]).map(n => [n, n]), 2)}${roundsSelect}${levelSelect}${tagsField}${button('setup', '开始拍卖')}</section>`;
     const me = roster.find(p => p.index === seat);
     const list = roster.map(p => {
       const label = p.isHost ? '房主' : p.ready ? '已准备' : '待准备';

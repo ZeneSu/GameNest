@@ -85,11 +85,11 @@
     } catch {
       return setup();
     }
-    if ([2, 3, 4].includes(saved?.count)) count = saved.count;
+    if ((currentMode() === 'couple' ? [2] : [2, 3, 4]).includes(saved?.count)) count = saved.count;
     if (Object.hasOwn(LoveDice.levels, saved?.cap)) cap = saved.cap;
     if (Array.isArray(saved?.names) && saved.names.length === count &&
         saved.names.every(label => typeof label === 'string')) names = saved.names.slice();
-    if (freshEntry || !validGame(saved)) {
+    if (freshEntry || (currentMode() === 'couple' && saved?.count !== 2) || !validGame(saved)) {
       frozen = false;
       screen = 'handoff';
       if (freshEntry) {
@@ -120,12 +120,13 @@
     state = null;
     root.innerHTML = `<section class="ps-panel ld">
       <div class="ld-cup"></div><h1>吹牛骰</h1>
-      <label>同屏人数 <select id="ldCount"><option>2</option><option>3</option><option>4</option></select></label>
+      <label>同屏人数 <select id="ldCount">${(currentMode() === 'couple' ? [2] : [2, 3, 4]).map(n => `<option>${n}</option>`).join('')}</select></label>
       <label>任务上限 <select id="ldCap"><option value="light">轻松</option><option value="medium">进阶</option><option value="heavy">挑战</option></select></label>
       <div id="ldNames"></div>${consent}${rulesHtml()}
-      <button class="ps-primary">全员同意，摇骰</button></section>`;
+      <button class="ps-primary">${currentMode() === 'couple' ? '双方' : '全员'}同意，摇骰</button></section>`;
     const countSelect = root.querySelector('#ldCount');
     const capSelect = root.querySelector('#ldCap');
+    if (currentMode() === 'couple') count = 2;
     if (count) countSelect.value = String(count);
     if (cap) capSelect.value = cap;
     function readNames() {
@@ -181,7 +182,7 @@
     root.innerHTML = `<section class="ld-mask"><div class="ps-panel ld">
       <div class="ld-cup"></div><h2>${frozen ? '全桌已暂停' : '请把设备交给 ' + name(me)}</h2>
       <p>${state.roles[me]} · 第 ${state.round} 轮</p>
-      <button class="ps-primary">${frozen ? '全员同意解除暂停' : '已接手'}</button>
+      <button class="ps-primary">${frozen ? (currentMode() === 'couple' ? '双方' : '全员') + '同意解除暂停' : '已接手'}</button>
       ${frozen ? '' : '<button id="ldStop">暂停一下</button>'}
       <p><a href="/">离开房间</a></p></div></section>`;
     root.querySelector('button').onclick = () => {

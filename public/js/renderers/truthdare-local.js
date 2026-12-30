@@ -4,7 +4,7 @@
   const mode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   const isCouple = mode === 'couple';
   const saveKey = isCouple ? 'truthdare.local.couple.v1' : 'truthdare.local.v1';
-  const { minPlayers, maxPlayers } = window.partyLimits.truthdare;
+  const { minPlayers, maxPlayers } = isCouple ? { minPlayers: 2, maxPlayers: 2 } : window.partyLimits.truthdare;
   let rules, state;
 
   function restore() {

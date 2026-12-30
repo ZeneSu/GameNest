@@ -334,6 +334,7 @@
   };
 
   function fail(message) {
+    PartyUI.end();
     cancelChoice();
     board.replaceChildren();
     freeze.hidden = stop.hidden = true;

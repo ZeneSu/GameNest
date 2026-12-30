@@ -60,16 +60,16 @@
     root.innerHTML = `<section class="gc gc-setup">
       <a href="${backHref}">返回大厅</a><h1>情侣默契问答</h1>
       <p>18+ · 先预填 5 题再批量揭晓 · 减少传机 · 自愿作答，随时可跳过</p>
-      <label>人数<select id="cqCount"><option>2</option><option>3</option><option>4</option></select></label>
+      <label>人数<select id="cqCount">${(currentMode() === 'couple' ? [2] : [2, 3, 4]).map(n => `<option>${n}</option>`).join('')}</select></label>
       <label>题数<select id="cqTotal">
         <option value="5">5 题（1 批）</option>
         <option value="10" selected>10 题（2 批）</option>
         <option value="15">15 题（3 批）</option>
       </select></label>
-      <label>全员强度上限<select id="cqCap">
+      <label>${mode === 'couple' ? '双方' : '全员'}强度上限<select id="cqCap">
         ${Object.entries(levels).map(([key, text]) => `<option value="${key}">${text}</option>`).join('')}
       </select></label>
-      <div id="cqNames"></div><details data-rules><summary>计分与批量揭晓规则</summary>${rules}</details><button class="gc-gold">全员同意，开始预填 5 题</button>
+      <div id="cqNames"></div><details data-rules><summary>计分与批量揭晓规则</summary>${rules}</details><button class="gc-gold">${mode === 'couple' ? '双方' : '全员'}同意，开始预填 5 题</button>
     </section>`;
     const count = root.querySelector('#cqCount');
     count.onchange = () => {

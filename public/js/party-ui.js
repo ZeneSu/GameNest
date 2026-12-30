@@ -61,7 +61,10 @@ const PartyUI = (() => {
       ));
       for (const button of disabled) button.disabled = true;
     }
-    entryTimer = setTimeout(() => location.replace('/?entryTimeout=1'), 15000);
+    entryTimer = setTimeout(() => {
+      const mode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : null;
+      location.replace(mode ? '/?entryTimeout=1&mode=' + encodeURIComponent(mode) : '/?entryTimeout=1');
+    }, 15000);
     return true;
   }
 
@@ -126,11 +129,14 @@ const PartyUI = (() => {
 
   function range(game) {
     const limits = window.partyLimits?.[game];
-    return limits ? limits.minPlayers + '–' + limits.maxPlayers + ' 人' : '';
+    if (!limits) return '';
+    if (typeof PartyMode !== 'undefined' && PartyMode.readMode() === 'couple' && game !== 'coupleundercover') return '2 人';
+    return limits.minPlayers === limits.maxPlayers ? limits.minPlayers + ' 人' : limits.minPlayers + '–' + limits.maxPlayers + ' 人';
   }
 
   function countOptions(game) {
     const { minPlayers, maxPlayers } = window.partyLimits[game];
+    if (typeof PartyMode !== 'undefined' && PartyMode.readMode() === 'couple' && game !== 'coupleundercover') return [[2, 2]];
     return Array.from({ length: maxPlayers - minPlayers + 1 }, (_, i) => [minPlayers + i, minPlayers + i]);
   }
 
@@ -197,9 +203,10 @@ const PartyUI = (() => {
     const limits = (typeof window !== 'undefined' && window.partyLimits) || {};
     let eligibleRandomCount = 0;
     for (const item of SWITCH_GAMES) {
+      if (mode === 'couple' && item.id === 'coupleundercover') continue;
       const lim = limits[item.id];
       const minP = lim?.minPlayers || 2;
-      const maxP = item.id === 'mooncourt' && mode === 'couple' ? 2 : lim?.maxPlayers || 4;
+      const maxP = mode === 'couple' ? 2 : lim?.maxPlayers || 4;
       const tooFew = playerCount < minP;
       const tooMany = playerCount > maxP;
       const isCurrent = item.id === currentGame;
