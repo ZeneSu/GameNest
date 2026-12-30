@@ -144,6 +144,9 @@ app.use(compression({
   },
   threshold: 512, // only compress responses > 512 bytes
 }));
+// The same five authoritative reducers also run on a single device, without a room socket.
+app.get('/js/local-board-engines.js', (req, res) =>
+  res.type('js').set('Cache-Control', 'no-cache').send(require('./games/lib/local-board-bundle').build()));
 // Reuse lobby art across page navigations without revalidating every cover.
 const coverDirs = ['party', 'game-covers'].map(dir => path.join(__dirname, 'public', 'assets', dir) + path.sep);
 app.use(express.static(path.join(__dirname, 'public'), {
@@ -210,7 +213,7 @@ app.get('/api/rooms', (req, res) => {
   const now = Date.now();
   const filterMode = PartyMode.isValid(req.query?.mode) ? req.query.mode : null;
   for (const [roomId, room] of rooms) {
-    if (room.isPrivate || (room.game === 'mooncourt' && PartyMode.isCouple(room.mode))) continue;
+    if (room.isPrivate || !PartyMode.isLobbyPublished(room.game) || (room.game === 'mooncourt' && PartyMode.isCouple(room.mode))) continue;
     if (room.phase === 'playing') continue;
     if (filterMode && room.mode !== filterMode) continue;
     const botCount = room.bots ? room.bots.size : 0;
@@ -482,7 +485,7 @@ const rooms = new Map();
 const { allocateRoomCode } = require('./games/lib/room-code');
 
 function pickRandomGame({ candidates = null, excludeGame = null, minMaxPlayers = 0, playerCount = 0, mode = null } = {}) {
-  let pool = [...LAUNCHED_GAMES].filter(id => !!gameRegistry[id]);
+  let pool = [...LAUNCHED_GAMES].filter(id => !!gameRegistry[id] && PartyMode.isLobbyPublished(id));
   if (candidates !== null && candidates !== undefined) {
     if (!Array.isArray(candidates) || candidates.length === 0) return null;
     const allowed = new Set(candidates.filter(id => typeof id === 'string'));

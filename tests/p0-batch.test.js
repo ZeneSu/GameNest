@@ -226,6 +226,23 @@ test('random room creation respects candidates, excludeGame, and couple/swap mod
   assert.equal(errSwapOnly2p.type, 'error');
 });
 
+test('unpublished games cannot be randomly discovered but direct creation and invite joining still work', { timeout: 15000 }, async t => {
+  const { port, connect, request } = await startServer(t);
+  const hidden = ['couplequiz', 'couplemono', 'heartcards', 'pairquiz', 'permission', 'ledgeraffair', 'redline', 'greenhat'];
+  const host = await connect();
+  await request(host, 'create_room', { random: true, candidates: hidden, mode: 'swap' }, 'error');
+  const direct = await request(host, 'create_room', { game: 'heartcards', mode: 'swap' }, 'room_created');
+  assert.equal(direct.game, 'heartcards');
+  const listed = await (await fetch('http://127.0.0.1:' + port + '/api/rooms?mode=swap')).json();
+  assert.ok(!listed.rooms.some(room => room.roomId === direct.roomId));
+  const guest = await connect();
+  const joined = await request(guest, 'join_room', { roomId: direct.roomId }, 'room_joined');
+  assert.equal(joined.game, 'heartcards');
+  await request(host, 'switch_game', { game: 'random', candidates: hidden }, 'error');
+  const visible = await request(host, 'switch_game', { game: 'random', candidates: ['truthdare', ...hidden] }, 'game_switched');
+  assert.equal(visible.game, 'truthdare');
+});
+
 test('switch_game allows under-minPlayers waiting room switches and enforces host-only, maxPlayers, freeze, state reset, broadcast, and couple isolation', { timeout: 15000 }, async t => {
   const { connect, waitForType, request } = await startServer(t);
   const host = await connect();

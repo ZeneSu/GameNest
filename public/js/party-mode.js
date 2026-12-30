@@ -6,6 +6,17 @@ const PartyMode = (() => {
   const STORAGE_KEY = 'gn_party_mode';
   const LABELS = { couple: '情侣模式', swap: '多人模式' };
 
+  // Lobby release switch: set true and redeploy to restore all eight games.
+  // Only discovery is affected; game modules, direct links and saved rooms stay intact.
+  const SHOW_UNPUBLISHED_LOBBY_GAMES = false;
+  const UNPUBLISHED_LOBBY_GAMES = new Set([
+    'couplequiz', 'couplemono', 'heartcards', 'pairquiz',
+    'permission', 'ledgeraffair', 'redline', 'greenhat',
+  ]);
+  function isLobbyPublished(id) {
+    return SHOW_UNPUBLISHED_LOBBY_GAMES || !UNPUBLISHED_LOBBY_GAMES.has(id);
+  }
+
   // Words that must never appear in couple-mode roles, titles, or drawn cards/tasks.
   const BLACKLIST = [
     '丈夫', '妻子', '夫妻', '人妻',
@@ -214,6 +225,7 @@ const PartyMode = (() => {
     DEFAULT_MODE,
     STORAGE_KEY,
     LABELS,
+    isLobbyPublished,
     BLACKLIST,
     BLACKLIST_RE,
     COUPLE_TITLES,

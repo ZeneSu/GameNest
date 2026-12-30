@@ -188,7 +188,7 @@ function makeHtmlContainer(id, extra = {}) {
   return Object.assign(el, extra);
 }
 
-function bootLobbyEnv(mode = 'couple') {
+function bootLobbyEnv(mode = 'couple', restoreUnpublished = false) {
   const html = fs.readFileSync(path.join(rootDir, 'public/index.html'), 'utf8');
   const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   const lobbyScript = scriptMatches.map(m => m[1]).find(s => s.includes('function renderFeatureCarousel()'));
@@ -265,7 +265,8 @@ function bootLobbyEnv(mode = 'couple') {
   const fakeClearTimeout = id => { timers.delete(id); };
 
   const store = new Map();
-  const modeSrc = fs.readFileSync(path.join(rootDir, 'public/js/party-mode.js'), 'utf8');
+  const defaultModeSrc = fs.readFileSync(path.join(rootDir, 'public/js/party-mode.js'), 'utf8');
+  const modeSrc = restoreUnpublished ? defaultModeSrc.replace('const SHOW_UNPUBLISHED_LOBBY_GAMES = false;', 'const SHOW_UNPUBLISHED_LOBBY_GAMES = true;') : defaultModeSrc;
   const win = {
     partyLimits: limits,
     gameCatalog: catCtx.window.gameCatalog,
@@ -341,7 +342,7 @@ test('1. CSS configures lobby hero card as left-image / right-text without legac
   assert.match(css, /:root\[data-theme="light"\]\s+\.party-feature-arrow\s*\{/);
 });
 
-test('2. hero carousel renders 3-5 featured games with left media, right text, real covers, and 19 couple grid cards below', () => {
+test('2. hero carousel renders 3-5 featured games with left media, right text, real covers, and 11 published couple grid cards below', () => {
   const { html, featureCarousel, gameGrid } = bootLobbyEnv();
 
   const idsMatch = html.match(/const FEATURED_HERO_IDS = \[([^\]]+)\];/);
@@ -378,7 +379,7 @@ test('2. hero carousel renders 3-5 featured games with left media, right text, r
   const dots = featureCarousel.querySelectorAll('.party-feature-dot');
   assert.equal(dots.length, heroIds.length);
   assert.equal(featureCarousel.querySelector('.party-feature-counter').textContent.trim(), `1 / ${heroIds.length}`);
-  assert.equal(gameGrid.querySelectorAll('.party-card.party-plane').length, 19);
+  assert.equal(gameGrid.querySelectorAll('.party-card.party-plane').length, 11);
   assert.doesNotMatch(gameGrid.innerHTML, /coupleundercover\.html|联机开房/);
 });
 
@@ -506,4 +507,29 @@ test('4. hero carousel syncs with couple/swap mode switch and hides during categ
   gameSearch.value = '';
   gameSearch.dispatch('input');
   assert.equal(featureCarousel.style.display, '');
+});
+
+
+test('unpublished games stay out of both lobby modes and search; one switch restores all eight', () => {
+  const hidden = ['couplequiz', 'couplemono', 'heartcards', 'pairquiz', 'permission', 'ledgeraffair', 'redline', 'greenhat'];
+  const ordered = ['partyludo', 'adventure', 'lovedice', 'posedice', 'mooncourt', 'ghostcard', 'coupleundercover', 'desireauction', 'peachslots', 'truthdare', 'partywheel', 'couplebomb'];
+  for (const id of hidden) {
+    assert.ok(LAUNCHED_GAMES.has(id));
+    assert.ok(fs.existsSync(path.join(rootDir, 'public', id + '.html')));
+    assert.equal(PartyMode.isLobbyPublished(id), false);
+  }
+  const cardIds = grid => Array.from(grid.innerHTML.matchAll(/href="\/([^"/]+)\.html\?mode=/g), m => m[1] === 'party-ludo' ? 'partyludo' : m[1]);
+  for (const mode of ['couple', 'swap']) {
+    const expected = ordered.filter(id => mode !== 'couple' || id !== 'coupleundercover');
+    const { gameGrid, gameSearch, featureCarousel } = bootLobbyEnv(mode);
+    assert.deepEqual(cardIds(gameGrid), expected);
+    assert.ok(!hidden.some(id => featureCarousel.innerHTML.includes(`data-game="${id}"`)));
+    for (const id of hidden) {
+      gameSearch.value = id;
+      gameSearch.dispatch('input');
+      assert.ok(!cardIds(gameGrid).includes(id));
+    }
+    const restored = bootLobbyEnv(mode, true);
+    assert.deepEqual(cardIds(restored.gameGrid), expected.concat(hidden));
+  }
 });

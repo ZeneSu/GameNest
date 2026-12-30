@@ -27,11 +27,12 @@
   </style>
   <link rel="stylesheet" href="/party-ui.css">
   <script src="/party-limits.js"></script>
+  <link rel="stylesheet" href="/css/ui-lounge.css">
   <script src="/js/party-mode.js"></script>
 <script src="/js/party-ui.js"></script>
 </head>
 <body>
-  <script>PartyUI.enterRoom();</script>
+  <script>if (new URLSearchParams(location.search).has('room')) PartyUI.enterRoom();</script>
   <nav>
     <a id="leave" href="/">离开房间</a>
     <button class="secondary" id="rules">查看规则</button>
@@ -43,6 +44,9 @@
   <button id="stop" hidden>使用安全词 · 立即结束并清空本局记录</button>
   <script src="/js/ui/avatar.js"></script>
   <script src="/js/tutorials.js"></script>
+  <script src="/js/party-deck.js"></script>
+  <script src="/js/local-board-engines.js"></script>
+  <script src="/js/local-board.js"></script>
   <script src="/js/renderers/greenhat.js"></script>
 </body>
 </html>

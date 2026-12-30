@@ -7,11 +7,12 @@
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/css/desireauction.css">
   <link rel="stylesheet" href="/party-ui.css">
+  <link rel="stylesheet" href="/css/ui-lounge.css">
   <script src="/js/party-mode.js"></script>
 <script src="/js/party-ui.js"></script>
 </head>
 <body>
-  <script>PartyUI.enterRoom();</script>
+  <script>if (new URLSearchParams(location.search).has('room')) PartyUI.enterRoom();</script>
   <nav>
     <a id="leave" href="/">离开房间</a>
     <strong>许可指令</strong>
@@ -21,6 +22,9 @@
   <main id="board"></main>
   <script src="/party-limits.js"></script>
   <script src="/js/ui/avatar.js"></script>
+  <script src="/js/party-deck.js"></script>
+  <script src="/js/local-board-engines.js"></script>
+  <script src="/js/local-board.js"></script>
   <script src="/js/renderers/permission.js"></script>
 </body>
 </html>

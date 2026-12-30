@@ -229,6 +229,7 @@ const __allFeatured = [];
 const __SOLO_GAMES = new Set(window.SOLO_GAMES || []);
 const __OFFLINE_HIDDEN = new Set(['werewolf']);
 function playable(g) {
+  if (!g || !PartyMode.isLobbyPublished(g.id)) return false;
   if (!__isMobileData || ['truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'partywheel', 'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'mooncourt', 'greenhat'].includes(g.id)) return true;
   if (__OFFLINE_HIDDEN.has(g.id)) return false;
   return g.supportsAI !== false || __SOLO_GAMES.has(g.id);
@@ -236,7 +237,7 @@ function playable(g) {
 const catalog = __allGames.filter(playable);
 const featuredGames = __allFeatured.filter(playable);
 const isCoupleLobby = () => activeMode === 'couple';
-const visibleGame = game => !isCoupleLobby() || game.id !== 'coupleundercover';
+const visibleGame = game => PartyMode.isLobbyPublished(game.id) && (!isCoupleLobby() || game.id !== 'coupleundercover');
 const networkLobby = () => !isCoupleLobby() && !__isMobileData;
 const iconGames = new Set(['couplemono']);
 const lobbyCovers = new Map();
@@ -1107,7 +1108,7 @@ function openCoupleBoard(ws, msg) {
 }
 
 function createRoom(gameId = selectedGame) {
-  if (activeMode !== 'swap') return;
+  if (activeMode !== 'swap' || !PartyMode.isLobbyPublished(gameId)) return;
   const ws = roomSocket();
   if (!ws) return;
   const profile = GNSession.getProfile();
@@ -1308,6 +1309,7 @@ function fetchLanRooms() {
 }
 
 function renderLanRooms(rooms) {
+  rooms = (rooms || []).filter(room => PartyMode.isLobbyPublished(room.game));
   var panel = document.getElementById('lanRoomsPanel');
   var list = document.getElementById('lanRoomsList');
   if (!list) return;

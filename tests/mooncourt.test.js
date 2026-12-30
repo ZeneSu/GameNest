@@ -247,7 +247,7 @@ test('board renders online and shared room snapshots and hides private cards on 
       document: { getElementById: key => elements[key], addEventListener() {} },
       localStorage: { getItem: () => '1' },
       sessionStorage: { getItem: () => 'token', setItem() {} },
-      location: { search: shared ? '' : '?room=123456' },
+      location: { search: '?room=123456' },
       history: { replaceState() {} },
       URLSearchParams, clearTimeout,
       WebSocket: class { constructor() { socket = this; } },
@@ -472,7 +472,7 @@ test('crowded phones use one accessible scroll region without dropping seats, an
   runInNewContext(source, {
     window, document: { getElementById: id => elements[id], addEventListener() {} },
     localStorage: { getItem: () => '1' }, sessionStorage: { getItem: () => 'token', setItem() {} },
-    location: { search: '' }, history: { replaceState() {} }, URLSearchParams, clearTimeout,
+    location: { search: '?room=123456' }, history: { replaceState() {} }, URLSearchParams, clearTimeout,
     WebSocket: class { constructor() { socket = this; } }, PartyMode: { readMode: () => 'swap' },
     PartyUI: { enterRoom() {}, end() {}, syncBoardSwitch() {} }
   });
@@ -519,7 +519,7 @@ test('local custom decree draft survives layout and concealment, but never leaks
       matchMedia() { return { addEventListener(k, fn) { listeners.resize = fn; } }; } },
     document: { getElementById: key => elements[key], addEventListener() {} },
     localStorage: { getItem: () => '1' }, sessionStorage: { getItem: () => 'token', setItem() {} },
-    location: { search: '' }, history: { replaceState() {} }, URLSearchParams, clearTimeout,
+    location: { search: '?room=123456' }, history: { replaceState() {} }, URLSearchParams, clearTimeout,
     WebSocket: class { constructor() { socket = this; } },
     PartyMode: { readMode: () => 'couple' },
     PartyUI: { enterRoom() {}, end() {}, syncBoardSwitch() {} }

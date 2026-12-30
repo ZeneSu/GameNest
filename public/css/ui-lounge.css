@@ -365,3 +365,126 @@ body.gc-local { box-sizing: border-box; }
   border: var(--gn-cover-border);
   box-shadow: var(--gn-shadow);
 }
+
+/* The five direct-entry boards now use the same local chrome, without a
+ * room overlay or a second title. Keep the King palace art and seat panorama. */
+:root:is([data-gn-lounge="permission"],[data-gn-lounge="ledgeraffair"],[data-gn-lounge="redline"],[data-gn-lounge="greenhat"]) {
+  --gold: var(--gn-heading-ink);
+  --line: var(--gn-border-subtle);
+  background: var(--gn-bg);
+  color: var(--gn-text);
+}
+:root:is([data-gn-lounge="permission"],[data-gn-lounge="ledgeraffair"],[data-gn-lounge="redline"],[data-gn-lounge="greenhat"]) body {
+  background: var(--gn-bg);
+  color: var(--gn-text);
+}
+:root:is([data-gn-lounge="permission"],[data-gn-lounge="ledgeraffair"],[data-gn-lounge="redline"],[data-gn-lounge="greenhat"]) #board :is(section,article,blockquote) {
+  background: var(--gn-surface);
+  color: var(--gn-text);
+  border: 1px solid var(--gn-border-double);
+  border-radius: 16px;
+  box-shadow: var(--gn-shadow);
+}
+:root:is([data-gn-lounge="permission"],[data-gn-lounge="ledgeraffair"],[data-gn-lounge="redline"],[data-gn-lounge="greenhat"]) #board :is(h1,h2,h3,strong,summary) {
+  color: var(--gn-heading-ink);
+}
+:root:is([data-gn-lounge="permission"],[data-gn-lounge="ledgeraffair"],[data-gn-lounge="redline"],[data-gn-lounge="greenhat"]) #board button:not(.secondary) {
+  background: var(--gn-btn-primary);
+  color: var(--gn-btn-text);
+  border-color: var(--gn-border-double);
+  min-height: 44px;
+}
+:root:is([data-gn-lounge="permission"],[data-gn-lounge="ledgeraffair"],[data-gn-lounge="redline"],[data-gn-lounge="greenhat"]) #board button.secondary {
+  background: var(--gn-surface); color: var(--gn-heading-ink); border-color: var(--gn-border-subtle); min-height: 44px;
+}
+:root:is([data-gn-lounge="mooncourt"],[data-gn-lounge="greenhat"]) .gn-nav-actions > button:not([hidden]):not(.gn-lounge-pause-source) {
+  min-height: 44px;
+  min-width: 44px;
+}
+:root[data-gn-lounge="mooncourt"] {
+  --paper: var(--gn-bg);
+  --ink: var(--gn-text);
+  --muted: var(--gn-muted);
+  --rule: var(--gn-border-subtle);
+  --accent: var(--gn-heading-ink);
+  background: var(--gn-bg);
+  color: var(--gn-text);
+  color-scheme: dark;
+}
+:root[data-gn-lounge="mooncourt"][data-theme="light"] { color-scheme: light; }
+:root[data-gn-lounge="mooncourt"] body { display:flex; flex-direction:column; background:var(--gn-bg); height:100dvh; min-height:320px; }
+:root[data-gn-lounge="mooncourt"] nav.gn-lounge-nav.royal-tools { right:auto; left:auto; max-width:900px; margin-bottom:0; }
+/* The private-card overlay must not cover the safety pause control. */
+:root[data-gn-lounge="mooncourt"]:has(.royal-sheet.has-modal) nav.gn-lounge-nav.royal-tools { z-index:70; }
+:root[data-gn-lounge="mooncourt"] .page { flex:1; height:auto; min-height:310px; }
+:root[data-gn-lounge="mooncourt"] #board { height:100%; min-height:310px; }
+:root[data-gn-lounge="mooncourt"] .court { background:var(--gn-bg); }
+:root[data-gn-lounge="mooncourt"] :is(.side,.royal-sheet,.avatar-picker,.decree,.decree:hover,.avatar-grid button,.seat-row input,.seat-row select,.side select,.side textarea,.pill-btn,.count-btn,.history-entry) {
+  background: var(--gn-surface);
+  color: var(--gn-text);
+  border-color: var(--gn-border-double);
+}
+:root[data-gn-lounge="mooncourt"] .avatar-grid button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--gn-heading-ink); }
+:root[data-gn-lounge="mooncourt"] .royal-sheet h2 { color:var(--gn-heading-ink); }
+:root[data-gn-lounge="mooncourt"] .side.royal-sheet.has-modal { background:transparent; }
+:root[data-gn-lounge="mooncourt"] .connection-banner.joined:not(:has(#rejoin-status:not([hidden]))) { height:0; pointer-events:none; }
+@media (max-width:520px) {
+  :root:is([data-gn-lounge="mooncourt"],[data-gn-lounge="greenhat"]) nav.gn-lounge-nav.gn-nav-extra {
+    grid-template-columns: auto minmax(0,1fr);
+    gap: 4px 8px;
+  }
+  :root:is([data-gn-lounge="mooncourt"],[data-gn-lounge="greenhat"]) .gn-nav-actions { grid-column:1 / -1; justify-content:center; flex-wrap:wrap; }
+}
+/* P1 tail: these two legacy bodies inherited the browser's serif default. */
+:root[data-gn-lounge="party-ludo"] body.pl-local,
+:root[data-gn-lounge="pairquiz"] body.pq-local { font-family: var(--gn-font); }
+
+:root[data-gn-lounge="party-ludo"] .pl-setup h1 {
+  margin: 0;
+  color: var(--gn-heading-ink);
+  font: 700 clamp(25px,4vw,32px)/1.3 var(--gn-font);
+}
+:root[data-gn-lounge="party-ludo"] #localPause {
+  background: var(--gn-surface);
+  color: var(--gn-text);
+  border-color: var(--gn-border-double);
+  font-family: var(--gn-font);
+  box-shadow: var(--gn-shadow);
+}
+:root[data-gn-lounge="party-ludo"] #localPause button {
+  color: var(--gn-btn-text);
+  background: var(--gn-btn-primary);
+}
+:root[data-gn-lounge="party-ludo"] #localPause :is(button,a) {
+  font-family: var(--gn-font);
+  box-sizing: border-box;
+  min-height: 44px;
+}
+:root[data-gn-lounge="party-ludo"] #localPause a {
+  color: var(--gn-text);
+  background: var(--gn-bg);
+  border-color: var(--gn-border-double);
+}
+:root[data-gn-lounge="pairquiz"] .pq-card input[type="checkbox"] {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  border: 1px solid var(--gn-heading-ink);
+  border-radius: 5px;
+  background: var(--gn-surface);
+  cursor: pointer;
+}
+:root[data-gn-lounge="pairquiz"] .pq-card input[type="checkbox"]:checked {
+  background: var(--gn-btn-text);
+  border-color: var(--gn-btn-text);
+}
+:root[data-gn-lounge="pairquiz"] .pq-card input[type="checkbox"]:checked::after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border-left: 2px solid var(--gn-accent);
+  border-bottom: 2px solid var(--gn-accent);
+  transform: translateY(-1px) rotate(-45deg);
+}
+:root[data-gn-lounge="couplebomb"] .cb-no-break,
+:root[data-gn-lounge="peachslots"] .ps-no-break { white-space: nowrap; }

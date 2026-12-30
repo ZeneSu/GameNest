@@ -729,35 +729,35 @@ test('lobby Scheme A filters switch capsules by mode, reset to 全部 on mode sw
   // Initial couple mode
   assert.deepEqual(chipLabels(), ['全部', '轻松破冰', '亲密升温', '棋盘博弈']);
   assert.equal(selectedChip(), '全部');
-  assert.equal(renderedCards(), 19);
+  assert.equal(renderedCards(), 11);
   assert.doesNotMatch(gameGrid.innerHTML, /默认 2 人|两人|多人|coupleundercover\.html|联机开房/);
 
   // Filter by 亲密升温 in couple mode
   chipNodes.find(c => c.dataset.category === '亲密升温').click();
   assert.equal(selectedChip(), '亲密升温');
-  assert.equal(renderedCards(), vibeCounts.get('亲密升温'));
+  assert.equal(renderedCards(), games.filter(g => require('../public/js/party-mode').isLobbyPublished(g.id) && PartyCatalog.matches(g, '', '亲密升温', '', 'couple')).length);
   assert.match(gameGrid.innerHTML, /<small>亲密升温<\/small>/);
 
   // Switch to swap mode -> resets to 全部 and swaps capsule set
   swapBtn.click();
   assert.deepEqual(chipLabels(), ['全部', '3人局', '4人局']);
   assert.equal(selectedChip(), '全部');
-  assert.equal(renderedCards(), 20);
+  assert.equal(renderedCards(), 12);
 
   // Filter by 3人局 and 4人局 in swap mode
   chipNodes.find(c => c.dataset.category === '3人局').click();
   assert.equal(selectedChip(), '3人局');
-  assert.equal(renderedCards(), 19);
+  assert.equal(renderedCards(), 12);
   assert.doesNotMatch(gameGrid.innerHTML, /greenhat\.html/);
 
   chipNodes.find(c => c.dataset.category === '4人局').click();
   assert.equal(selectedChip(), '4人局');
-  assert.equal(renderedCards(), 19);
+  assert.equal(renderedCards(), 12);
   assert.doesNotMatch(gameGrid.innerHTML, /greenhat\.html/);
 
   // Switch back to couple mode -> resets to 全部 and restores couple capsules
   coupleBtn.click();
   assert.deepEqual(chipLabels(), ['全部', '轻松破冰', '亲密升温', '棋盘博弈']);
   assert.equal(selectedChip(), '全部');
-  assert.equal(renderedCards(), 19);
+  assert.equal(renderedCards(), 11);
 });

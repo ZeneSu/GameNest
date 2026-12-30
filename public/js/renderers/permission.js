@@ -8,6 +8,8 @@
   const levels = ['轻松', '交流', '深谈'];
   const HOLD_MS = 800;
   let room = new URLSearchParams(location.search).get('room');
+  const localEntry = room === null;
+  let localBoard;
   let activeMode = typeof PartyMode !== 'undefined' ? PartyMode.readMode() : 'swap';
   let socket;
   let seat;
@@ -52,6 +54,7 @@
   }
 
   function send(type, data = {}) {
+    if (localEntry) return localBoard?.send(type, data);
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, data }));
   }
 
@@ -297,7 +300,7 @@
   let retryTimer = null;
   let hasJoinedOnce = false;
   function connect() {
-    if (PartyUI.redirecting) return;
+    if (localEntry || PartyUI.redirecting) return;
     if (retryTimer && typeof clearTimeout === 'function') clearTimeout(retryTimer);
     retryTimer = null;
     if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) return;
@@ -388,5 +391,26 @@
   }
   window.addEventListener('online', connect);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) connect(); });
-  connect();
+  if (localEntry) {
+    leave.href = PartyMode.withMode('/', activeMode);
+    try {
+      localBoard = GNLocalBoard.open('permission', activeMode, next => {
+        seat = next.seat;
+        roster = next.players;
+        options = next.options;
+        view = next.state;
+        freezeRevision = null;
+        receivedAt = performance.now();
+        concealed = !!view?.card && (next.restored || document.hidden);
+        status.textContent = '';
+        PartyUI.end();
+        render();
+        if (next.error) PartyUI.notice('操作无效，请按当前阶段重试。');
+      });
+      localBoard.start();
+    } catch {
+      PartyUI.end();
+      status.textContent = '游戏加载失败，请刷新页面重试。';
+    }
+  } else connect();
 })();

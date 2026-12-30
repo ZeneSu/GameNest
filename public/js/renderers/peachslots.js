@@ -179,7 +179,7 @@
         <label class="ps-setup-row"><span>共同上限</span><select id="psCap"><option value="light">轻松 · 隔空互动</option>
           <option value="medium">进阶 · 轻触</option><option value="heavy">挑战 · 亲吻</option></select></label>
       </div>
-      <p class="ps-setup-rule">按参与者能接受的最低档选择。当前摇奖者完成加 ${rules.BASE_POINTS}（双倍加 ${rules.DOUBLE_POINTS}），跳过不扣分，先到 ${rules.WIN_SCORE} 获胜。</p>
+      <p class="ps-setup-rule">按参与者能接受的最低档选择。当前摇奖者完成加 ${rules.BASE_POINTS}（双倍加 ${rules.DOUBLE_POINTS}），跳过不扣分，先到 <span class="ps-no-break">${rules.WIN_SCORE} 获胜。</span></p>
       <footer class="ps-dock"><button class="ps-primary ps-gold-btn">开始轮玩</button></footer>
       <div class="ps-foot">${credit}</div></section>`;
     const count = root.querySelector('#psCount');
