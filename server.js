@@ -636,6 +636,26 @@ function hasNightmareBot(room) {
   return !!(mod && mod.nightmare);
 }
 
+// Unnamed players follow the selected mode and seat order, including on restart.
+function refreshAdventureNames(room) {
+  if (room.game !== 'adventure') return;
+  const count = Math.max(2, room.options.count || 0, room.players.size + room.bots.size);
+  const seats = gameRegistry.adventure.seatsFor(count, room.options.play);
+  for (const info of room.players.values()) {
+    if (info.useSeatName) info.name = seats[info.index][0];
+  }
+}
+
+function setAdventureName(room, info, value) {
+  info.name = PartyMode.cleanPlayerName(value);
+  info.useSeatName = !info.name;
+  if (info.spectator) {
+    if (!info.name) info.name = `Player ${info.index + 1}`;
+    return;
+  }
+  refreshAdventureNames(room);
+}
+
 function roomPlayersList(room) {
   const list = [];
   for (const [client, info] of room.players) {
@@ -997,6 +1017,7 @@ function adventureCap(room) {
 function applyRuntimeState(room, totalPlayers) {
   const s = room.state;
   if (room.game === 'adventure') {
+    s._playerNames = roomPlayersList(room).map(p => p.name);
     s.revision = room.adventureRevision || 0;
     s._maxLevel = adventureCap(room);
   }
@@ -1549,6 +1570,7 @@ function removeSeat(room, roomId, ws, info) {
   const hostLeft = room.hostWS === ws;
   if (hostLeft) room.hostWS = pickNewHost(room);
   if (['crown', 'adventure'].includes(room.game) && room.phase !== 'playing') compactSeats(room);
+  if (room.phase !== 'playing') refreshAdventureNames(room);
   if (hostLeft) broadcastHostChanged(room);
   return true;
 }
@@ -1833,6 +1855,22 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (currentRoom?.game === 'adventure' && (type === 'set_name' || type === 'common:set_nickname')) {
+      const info = currentRoom.players.get(ws);
+      const field = type === 'set_name' ? 'name' : 'nickname';
+      const value = data?.[field];
+      const ownSeat = data?.seat === undefined || data.seat === info?.index;
+      if (!info || info.spectator || info.disconnectedAt || !['lobby', 'ready'].includes(currentRoom.phase) ||
+          !ownSeat || typeof value !== 'string' || Object.keys(data).some(key => key !== field && key !== 'seat')) {
+        const error = type === 'set_name' ? { type: 'error', message: '仅可在开局前修改自己的昵称。' }
+          : { type: 'common:error', code: 'ERR_NICKNAME' };
+        return ws.send(JSON.stringify(error));
+      }
+      setAdventureName(currentRoom, info, value);
+      broadcastRoom(currentRoom, { type: 'room_update', phase: currentRoom.phase, players: roomPlayersList(currentRoom) });
+      return;
+    }
+
     if (typeof type === 'string' && type.startsWith('common:')) {
       if (!currentRoom) return;
       const prevCap = common.effectiveCap(currentRoom);
@@ -1846,6 +1884,7 @@ wss.on('connection', (ws) => {
         if (['common:set_count', 'common:set_preset'].includes(type)) {
           compactSeats(currentRoom);
           currentRoom.options.count = currentRoom.common.target ?? null;
+          refreshAdventureNames(currentRoom);
           broadcastRoom(currentRoom, { type: 'room_update', phase: currentRoom.phase,
             players: roomPlayersList(currentRoom), options: currentRoom.options });
         }
@@ -1897,7 +1936,8 @@ wss.on('connection', (ws) => {
       currentRoom = rooms.get(result.roomId);
       const creatorInfo = currentRoom.players.get(ws);
       const cleanCreatorName = sanitizeText(data?.name);
-      if (cleanCreatorName.length > 0 && cleanCreatorName.length <= 12) creatorInfo.name = cleanCreatorName;
+      if (game === 'adventure') setAdventureName(currentRoom, creatorInfo, data.name ?? data.adventureName);
+      else if (cleanCreatorName.length > 0 && cleanCreatorName.length <= 12) creatorInfo.name = cleanCreatorName;
       const cleanCreatorAv = sanitizeText(data?.avatar);
       if (cleanCreatorAv && cleanCreatorAv.length <= 4) creatorInfo.avatar = cleanCreatorAv;
       if (['permission', 'ledgeraffair', 'redline', 'mooncourt', 'greenhat'].includes(game) && data.shared === true) {
@@ -2058,6 +2098,7 @@ wss.on('connection', (ws) => {
       }
       if (['crown', 'adventure'].includes(currentRoom.game)) {
         compactSeats(currentRoom);
+        refreshAdventureNames(currentRoom);
         broadcastCommon(currentRoom);
       }
       broadcastRoom(currentRoom, {
@@ -2249,6 +2290,9 @@ wss.on('connection', (ws) => {
       const cleanJoinAv = !tabGuest ? sanitizeText(data?.avatar) : '';
       const avatar = cleanJoinAv && cleanJoinAv.length <= 4 ? cleanJoinAv : freeAvatar(room);
       room.players.set(ws, { name, index: idx, avatar, resumeToken: crypto.randomUUID(), disconnectedAt: null, spectator });
+      if (room.game === 'adventure') {
+        setAdventureName(room, room.players.get(ws), data.name ?? data.adventureName);
+      }
       // Nobody else here: a host who left hands over to the newcomer, one who only dropped keeps the role
       const newHost = hostGone ? pickNewHost(room) : null;
       const hostMoved = !!newHost && (newHost !== ws || hostLeft);
@@ -2379,6 +2423,7 @@ wss.on('connection', (ws) => {
 
       seatSpectators(currentRoom);
       compactSeats(currentRoom); // seats must be 0..n-1 for initGame
+      refreshAdventureNames(currentRoom);
       common.start(currentRoom, totalPlayers);
       if (currentRoom.game !== 'couplequiz') broadcastCommon(currentRoom);
       // return_to_room clears the state; a start from the waiting room needs a fresh one
@@ -2503,6 +2548,7 @@ wss.on('connection', (ws) => {
         compactSeats(currentRoom);
       }
       currentRoom.options[key] = value;
+      refreshAdventureNames(currentRoom);
       if (key === 'isPrivate') currentRoom.isPrivate = !!value;
       broadcastRoom(currentRoom, {
         type: 'room_update',
@@ -2769,6 +2815,7 @@ wss.on('connection', (ws) => {
         swapMatchSeats(currentRoom);
       }
       compactSeats(currentRoom);
+      refreshAdventureNames(currentRoom);
       if (!['couplequiz', 'heartcards'].includes(currentRoom.game)) broadcastCommon(currentRoom);
       rearmOfflineSeats(currentRoom);
       // Keep the previous opener, scores and revision for the next deal.
@@ -2878,6 +2925,7 @@ wss.on('connection', (ws) => {
       for (const [index, bot] of currentRoom.bots) if (bot.standIn) currentRoom.bots.delete(index);
       if (['crown', 'adventure'].includes(currentRoom.game)) {
         compactSeats(currentRoom);
+        refreshAdventureNames(currentRoom);
         broadcastCommon(currentRoom);
       }
       broadcastRoom(currentRoom, {

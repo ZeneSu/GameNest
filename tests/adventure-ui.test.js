@@ -13,7 +13,7 @@ const rendererSrc = fs.readFileSync(path.join(rootDir, 'public/js/renderers/adve
 const AdventureCards = require('../public/js/adventure-data');
 const Adventure = require('../public/js/adventure');
 
-function createHarness(fixedRolls = [], online = false) {
+function createHarness(fixedRolls = [], online = false, home = '') {
   const rollQueue = [...fixedRolls];
   const bodyClasses = new Set();
   const body = {
@@ -61,6 +61,7 @@ function createHarness(fixedRolls = [], online = false) {
     Adventure: StubAdventure,
     AdventureCards,
     PartyMode: {
+      ...require('../public/js/party-mode'),
       readMode: () => 'swap',
       isValid: m => m === 'couple' || m === 'swap',
       syncUrl() {},
@@ -79,6 +80,10 @@ function createHarness(fixedRolls = [], online = false) {
     location: { search: '', protocol: 'http:', host: 'localhost:3000' },
     matchMedia: () => ({ matches: true }),
     window: {
+      localStorage: {
+        getItem: key => key === 'gn_name' ? home : null,
+        setItem: () => assert.fail('adventure must not write the home name'),
+      },
       addEventListener(type, fn) { listeners.set('window:' + type, fn); },
     },
     document: {
@@ -110,6 +115,7 @@ function createHarness(fixedRolls = [], online = false) {
     };
     StubAdventure.handleMove = () => assert.fail('online renderer executed local rules');
   }
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/session-store'), 'utf8'), ctx);
   vm.runInNewContext(rendererSrc, ctx);
 
   function clickAction(action, opts = {}) {
@@ -282,17 +288,21 @@ test('rolling shows the linked partner card, then route choice and paired moves'
 test('pass-and-play voting hands each voter their own turn', () => {
   const h = createHarness([4]);
   h.board.onchange({ target: { id: 'count', value: '3' } });
+  editName(h, 0, '青');
+  editName(h, 1, '橙');
+  editName(h, 2, '紫');
   begin(h);
   h.clickAction('roll');
   h.clickAction('choose', { data: { option: 'outer' } });
+  assert.match(h.board.innerHTML, /青和紫碰杯对饮，橙负责倒酒/);
   h.clickAction('complete');
   assert.match(h.board.innerHTML, /投票 · 助推/);
   h.clickAction('vote', { data: { target: '1' } });
-  assert.match(h.board.innerHTML, /绿帽夫 投票/);
+  assert.match(h.board.innerHTML, /橙 投票/);
   h.clickAction('vote', { data: { target: '2' } });
-  assert.match(h.board.innerHTML, /单男 投票/);
+  assert.match(h.board.innerHTML, /紫 投票/);
   h.clickAction('vote', { data: { target: '1' } });
-  assert.match(h.board.innerHTML, /投票结果：绿帽夫 \+2 格/);
+  assert.match(h.board.innerHTML, /投票结果：橙 \+2 格/);
   assert.match(h.board.innerHTML, /data-action="roll"/);
 });
 
@@ -339,4 +349,84 @@ test('pass-and-play lets the linked player decline a task', () => {
   assert.match(h.board.innerHTML, /绿帽夫婉拒/);
   h.clickAction('decline', { data: { seat: '1' } });
   assert.match(h.board.innerHTML, /绿帽夫 婉拒了这张卡/);
+});
+
+function editName(h, index, value) {
+  h.board.oninput({ target: { dataset: { nameSeat: String(index) }, value } });
+}
+
+test('adventure edits 2/3/4/8 local names, preserving drafts when seats disappear', () => {
+  for (const count of [2, 3, 4, 8]) {
+    const h = createHarness([], false, ' 主\u200b页 ');
+    assert.match(h.board.innerHTML, /value="主页"/);
+    editName(h, 0, ' 一 ');
+    editName(h, 1, '二');
+    const select = (id, value) => h.board.onchange({ target: { id, value } });
+    select('count', 'party');
+    select('party-count', '8');
+    editName(h, 7, '八');
+    select('count', '2');
+    if (count === 8) {
+      select('count', 'party');
+      select('party-count', '8');
+      assert.match(h.board.innerHTML, /value="八"/);
+    } else select('count', String(count));
+    assert.equal((h.board.innerHTML.match(/data-name-seat=/g) || []).length, count);
+    for (let i = 2; i < count; i++) editName(h, i, '同名');
+    begin(h);
+    assert.match(h.board.innerHTML, /轮到 · 一/);
+    assert.match(h.board.innerHTML, /title="二"/);
+    if (count > 2) assert.match(h.board.innerHTML, /title="同名"/);
+    assert.doesNotMatch(h.board.innerHTML, /data-name-seat/);
+  }
+});
+
+test('adventure inherits only seat one, falls back on blanks and renders safe code points', () => {
+  const h = createHarness([], false, '  \u0001\u200b ');
+  assert.match(h.board.innerHTML, /value="星辰"/);
+  editName(h, 1, '   ');
+  begin(h);
+  assert.match(h.board.innerHTML, /轮到 · 星辰/);
+  assert.match(h.board.innerHTML, /title="月亮"/);
+  const long = createHarness([2], false, '🌟'.repeat(25));
+  editName(long, 1, '<script>alert(1)</script>');
+  begin(long);
+  assert.ok(long.board.innerHTML.includes('title="' + '🌟'.repeat(20) + '"'));
+  long.clickAction('roll');
+  long.clickAction('reveal');
+  assert.doesNotMatch(long.board.innerHTML, /<script|�/i);
+  assert.match(long.board.innerHTML, /scriptalert/);
+});
+
+test('online adventure edits only the current seat and uses the room snapshot', () => {
+  const h = createHarness([], true, '主页');
+  const players = [{ index: 0, name: '甲', isHost: true }, { index: 1, name: '乙' }];
+  h.socket.onmessage({ data: JSON.stringify({ type: 'room_joined', game: 'adventure',
+    resumeToken: 'seat-token', playerIndex: 1, players }) });
+  assert.doesNotMatch(h.board.innerHTML, /主页|data-name-seat="0"/);
+  assert.match(h.board.innerHTML, /value="乙"/);
+  editName(h, 1, ' 新\u200b名 ');
+  h.clickAction('rename');
+  assert.deepEqual(h.sent, [{ type: 'common:set_nickname', data: { nickname: '新名' } }]);
+});
+
+test('lobby passes the home nickname to adventure creation and code entry', () => {
+  const html = fs.readFileSync(path.join(rootDir, 'public/index.html'), 'utf8');
+  const messages = [];
+  const socket = { send(raw) { messages.push(JSON.parse(raw)); } };
+  const ctx = {
+    PartyMode: require('../public/js/party-mode'),
+    localStorage: { getItem: key => key === 'gn_name' ? ' 小\u200b星 ' : null },
+    roomSocket: () => socket, releaseOldSeat() {}, activeMode: 'swap',
+  };
+  ctx.window = ctx;
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/session-store'), 'utf8'), ctx);
+  vm.runInNewContext(html.slice(html.indexOf('function createRoom('), html.indexOf('function randomHistoryKey(')), ctx);
+  vm.runInNewContext(html.slice(html.indexOf('function joinRoom('), html.indexOf("document.getElementById('joinBtn').addEventListener")), ctx);
+  ctx.createRoom('adventure');
+  socket.onopen();
+  ctx.joinRoom('123456');
+  socket.onopen();
+  assert.equal(messages[0].data.name, '小星');
+  assert.equal(ctx.PartyMode.cleanPlayerName(messages[1].data.name), '小星');
 });

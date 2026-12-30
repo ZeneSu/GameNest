@@ -1097,7 +1097,7 @@ function createRoom(gameId = selectedGame) {
         game: gameId,
         mode: activeMode,
         lang: window.__ACTIVE_LANG || 'zh',
-        ...(profile.name && { name: profile.name }),
+        name: gameId === 'adventure' ? GNSession.readPlayerName?.() : profile.name || undefined,
         ...(profile.avatar && { avatar: profile.avatar }),
       }
     }));
@@ -1155,6 +1155,7 @@ function createRandomRoom() {
         mode: activeMode,
         lang: window.__ACTIVE_LANG || 'zh',
         ...(profile.name && { name: profile.name }),
+        ...(!profile.name && { adventureName: GNSession.readPlayerName?.() || undefined }),
         ...(profile.avatar && { avatar: profile.avatar }),
       }
     }));
@@ -1221,6 +1222,7 @@ function joinRoom(code, replace = true) {
         invite: true,
         lang: window.__ACTIVE_LANG || 'zh',
         ...(profile.name && { name: profile.name }),
+        ...(!profile.name && { adventureName: GNSession.readPlayerName?.() || undefined }),
         ...(profile.avatar && { avatar: profile.avatar }),
       }
     }));

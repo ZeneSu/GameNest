@@ -90,6 +90,10 @@
     // name 1-12 chars after trim, avatar 1-4 chars (mirrors the server's set_name / common:set_nickname rules)
     validName: function(v) { return typeof v === 'string' && v.trim().length > 0 && v.trim().length <= 12 ? v.trim() : null; },
     validAvatar: function(v) { return typeof v === 'string' && v.length > 0 && v.length <= 4 ? v : null; },
+    readPlayerName: function() {
+      try { return PartyMode.cleanPlayerName(identityStore()?.getItem('gn_name')); }
+      catch (e) { return ''; }
+    },
     getProfile: function() {
       var l = identityStore(), name = null, avatar = null;
       if (l) {

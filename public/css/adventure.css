@@ -250,9 +250,15 @@ button:enabled:active { transform: translateY(1px); }
 
 .adv-mode-info { margin: 4px 0 12px; padding: 12px; border-radius: 14px; border: 1px solid var(--adv-gold-line); background: var(--adv-inset); text-align: left; }
 .adv-mode-info p { margin: 10px 0 0; font-size: 13px; line-height: 1.55; }
-.adv-mode-roles { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; font-weight: 700; }
-.adv-mode-roles > span { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 2px; border-radius: 999px; background: var(--adv-surface); border: 1px solid var(--adv-gold-line); }
-.adv-mode-roles .adv-badge { width: 20px; height: 20px; font-size: 10px; }
+.adv-name {
+  flex: 1; min-width: 0; padding: 9px 12px; font: inherit; font-size: 16px;
+  border: 1px solid var(--adv-gold-line); border-radius: 10px;
+  background: var(--adv-surface); color: var(--adv-ink);
+}
+.adv-card, .adv-modal, .adv-dock { overflow-wrap: anywhere; }
+.adv-turn-pill > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.adv-roll-btn > span { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.adv-notice { overflow-wrap: anywhere; }
 .adv-card .adv-mode-line { margin: 0 0 8px; font-size: 12px; line-height: 1.4; }
 .adv-mode-line b { color: var(--adv-gold); }
 

@@ -107,17 +107,28 @@ test('adventure resumes a valid seat and rejects removed tokens without reservin
 test('adventure synchronizes private tasks, retries, spectators, timeouts and new rounds', { timeout: 20000 }, async t => {
   const { connect, request, receive } = await startServer(t, true);
   let host = await connect();
-  const { roomId, resumeToken } = await request(host, 'create_room', { game: 'adventure' }, 'room_created');
+  const { roomId, resumeToken } = await request(host, 'create_room', { game: 'adventure', name: '主页甲' }, 'room_created');
   assert.match(roomId, /^\d{6}$/);
   const guest = await connect();
-  await request(guest, 'join_room', { roomId }, 'room_joined');
+  const joined = await request(guest, 'join_room', { roomId, name: ' 主页乙 ' }, 'room_joined');
+  assert.deepEqual(joined.players.map(p => p.name), ['主页甲', '主页乙']);
   await request(guest, 'start_game', {}, 'error');
   await request(guest, 'player_ready', {}, 'room_update');
+  await request(guest, 'common:set_nickname', { nickname: '冒名', seat: 0 }, 'common:error');
+  await request(host, 'set_name', { name: '冒名', playerIndex: 1 }, 'error');
+  const sync = receive(host, 'room_update');
+  const renamed = await request(guest, 'common:set_nickname', { nickname: ' 自定义乙 ' }, 'room_update');
+  assert.deepEqual((await sync).players, renamed.players);
+  assert.deepEqual(renamed.players.map(p => p.name), ['主页甲', '自定义乙']);
+  await request(host, 'set_name', { name: '自定义甲' }, 'room_update');
   const setup = await request(host, 'start_game', {}, 'game_started');
+  assert.deepEqual(setup.state.players.map(p => p.name), ['自定义甲', '自定义乙']);
+  await request(guest, 'set_name', { name: '迟到' }, 'error');
   const move = (ws, data, expected = 'game_state') => request(ws, 'game_move', data, expected);
   const level = { action: 'level', level: 1, revision: setup.state.revision, clientActionId: 'setup' };
   await move(guest, level, 'error');
   const start = await move(host, level);
+  await request(host, 'common:set_nickname', { nickname: '迟到' }, 'common:error');
   const roll = { action: 'roll', revision: start.state.revision, clientActionId: 'roll' };
   for (const extra of [{ die: 6 }, { face: 5 }, { card: {} }, { position: 42 }, { clientActionId: '' }]) {
     await move(host, { ...roll, ...extra }, 'error');
@@ -142,7 +153,9 @@ test('adventure synchronizes private tasks, retries, spectators, timeouts and ne
   assert.equal(changed.state.link, state.link);
   host.terminate();
   host = await connect();
-  const resumed = await request(host, 'join_room', { roomId, resumeToken, game: 'adventure' }, 'room_joined');
+  const resumed = await request(host, 'join_room', { roomId, resumeToken, game: 'adventure', name: '主页甲' }, 'room_joined');
+  assert.equal(resumed.state.players[0].name, '自定义甲');
+  assert.equal(resumed.players[0].name, '自定义甲');
   assert.equal(resumed.playerIndex, 0);
   assert.deepEqual(resumed.state, changed.state);
   for (const intent of [roll, redraw]) {
@@ -157,6 +170,7 @@ test('adventure synchronizes private tasks, retries, spectators, timeouts and ne
   assert.deepEqual((await move(host, complete)).state, advanced.state);
   const autoRoll = (await receive(guest, 'game_state', advanced.state.revision)).state;
   assert.equal(autoRoll.lastRoll.seat, 1);
+  assert.match(autoRoll.notice, /自定义乙 超时托管/);
   assert.equal(autoRoll.step, 'card');
   const autoSkip = (await receive(guest, 'game_state')).state;
   assert.equal(autoSkip.step, 'roll');
@@ -213,4 +227,29 @@ test('adventure freezes deadlines, lowers boundaries and ends a pending task on 
   assert.equal(end.deadline, 0);
   await request(host, 'game_restart', {}, 'error');
   await request(host, 'return_to_room', {}, 'room_update');
+});
+
+test('adventure validates room names, permits duplicates and tracks unnamed seats', { timeout: 15000 }, async t => {
+  const { connect, request, receive } = await startServer(t);
+  const host = await connect();
+  const { roomId, players } = await request(host, 'create_room', { game: 'adventure', name: ' ' }, 'room_created');
+  assert.equal(players[0].name, '星辰');
+  const guest = await connect();
+  const joined = await request(guest, 'join_room', { roomId }, 'room_joined');
+  assert.equal(joined.players[1].name, '月亮');
+  const configUpdate = receive(guest, 'room_update');
+  const configured = await request(host, 'set_option', { key: 'count', value: 3 }, 'room_update');
+  await configUpdate;
+  assert.deepEqual(configured.players.map(p => p.name), ['娇妻', '绿帽夫']);
+  const name = '🌟'.repeat(20);
+  const firstUpdate = receive(guest, 'room_update');
+  const changed = await request(host, 'set_name', { name: '\u200b\u0000' + name + '<script>' }, 'room_update');
+  assert.equal(changed.players[0].name, name);
+  await firstUpdate;
+  const secondUpdate = receive(host, 'room_update');
+  const duplicate = await request(guest, 'common:set_nickname', { nickname: name }, 'room_update');
+  assert.deepEqual(duplicate.players.map(p => p.name), [name, name]);
+  await secondUpdate;
+  const cleared = await request(host, 'set_name', { name: '  ' }, 'room_update');
+  assert.equal(cleared.players[0].name, '娇妻');
 });
