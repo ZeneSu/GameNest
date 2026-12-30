@@ -490,7 +490,7 @@
     window.gameRenderers = window.gameRenderers || new Map();
     window.gameRenderers.set('partywheel', {
       render(next, container, index) {
-        const fresh = !!next.task && next.spins !== state?.spins;
+        const fresh = !!next.task && (next.spins !== state?.spins || next.task.id !== state?.task?.id);
         const spinning = fresh && !!state && !state.task;
         cap = window.roomCommon?.effectiveCap;
         if (spinning) betDraft = { target: 'none', stake: 1 };

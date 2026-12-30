@@ -65,9 +65,13 @@ test('room icebreakers and bet settlement survive a free redraw', () => {
   assert.equal(state.chips[0], 8);
   assert.equal(rules.handleMove({ action: 'redraw', revision: state.revision }, state, 1, deck, 'heavy', () => 0), null);
   assert.equal(state.chips[0], 8);
+  assert.equal(state.spins, 1);
   assert.equal(state.task.betMissed, true);
   assert.equal(move(state, 'complete'), null);
   assert.equal(state.chips[0], 10);
+  assert.equal(selectTier(state, 'heavy'), null);
+  assert.equal(spin(state, 'warm', 'heavy'), null);
+  assert.equal(state.task.tier, 'light');
 });
 
 test('ordinary and special sectors exhaust one bag per level, including the refill boundary', () => {

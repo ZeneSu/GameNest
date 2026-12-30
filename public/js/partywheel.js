@@ -153,7 +153,7 @@ const PartyWheel = (() => {
   // Shuffle lazily: choose among sectors still represented in the bag, then
   // remove one random matching card. Special sectors share the same inventory.
   function draw(state, deck, random) {
-    const round = state.spins + 1;
+    const round = state.task ? state.spins : state.spins + 1;
     if (deckLib) state.tier = deckLib.effectiveTierForRound(state.tier, round, state);
     const { tier, currentPlayer } = state;
     const bag = state.bags[tier] ??= { remaining: [], last: null };
@@ -180,7 +180,7 @@ const PartyWheel = (() => {
     const betMissed = state.task?.betMissed ?? false;
     state.task = { id: card.id, tier, text: card.text, special, actor: currentPlayer, partner: neighbor, betMissed };
     if (special === 'transfer') state.task.pendingTransfer = true;
-    state.spins++;
+    state.spins = round;
     const prev = Number.isFinite(state.angle) ? state.angle : 0;
     const target = (360 - state.sector * 30) % 360;
     const currentMod = ((prev % 360) + 360) % 360;
