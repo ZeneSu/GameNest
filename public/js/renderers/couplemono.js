@@ -125,8 +125,8 @@
       <label>个人强度上限<select id="level">${['破冰轻暧昧', '情绪升温', '高张力幻想'].map((title, i) =>
         `<option value="${i + 1}" ${values.level === i + 1 ? 'selected' : ''}>L${i + 1} · ${title}</option>`).join('')}</select></label>
       <p>仅勾选愿意接受的内容。未选标签全桌禁用，强度取全桌最低值。</p>
-      ${game.tags.map(tag => `<label class="check"><input type="checkbox" data-tag="${tag}"
-        ${values.disabled.includes(tag) ? '' : 'checked'}>${names[tag] || tag}</label>`).join('')}
+      <div class="gn-chip-grid">${game.tags.map(tag => `<label class="check"><input type="checkbox" data-tag="${tag}"
+        ${values.disabled.includes(tag) ? '' : 'checked'}>${names[tag] || tag}</label>`).join('')}</div>
       ${setup ? button('consent', '保存我的设置') : button('adjust', '保存并结束回合')}
     </section>`;
   }
@@ -513,6 +513,6 @@
       `<option ${selectedRounds === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label>强度上限<select id="setupLevel">${['破冰轻暧昧', '情绪升温', '高张力幻想'].map((title, i) =>
       `<option value="${i + 1}" ${i === 2 ? 'selected' : ''}>L${i + 1} · ${title}</option>`).join('')}</select></label>
-    ${game.tags.map(tag => `<label class="check"><input type="checkbox" data-setup-tag="${tag}" checked>${tag}</label>`).join('')}
+    <div class="gn-chip-grid">${game.tags.map(tag => `<label class="check"><input type="checkbox" data-setup-tag="${tag}" checked>${tag}</label>`).join('')}</div>
     ${button('setup', '开始本局')}</section>`;
 })();

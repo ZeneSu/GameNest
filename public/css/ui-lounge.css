@@ -1,0 +1,359 @@
+/* Couple lounge: one component vocabulary, two palettes. Loaded after the
+ * page's existing CSS. Do not restyle the wheel, dice, reels or board pieces. */
+:root[data-party-mode="couple"] {
+  --gn-bg: #0C0A09;
+  --gn-surface: #211B19;
+  --gn-text: #F8EBD5;
+  --gn-muted: #D6C3A8;
+  --gn-gold: #DFC086;
+  --gn-accent: #8B1E2E;
+  --gn-heading-ink: #DFC086;
+  --gn-border-subtle: rgba(223,192,134,.25);
+  --gn-border-double: rgba(223,192,134,.35);
+  --gn-btn-primary: linear-gradient(180deg,#8B1E2E 0%,#6B1422 100%);
+  --gn-btn-text: #F8EBD5;
+  --gn-player-a: #DFC086;
+  --gn-player-b: #8B1E2E;
+  --gn-shadow: none;
+  --gn-cover-border: 1px solid rgba(223,192,134,.22);
+  --gn-font: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --gn-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23DFC086' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+:root[data-party-mode="couple"][data-theme="light"] {
+  --gn-bg: #F7F2EB;
+  --gn-surface: #FFFDF9;
+  --gn-text: #3B2328;
+  --gn-muted: #573C42;
+  --gn-gold: #B89255;
+  --gn-accent: #6B1829;
+  --gn-heading-ink: #6B1829;
+  --gn-border-subtle: rgba(184,146,85,.35);
+  --gn-border-double: rgba(184,146,85,.35);
+  --gn-btn-primary: linear-gradient(180deg,#6B1829 0%,#8B1E2E 100%);
+  --gn-btn-text: #FBF7F2;
+  --gn-player-a: #DFC086;
+  --gn-player-b: #6B1829;
+  --gn-shadow: 0 8px 24px rgba(59,35,40,.08);
+  --gn-cover-border: 1px solid rgba(184,146,85,.30);
+  --gn-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%236B1829' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* Legacy .gc-local was min-height:100dvh PLUS 2 × 3vw padding (77px at
+ * 1280). Box sizing fixes the phantom scroll without hiding real content.
+ * Applies also to the multiplayer-only Undercover legacy page. */
+body.gc-local { box-sizing: border-box; }
+
+:root[data-party-mode="couple"][data-theme="dark"] #meBtn.lb-me {
+  background: #211B19;
+  border: 1px solid rgba(223,192,134,.25);
+}
+:root[data-party-mode="couple"] body.lobby-page :is(.lb-logo, .party-intro h1) {
+  font-family: var(--gn-font);
+  text-wrap: balance;
+}
+:root[data-party-mode="couple"] body.lobby-page :is(#modeSwitch button, #searchClose, #searchOpen, #themeBtn, #meBtn) {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Shared header, mounted once by PartyUI; existing game pause/leave handlers
+ * are retained as the source of truth. No online room or other mode changes. */
+:root[data-gn-lounge] nav.gn-lounge-nav {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(104px,1fr) minmax(0,2fr) minmax(104px,1fr);
+  align-items: center;
+  justify-content: initial;
+  gap: 8px;
+  width: 100%;
+  max-width: 900px;
+  min-height: 60px;
+  flex: none;
+  margin: 0 auto 16px;
+  padding: max(8px,env(safe-area-inset-top)) 12px 8px;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--gn-bg);
+  border: 0;
+  border-bottom: 1px solid var(--gn-border-subtle);
+  color: var(--gn-text);
+  font: 600 14px/1.3 var(--gn-font);
+}
+:root[data-gn-lounge] .gn-lounge-nav .gn-nav-title {
+  min-width: 0;
+  margin: 0;
+  color: var(--gn-heading-ink);
+  font: 700 clamp(14px,2.4vw,22px)/1.25 var(--gn-font);
+  text-align: center;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+:root[data-gn-lounge] .gn-nav-title > span { display: inline-block; white-space: nowrap; }
+:root[data-gn-lounge] nav.gn-lounge-nav.gn-nav-extra { grid-template-columns: minmax(104px,1fr) minmax(0,2fr) minmax(180px,1fr); }
+:root[data-gn-lounge] .gn-lounge-nav .gn-nav-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  min-width: 0;
+}
+:root[data-gn-lounge] .gn-lounge-nav :is(.gn-nav-back, .gn-nav-theme, .gn-nav-pause, summary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  min-width: 44px;
+  width: auto;
+  max-width: none;
+  padding: 8px 11px;
+  margin: 0;
+  border: 1px solid var(--gn-border-subtle);
+  border-radius: 999px;
+  color: var(--gn-heading-ink);
+  background: var(--gn-surface);
+  text-decoration: none;
+  font: 600 13px/1.2 var(--gn-font);
+  letter-spacing: 0;
+  white-space: nowrap;
+  cursor: pointer;
+  flex: none;
+  box-shadow: none;
+}
+:root[data-gn-lounge] .gn-lounge-nav .gn-nav-back { justify-self: start; }
+:root[data-gn-lounge] .gn-lounge-nav .gn-nav-pause:not(:disabled) { background: var(--gn-btn-primary); color: var(--gn-btn-text); }
+:root[data-gn-lounge] .gn-lounge-nav .gn-nav-pause:disabled { cursor: not-allowed; color: var(--gn-muted); opacity: .7; }
+:root[data-gn-lounge] .gn-lounge-nav .gn-lounge-pause-source,
+:root[data-gn-lounge] main .gn-lounge-inner-pause,
+:root[data-gn-lounge] .gc-setup > a,
+:root[data-gn-lounge="party-ludo"] .pl-setup > header > a { display: none !important; }
+:root[data-gn-lounge] .gn-lounge-nav :focus-visible { outline: 2px solid var(--gn-heading-ink); outline-offset: 2px; }
+@media (max-width: 520px) {
+  :root[data-gn-lounge] nav.gn-lounge-nav {
+    grid-template-columns: minmax(82px,1fr) minmax(0,2fr) minmax(98px,1fr);
+    padding-inline: 8px;
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+  :root[data-gn-lounge] nav.gn-lounge-nav.gn-nav-extra { grid-template-columns: 76px minmax(0,1fr) 150px; }
+  :root[data-gn-lounge] .gn-lounge-nav :is(.gn-nav-back, .gn-nav-theme, .gn-nav-pause,summary) { padding-inline: 5px; font-size: 12px; }
+}
+/* Full-viewport independent boards retain their existing flex/scroll system. */
+:root[data-gn-lounge="adventure"] body.adv-in-game nav.gn-lounge-nav,
+:root[data-gn-lounge="peachslots"] body.ps-slots-page nav.gn-lounge-nav { margin-bottom: 0; }
+
+/* Select and label affordances. Do not replace native select/checkbox
+ * semantics (or touch board pieces and wheel/reel controls). */
+:root[data-party-mode="couple"][data-gn-lounge] :is(main,dialog) select {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 32px 8px 12px;
+  border: 1px solid var(--gn-border-double);
+  border-radius: 10px;
+  background: var(--gn-surface) var(--gn-select-arrow) no-repeat right 10px center / 16px 16px;
+  color: var(--gn-text);
+  font: 14px/1.4 var(--gn-font);
+}
+:root[data-gn-lounge] :is(main,dialog) select option { background: var(--gn-surface); color: var(--gn-text); }
+:root[data-gn-lounge] :is(main,dialog) label:has(input[type="checkbox"]) {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--gn-border-subtle);
+  border-radius: 999px;
+  background: var(--gn-bg);
+  color: var(--gn-text);
+  font: 14px/1.35 var(--gn-font);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+:root[data-gn-lounge] :is(main,dialog) label:has(input[type="checkbox"]:checked) {
+  border-color: var(--gn-gold);
+  background: var(--gn-btn-primary);
+  color: var(--gn-btn-text);
+}
+:root[data-gn-lounge] :is(main,dialog) label input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--gn-accent);
+}
+:root[data-gn-lounge] :is(main,dialog) :is(button,select,input):focus-visible { outline: 2px solid var(--gn-heading-ink); outline-offset: 2px; }
+:root[data-gn-lounge] :is(main,dialog) :is(h1,h2,h3) { font-family: var(--gn-font); text-wrap: balance; }
+:root[data-gn-lounge] :is(main,dialog) summary { box-sizing: border-box; min-height: 44px; padding: 10px 4px; }
+:root[data-gn-lounge] .party-dialog {
+  background: var(--gn-surface);
+  color: var(--gn-text);
+  border-color: var(--gn-border-double);
+  font-family: var(--gn-font);
+  box-shadow: var(--gn-shadow);
+}
+:root[data-gn-lounge] .party-dialog button { min-height: 44px; min-width: 44px; background: var(--gn-btn-primary); color: var(--gn-btn-text); }
+:root[data-gn-lounge] .gn-pause-dialog::backdrop { background: #0C0A09e8; }
+
+/* The five legacy pages share .gc. Couple-only recolour; Undercover remains
+ * accessible in swap, with the box-sizing repair above. */
+:root[data-gn-lounge] body.gc-local {
+  margin: 0;
+  min-height: 100dvh;
+  padding: 0 12px 22px;
+  background: var(--gn-bg);
+  color: var(--gn-text);
+  font-family: var(--gn-font);
+}
+:root[data-gn-lounge] .gc {
+  width: min(100%,650px);
+  max-width: 100%;
+  background: var(--gn-surface);
+  color: var(--gn-text);
+  border: 1px solid var(--gn-border-double);
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 4px var(--gn-surface), inset 0 0 0 5px var(--gn-border-subtle);
+  font: 16px/1.5 var(--gn-font);
+}
+:root[data-gn-lounge][data-theme="light"] .gc { box-shadow: inset 0 0 0 4px var(--gn-surface), inset 0 0 0 5px var(--gn-border-subtle), var(--gn-shadow); }
+:root[data-gn-lounge] .gc-setup { width: min(100%,560px); padding: clamp(14px,3vw,26px); }
+:root[data-gn-lounge] .gc :is(h1,h2,a,summary) { color: var(--gn-heading-ink); }
+:root[data-gn-lounge] .gc h1 { font: 700 clamp(25px,4vw,32px)/1.3 var(--gn-font); margin: 8px 0 10px; }
+:root[data-gn-lounge] .gc h2 { font: 650 18px/1.4 var(--gn-font); }
+:root[data-gn-lounge] .gc-setup > label { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; margin: 4px 0; }
+:root[data-gn-lounge] .gc-setup > label select { flex: 1 1 0; margin: 0; }
+:root[data-gn-lounge] :is(#gcNames,#cbNames,#cqNames,#hcNames,#ldNames) {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 16px;
+  margin: 14px 0;
+}
+:root[data-gn-lounge] :is(#gcNames,#cbNames,#cqNames,#hcNames,#ldNames)>label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--gn-border-subtle);
+  border-radius: 12px;
+  text-align: left;
+  color: var(--gn-text);
+  background: var(--gn-bg);
+}
+:root[data-gn-lounge] :is(#gcNames,#cbNames,#cqNames,#hcNames,#ldNames)>label input {
+  box-sizing: border-box;
+  width: 100%; min-width: 0; min-height: 44px;
+  margin: 0; padding: 8px 10px;
+  color: var(--gn-text); background: var(--gn-surface);
+  border: 1px solid var(--gn-border-double); border-radius: 8px;
+  font: 14px/1.4 var(--gn-font);
+}
+:root[data-gn-lounge] :is(#gcNames,#cbNames,#cqNames,#hcNames,#ldNames)>label input::placeholder { color: var(--gn-muted); opacity: 1; }
+:root[data-gn-lounge] :is(#gcNames,#cbNames,#cqNames,#hcNames,#ldNames)>label:first-of-type { border-top: 3px solid var(--gn-player-a); }
+:root[data-gn-lounge] :is(#gcNames,#cbNames,#cqNames,#hcNames,#ldNames)>label:nth-of-type(2) { border-top: 3px solid var(--gn-player-b); }
+:root[data-gn-lounge] #ldNames h2 { grid-column: 1/-1; margin: 0; color: var(--gn-heading-ink); }
+:root[data-gn-lounge] .gc button:not(.gc-card,.hc-face,.cb-pad) {
+  min-width: 44px; min-height: 44px;
+  background: var(--gn-bg); color: var(--gn-text);
+  border-color: var(--gn-border-double);
+}
+:root[data-gn-lounge] .gc button.gc-gold,
+:root[data-gn-lounge] .cq :is(.cq-options,.cq-draft-nav) button.is-selected {
+  background: var(--gn-btn-primary); color: var(--gn-btn-text); border: 1px solid var(--gn-border-double); font-weight: 700;
+}
+:root[data-gn-lounge] .gc-setup > button.gc-gold { width: 100%; margin: 8px 0 0; }
+:root[data-gn-lounge] .gc :is(.gc-scoreboard,.gc-feedback,.gc-focus,.gc-seats div,.cq-batch-ready,.cq-batch-summary) {
+  background: var(--gn-bg); color: var(--gn-text); border: 1px solid var(--gn-border-subtle);
+}
+:root[data-gn-lounge] .gc :is(.gc-seats .active,.gc-seats .winner,.gc-delta) { background: var(--gn-btn-primary); color: var(--gn-btn-text); }
+:root[data-gn-lounge] .gc :is(.gc-scorebar,.cq-draft-tip,.cb-bounds,.cb-confirm-hint) { color: var(--gn-muted); }
+:root[data-gn-lounge] .gc .cb-range-display { color: var(--gn-heading-ink); font-family: var(--gn-font); }
+:root[data-gn-lounge] .gc .cb-range-display.is-danger { color: #ff8f8f; }
+:root[data-gn-lounge][data-theme="light"] .gc .cb-range-display.is-danger { color: #B4233C; }
+:root[data-gn-lounge] .gc-mask { max-width: none; width: 100%; box-shadow: none; border-radius: 0; padding-top: 64px; }
+:root[data-gn-lounge] .gc :is(.cq-pill,.cq-submit-batch) { min-height: 44px; }
+
+/* Independent page point fixes, preserving game board and visual assets. */
+:root[data-gn-lounge="party-ludo"], :root[data-gn-lounge="pairquiz"], :root[data-gn-lounge="truthdare"] {
+  --bg: var(--gn-bg); --surface: var(--gn-surface); --text: var(--gn-text); --text-muted: var(--gn-muted);
+  --accent: var(--gn-heading-ink); --border: var(--gn-border-subtle); --wine: var(--gn-btn-primary); --on-wine: var(--gn-btn-text);
+  --heading: var(--gn-font);
+}
+:root[data-gn-lounge="party-ludo"] .pl-local,
+:root[data-gn-lounge="pairquiz"] .pq-local,
+:root[data-gn-lounge="truthdare"] .ps-local { box-sizing: border-box; margin: 0; padding: 0 12px 20px; min-height: 100dvh; background: var(--gn-bg); color: var(--gn-text); }
+:root[data-gn-lounge="party-ludo"] .pl-local .pl-setup {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 16px;
+  width: min(100%,640px);
+  box-sizing: border-box;
+  padding: clamp(12px,3vw,26px);
+  background: var(--gn-surface);
+  border: 1px solid var(--gn-border-double);
+  border-radius: 18px;
+  box-shadow: var(--gn-shadow);
+}
+:root[data-gn-lounge="party-ludo"] .pl-setup > :not(.pl-seat) { grid-column: 1/-1; }
+:root[data-gn-lounge="party-ludo"] .pl-seat {
+  grid-template-columns: minmax(0,1fr);
+  gap: 8px;
+  min-width: 0;
+  border: 1px solid var(--gn-border-subtle);
+  border-radius: 12px;
+  background: var(--gn-bg);
+  padding: 10px;
+}
+:root[data-gn-lounge="party-ludo"] .pl-seat::before { content: '玩家A'; color: #3B2328; background: var(--gn-player-a); border-radius: 6px; padding: 5px 8px; font-weight: 700; }
+:root[data-gn-lounge="party-ludo"] .pl-seat[data-gn-seat="1"]::before { content: '玩家B'; color: var(--gn-btn-text); background: var(--gn-player-b); }
+:root[data-gn-lounge="party-ludo"] .pl-setup :is(button,input,select) { min-width: 0; min-height: 44px; box-sizing: border-box; }
+:root[data-gn-lounge="party-ludo"] .pl-setup nav button { min-width: 44px; }
+:root[data-gn-lounge="party-ludo"] .pl-setup button.primary { background: var(--gn-btn-primary); color: var(--gn-btn-text); border-color: var(--gn-border-double); }
+
+:root[data-gn-lounge="desireauction"], :root[data-gn-lounge="couplemono"] { background: var(--gn-bg); color: var(--gn-text); --gold: var(--gn-heading-ink); --line: var(--gn-border-subtle); }
+:root[data-gn-lounge="couplemono"] { --black: var(--gn-bg); --cream: var(--gn-text); --edge: 1px solid var(--gn-border-subtle); --wine: var(--gn-accent); }
+:root:is([data-gn-lounge="desireauction"],[data-gn-lounge="couplemono"]) #board > section:not(:has(.ring)) {
+  background: var(--gn-surface); border: 1px solid var(--gn-border-double); color: var(--gn-text); box-shadow: var(--gn-shadow);
+}
+:root[data-gn-lounge="desireauction"] #board :is(h1,h2,legend) { color: var(--gn-heading-ink); }
+:root[data-gn-lounge="desireauction"] #board button:not(.secondary) { background: var(--gn-btn-primary); color: var(--gn-btn-text); border-color: var(--gn-border-double); }
+:root[data-gn-lounge="desireauction"] #board fieldset { border: 0; margin: 12px 0; padding: 0; min-width: 0; }
+:root[data-gn-lounge="desireauction"] #board fieldset legend { font-weight: 600; padding: 0 0 5px; }
+:root[data-gn-lounge="desireauction"] #board fieldset label { margin: 4px 5px 4px 0; }
+:root[data-gn-lounge="desireauction"] #board button[data-action="setup"] { width: 100%; }
+:root[data-gn-lounge="couplemono"] #board .gn-chip-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin: 12px 0; }
+:root[data-gn-lounge="couplemono"] #board .gn-chip-grid label { margin: 0; border-radius: 12px; padding: 6px; font-size: clamp(11px,3.2vw,14px); }
+:root[data-gn-lounge="couplemono"] #board button[data-action="setup"] { background: var(--gn-btn-primary); color: var(--gn-btn-text); }
+:root[data-gn-lounge="truthdare"] .ps-panel { background: var(--gn-surface); border-color: var(--gn-border-double); box-shadow: var(--gn-shadow); color: var(--gn-text); }
+:root[data-gn-lounge="truthdare"] .ps-panel h1 { font: 700 32px/1.3 var(--gn-font); color: var(--gn-heading-ink); }
+:root[data-gn-lounge="truthdare"] .ps-panel h2 { font: 650 18px/1.4 var(--gn-font); color: var(--gn-heading-ink); }
+:root[data-gn-lounge="truthdare"] .ps-panel small { color: var(--gn-muted); }
+:root[data-gn-lounge="truthdare"] #turn > button { background: var(--gn-btn-primary); color: var(--gn-btn-text); }
+:root[data-gn-lounge="pairquiz"] .pq-card { background: var(--gn-surface); border: 1px solid var(--gn-border-double); box-shadow: var(--gn-shadow); color: var(--gn-text); }
+:root[data-gn-lounge="pairquiz"] .pq-card :is(h1,h2) { color: var(--gn-heading-ink); }
+:root[data-gn-lounge="pairquiz"] .pq-card .pq-primary,
+:root[data-gn-lounge="pairquiz"] .pq-card button[aria-pressed="true"] { background: var(--gn-btn-primary); color: var(--gn-btn-text); border-color: var(--gn-border-double); }
+:root[data-gn-lounge="pairquiz"] .pq-card :is(button,input:not([type="checkbox"]),select) { min-height: 44px; }
+:root[data-gn-lounge="lovedice"] .ld summary { color: var(--gn-heading-ink); }
+:root[data-gn-lounge="lovedice"] .ld { color: var(--gn-text); background: var(--gn-surface); border-color: var(--gn-border-double); box-shadow: var(--gn-shadow); }
+:root[data-gn-lounge="lovedice"] .ld :is(h1,h2) { color: var(--gn-heading-ink); }
+:root[data-gn-lounge="lovedice"] .ld button.ps-primary { background: var(--gn-btn-primary); color: var(--gn-btn-text); border-color: var(--gn-border-double); }
+
+/* Credits remain links; enlarge only their hit area, not the supplied art. */
+:root[data-gn-lounge] main .ps-credit { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
+:root[data-gn-lounge="adventure"] body.adv-in-game #status:not(:empty) { top: calc(62px + env(safe-area-inset-top)); }
+/* Setup seat badges and the captions above the existing 3D cubes need legible
+ * text in both palettes; neither the board pieces nor cube faces are changed. */
+:root[data-gn-lounge="adventure"] .adv-roster-row .adv-badge[data-seat="0"] { background: var(--gn-player-a); color: #3B2328; text-shadow: none; }
+:root[data-gn-lounge="adventure"] .adv-roster-row .adv-badge[data-seat="1"] { background: var(--gn-player-b); color: var(--gn-btn-text); text-shadow: none; }
+:root[data-gn-lounge="posedice"][data-theme="light"] .pd-die > small { color: #F8EBD5; }
