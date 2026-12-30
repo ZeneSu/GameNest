@@ -180,3 +180,51 @@ test('live undercover retains a disconnected seat but removes permanent departur
   assert.equal(aborted.departed[1], true);
   await until(three.host, m => m.type === 'common:snapshot' && m.common.frozen === false, mark);
 });
+
+test('waiting room and game menu can open public undercover rules before the board exists or after settlement', () => {
+  let sheet;
+  const window = { addEventListener() {} };
+  const document = { getElementById: () => null, addEventListener() {} };
+  const ctx = { window, document, PartyUI: { dialog: (title, text) => { sheet = { title, text }; } } };
+  vm.runInNewContext(renderer, ctx);
+  vm.runInNewContext(readFileSync(require.resolve('../public/js/tutorials'), 'utf8'), ctx);
+  window.showGameTutorial('coupleundercover');
+  assert.ok(sheet, 'the room rules button must not silently do nothing');
+  assert.match(sheet.title, /规则/);
+  assert.match(sheet.text, /3–6 人/);
+  assert.match(sheet.text, /私密|各投一票/);
+  assert.doesNotMatch(sheet.text, /全员身份与词语|逐票回顾/);
+});
+
+test('the leave preview uses the same public seat thresholds as a real neutral table abort', () => {
+  const game = require('../public/js/coupleundercover');
+  const table = n => { const s = {}; game.initGame(s, n, 'light', {}, {}, () => 0); return s; };
+  const preview = (s, seat) => !!game.playerView(s, seat)?.leaveAbortsTable;
+  const three = table(3), four = table(4);
+  assert.equal(preview(three, -1), false, 'spectator');
+  assert.equal(preview(three), false, 'public handoff view');
+  for (const i of [0, 1, 2]) assert.equal(preview(three, i), true);
+  for (const i of [0, 1, 2, 3]) assert.equal(preview(four, i), false);
+  game.onPlayerLeft(four, 2); // a remaining civilian seat
+  assert.equal(four.winner, null);
+  assert.equal(preview(four, 2), false, 'freed seat');
+  assert.equal(preview(four, 0), true);
+  game.onPlayerLeft(four, 0);
+  assert.equal(four.winner, -1);
+  assert.equal(preview(four, 1), false, 'already settled');
+
+  // Four seats are still occupied, but only three are alive. Only a living
+  // departure here aborts; exiting as the eliminated player is not an abort.
+  const reveal = table(4);
+  const move = (seat, action, data = {}) =>
+    assert.equal(game.handleMove({ revision: reveal.revision, action, ...data }, reveal, seat, seat === 0), null);
+  move(0, 'force');
+  while (reveal.phase === 'describe') move(0, 'force');
+  [2, 2, 1, 2].forEach((target, i) => move(i, 'vote', { target }));
+  assert.equal(reveal.phase, 'reveal');
+  assert.equal(preview(reveal, 2), false);
+  assert.equal(preview(reveal, 1), true);
+  game.onPlayerLeft(reveal, 1);
+  assert.equal(reveal.winner, -1);
+  assert.doesNotMatch(JSON.stringify(game.playerView(reveal, 0)), /assignments|myWord|votes/);
+});

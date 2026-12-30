@@ -487,12 +487,12 @@ test('4. hero carousel syncs with couple/swap mode switch and hides during categ
   swapBtn.click();
   const swapCarousel = featureCarousel.querySelector('.party-feature-carousel');
   assert.equal(swapCarousel.dataset.activeIndex, '1', 'active slide index should persist across mode toggle');
-  assert.match(featureCarousel.innerHTML, /href="\/adventure\.html\?mode=swap&fresh=1"/);
+  assert.match(featureCarousel.innerHTML, /href="\/adventure\.html\?mode=swap"/);
   assert.match(featureCarousel.querySelectorAll('.party-feature-meta')[1].textContent, /2–8 人/);
 
   // Switch back to couple mode
   coupleBtn.click();
-  assert.match(featureCarousel.innerHTML, /href="\/adventure\.html\?mode=couple&fresh=1"/);
+  assert.match(featureCarousel.innerHTML, /href="\/adventure\.html\?mode=couple"/);
   assert.ok(!PartyMode.containsBlacklisted(featureCarousel.textContent));
 
   // Selecting a non-ALL category hides the hero carousel
@@ -581,12 +581,13 @@ test('mode tabs stay reachable on a multiplayer → couple → multiplayer round
   }
 });
 
-test('the four resumable same-screen games keep ordinary grid and featured re-entry, while other links remain explicitly fresh', () => {
-  const resumed = ['desireauction', 'peachslots', 'partywheel', 'truthdare'];
+test('published same-screen games resume from grid and featured links without changing unreleased games', () => {
+  const resumed = ['party-ludo', 'adventure', 'lovedice', 'posedice', 'mooncourt', 'ghostcard',
+    'coupleundercover', 'desireauction', 'peachslots', 'truthdare', 'partywheel', 'couplebomb'];
   for (const mode of ['couple', 'swap']) {
     const lobby = bootLobbyEnv(mode);
     const links = lobby.gameGrid.querySelectorAll('a[href]');
-    for (const id of resumed) {
+    for (const id of resumed.filter(id => mode !== 'couple' || id !== 'coupleundercover')) {
       const link = links.find(a => a.getAttribute('href').startsWith('/' + id + '.html?'));
       assert.ok(link, id);
       assert.equal(link.getAttribute('href'), '/' + id + '.html?mode=' + mode);
@@ -594,10 +595,11 @@ test('the four resumable same-screen games keep ordinary grid and featured re-en
       link.onclick({ preventDefault() {} });
       assert.equal(lobby.session.has('gn_local_fresh'), false, id);
     }
-    const normal = links.find(a => a.getAttribute('href').startsWith('/adventure.html?'));
-    assert.equal(normal.getAttribute('href'), '/adventure.html?mode=' + mode + '&fresh=1');
-    normal.onclick({ preventDefault() {} });
-    assert.equal(lobby.session.get('gn_local_fresh'), '1');
+    const restoredCatalog = bootLobbyEnv(mode, true);
+    const unreleased = restoredCatalog.gameGrid.querySelectorAll('a[href]').find(a => a.getAttribute('href').startsWith('/pairquiz.html?'));
+    assert.equal(unreleased.getAttribute('href'), '/pairquiz.html?mode=' + mode + '&fresh=1');
+    unreleased.onclick({ preventDefault() {} });
+    assert.equal(restoredCatalog.session.get('gn_local_fresh'), '1');
     const feature = lobby.featureCarousel.querySelectorAll('a[href]').find(a => a.getAttribute('href').startsWith('/desireauction.html?'));
     assert.ok(feature);
     assert.equal(feature.getAttribute('href'), '/desireauction.html?mode=' + mode);

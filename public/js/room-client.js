@@ -33,6 +33,7 @@
   // The result page plays its entrance once, and only for a game this page saw running:
   // a rebroadcast of the final state or a reconnect to a finished game just shows it.
   let resultRevealArmed = false;
+  const partyResultOverlays = new Set(['partyludo', 'peachslots', 'truthdare', 'pairquiz']);
   let spectating = false;   // joined mid-game: watching, seated at the next game (server sends playerIndex -1)
   let spectators = [];      // [{name, avatar}] watching this game
   let nudgeCooldownUntil = 0;
@@ -441,6 +442,7 @@
     if (ws) { try { ws.close(); } catch(e) {} }
     ws = new WebSocket(getSocketURL());
     const sock = ws;
+    PartyUI.bindResultRoom?.(sock);
     ws.onopen = () => {
       joinRoom();
       if (document.visibilityState === 'hidden') send('page_hidden', { hidden: true });
@@ -468,16 +470,15 @@
         if (state && state.winner != null && msg.state &&
             (msg.state.winner === null || msg.state.winner === undefined)) {
           wasRestart = true;
-          if (game === 'crown') clearRestartRequest();
+          clearRestartRequest();
           if (typeof unregisterAllActions === 'function') unregisterAllActions();
           currentRenderer = null;
           currentRendererKey = null;
           const container = el.boardArea;
           if (container) container.innerHTML = '';
           // Host started a new game: non-hosts drop their result overlay.
-          if (!isHost && typeof window._updateOverlayForNewGame === 'function') {
-            window._updateOverlayForNewGame();
-          }
+          if (partyResultOverlays.has(game)) hideResultOverlay();
+          else if (!isHost && typeof window._updateOverlayForNewGame === 'function') window._updateOverlayForNewGame();
         }
         // round_end 设的 roundScores 会被 game_state 的整体替换覆盖；
         // phase 仍是 over 时把它保留下来，供结算面板显示本局加减分
@@ -499,7 +500,7 @@
         showTurnBanner();
       },
       game_started(msg) {
-        if (game === 'crown') clearRestartRequest();
+        clearRestartRequest();
         var fromRoom = el.waitingRoom.style.display !== 'none';
         var sb = fromRoom && endStart() ? el.startGameBtn.getBoundingClientRect() : null;
         resultHapticPlayed = false;
@@ -527,7 +528,7 @@
       // Host started a new game: non-hosts should drop their result overlay
       // and see "continue" instead of "play again".
       game_restart(msg) {
-        if (game === 'crown') clearRestartRequest();
+        clearRestartRequest();
         resetResultWaitState();
         if (!isHost) {
           if (typeof window._updateOverlayForNewGame === 'function') {
@@ -544,6 +545,12 @@
           state.roundScores = msg.roundScores;
         }
         renderGame();
+      },
+      result_room(msg) {
+        if (!msg.open && isGameFinished()) { resetResultWaitState(); renderGame(); }
+      },
+      restart_request_sent() {
+        if (pendingRestart && !isHost) { restartAcknowledged = true; syncGuestRematch(); showToast(_t('restart_wait_host')); }
       },
       // Non-host asked to restart: notify the host.
       restart_requested(msg) {
@@ -566,6 +573,7 @@
         (players || []).forEach(function(p) { p.isHost = !p.isBot && p.index === msg.hostIndex; });
         syncHost();
         syncGameActions();
+        clearRestartRequest();
         const takeover = game === 'crown' ? '你已接任房主，可以管理房间和开局' : _t('host_you');
         showToast(msg.hostIndex === playerIndex ? takeover : tf('host_changed', msg.name || 'Player'));
       },
@@ -582,6 +590,7 @@
         }
       },
       game_switched(msg) {
+        clearRestartRequest();
         if (msg.standalone) {
           leavingOnPurpose = true;
           PartyUI.handleGameSwitched(ws, msg);
@@ -703,6 +712,7 @@
         notify('座位已在另一页面恢复。');
       },
       error(msg) {
+        if (pendingRestart) clearRestartRequest();
         if (msg.code === 'ROOM_NOT_FOUND' || (!state && /房间不存在|房间已结束/.test(msg.message || ''))) {
           clearExpiredRoomAndReturn();
           return;
@@ -764,6 +774,8 @@
         gameInfo = _gt(game);
         GNSession.set({ game });
         updateSharedShell();
+      } else if (msg.phase === 'playing') {
+        resetRejoinedPartyResult(msg.state);
       }
       resultRevealArmed = false;
       turnKnown = false;
@@ -869,7 +881,7 @@
       } else {
         updateWaitingRoom();
       }
-      if (type === 'player_left') {
+      if (type === 'player_left' && !isGameFinished()) {
         resetResultWaitState();
         el.status.textContent = _t('opponent_left');
         hideResultOverlay();
@@ -913,6 +925,7 @@
       if (msg.common) {
         renderSafety(msg.common);
         if (game === 'pairquiz' || ['partyludo', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(game)) window.gameRenderers.get(game)?.onSafety(msg.common);
+        if (roomPhase === 'playing') syncGuestRematch(); // inline boards can redraw here after a reconnect
       }
       if (msg.type === 'common:error') {
         window.gameRenderers?.get(game)?.onError?.(msg);
@@ -927,6 +940,7 @@
     };
     ws.onclose = () => {
       if (sock !== ws) return; // superseded by a newer socket
+      if (pendingRestart) clearRestartRequest();
       if (!PartyUI.entering) PartyUI.end();
       endStart();
       if (!terminalRoomError && !leavingOnPurpose) {
@@ -1425,8 +1439,23 @@
     if (emotesUI) emotesUI.syncLayout();
   }
 
-  function isGameFinished() {
-    return !!state && ((state.winner !== null && state.winner !== undefined) || state.phase === 'over');
+  function isGameFinished(snapshot = state) {
+    return !!snapshot && (snapshot.winner != null || snapshot.phase === 'over');
+  }
+
+  // A host can start another round while our result screen is disconnected.
+  // room_joined then replaces state directly instead of visiting game_state's
+  // terminal-to-active transition. Clear only an actually superseded result.
+  function resetRejoinedPartyResult(nextState) {
+    if (!partyResultOverlays.has(game) || !isGameFinished() ||
+        !nextState || isGameFinished(nextState)) return;
+    clearRestartRequest();
+    hideResultOverlay();
+    resetResultWaitState();
+    if (typeof unregisterAllActions === 'function') unregisterAllActions();
+    currentRenderer = null;
+    currentRendererKey = null;
+    if (el.boardArea) el.boardArea.innerHTML = '';
   }
 
   function shouldHideFreeze() {
@@ -1442,8 +1471,9 @@
   }
 
   function restartLabel() {
-    if (game !== 'crown' || isHost) return _t('restart');
-    return pendingRestart ? '等待房主重新开始' : '请求房主重新开始';
+    if (isHost) return _t('restart');
+    if (game === 'crown') return pendingRestart ? '等待房主重新开始' : '请求房主重新开始';
+    return pendingRestart ? _t(restartAcknowledged ? 'restart_pending' : 'restart_sending') : _t('request_play_again');
   }
 
   // The restart bar sits under the board. With other players it only shows once the game is over
@@ -1460,7 +1490,7 @@
     el.gameActions.style.display = !spectating && (alone || finished) ? '' : 'none';
     var toRoom = document.getElementById('stageToRoomBtn');
     const stageReturn = game !== 'peachslots' || peachReturnLocation() === 'stage';
-    const canReturn = isHost || (game === 'pairquiz' && finished);
+    const canReturn = isHost || finished;
     if (toRoom) toRoom.style.display = canReturn && stageReturn ? '' : 'none';
     var switchBtn = document.getElementById('stageSwitchGameBtn');
     if (switchBtn && switchBtn !== el.gameActions && switchBtn !== toRoom && switchBtn.style) {
@@ -3183,6 +3213,7 @@
     }
     if (currentRenderer) currentRenderer.render(state, el.boardArea, playerIndex, state.winner);
     if (emotesUI) requestAnimationFrame(function() { emotesUI.syncLayout(); });
+    syncGuestRematch();
     updateStageInfo();
     if (['ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'posedice', 'partywheel', 'lovedice'].includes(game)) return; // Inline results include interactive rewards and skips.
     if (state.winner === null || state.winner === undefined) resultRevealArmed = true;
@@ -3675,7 +3706,7 @@
     }
     var resultSwitchBtn = document.getElementById('resultSwitchGameBtn');
     if (resultSwitchBtn) resultSwitchBtn.style.display = isHost ? '' : 'none';
-    pendingRestart = false;
+    syncGuestRematch();
 
     // Stays open until the player dismisses it, so the final board and score can be read.
     clearTimeout(resultCloseTimer);
@@ -3703,18 +3734,36 @@
   };
 
   var pendingRestart = false; // non-host clicked "play again", waiting for host
-  let restartTimer;
+  let restartTimer, restartAcknowledged = false;
+  function syncGuestRematch() {
+    if (!isGameFinished()) return;
+    const buttons = document.querySelectorAll('#overlay .btn-accent, #gameActions button:first-child, #boardArea [data-ui="again"], #boardArea [data-action="again"]');
+    for (const b of buttons) {
+      if (isHost) {
+        if (b.dataset.guestLabel != null) {
+          b.textContent = b.parentNode === el.gameActions ? _t('restart') : b.dataset.guestLabel;
+          b.disabled = false; delete b.dataset.guestLabel;
+        }
+      } else {
+        if (b.dataset.guestLabel == null) b.dataset.guestLabel = b.textContent;
+        b.textContent = restartLabel(); b.disabled = pendingRestart;
+      }
+    }
+  }
   function clearRestartRequest() {
     clearTimeout(restartTimer);
     pendingRestart = false;
+    restartAcknowledged = false;
     if (game === 'crown') syncGameActions();
+    syncGuestRematch();
   }
 
   function requestRestart() {
     if (pendingRestart) return;
+    if (ws?.readyState !== WebSocket.OPEN) return showToast('正在重连，未发送请求');
     pendingRestart = true;
     if (game === 'crown') syncGameActions();
-    showToast(_t('restart_wait_host'));
+    syncGuestRematch();
     send('request_restart', {});
     clearTimeout(restartTimer);
     restartTimer = setTimeout(clearRestartRequest, 10000);
@@ -3736,8 +3785,11 @@
   // 非房主仍走请求房主的路径。
   window.doNextRound = function() {
     if (isHost) {
-      hideResultOverlay();
-      resetResultWaitState();
+      // A rejected restart must leave the previous result visible.
+      if (!partyResultOverlays.has(game) || !isGameFinished()) {
+        hideResultOverlay();
+        resetResultWaitState();
+      }
       if (typeof window._beforeGameRestart === 'function') window._beforeGameRestart();
       send('game_restart');
     } else {
@@ -3773,12 +3825,28 @@
   };
 
   function returnToRoom() {
+    if (isGameFinished()) return send('return_to_room', { personal: true });
     if (emotesUI) emotesUI.clearBubbles();
     resetResultWaitState();
     exitFullscreen();
     hideResultOverlay();
     send('return_to_room');
   };
+
+  function currentLeaveHint() {
+    if (game !== 'coupleundercover' || roomPhase !== 'playing' || spectating ||
+        !state || state.phase === 'over' || state.departed?.[playerIndex] !== false) return PartyUI.leaveHint;
+    const effect = state.leaveAbortsTable
+      ? '离开后人数不足，将结束本桌所有玩家的当前对局，不判胜负。'
+      : '你将退出当前对局，其余玩家按原规则继续或结算。';
+    return effect + ' ' + PartyUI.leaveHint;
+  }
+
+  function leaveWithHint(hint) {
+    // Another player may have left while the confirmation was open.
+    if (hint !== currentLeaveHint()) return window.doLeaveRoom();
+    leaveRoom();
+  }
 
   var leaveConfirmSheet = null;
   window.__gnLeaveNeedsConfirm = function() {
@@ -3809,14 +3877,15 @@
     box.innerHTML = '<p class="ready-missing-names"></p><div class="ready-missing-actions">' +
       '<button type="button" class="btn btn-outline btn-sm" data-act="leave"></button>' +
       '<button type="button" class="btn btn-accent btn-sm" data-act="stay"></button></div>';
-    box.querySelector('.ready-missing-names').textContent = PartyUI.leaveHint;
+    const hint = currentLeaveHint();
+    box.querySelector('.ready-missing-names').textContent = hint;
     var leaveBtn = box.querySelector('[data-act="leave"]');
     var stayBtn = box.querySelector('[data-act="stay"]');
     leaveBtn.textContent = '确认离开';
     stayBtn.textContent = _t('leave_confirm_stay');
     leaveBtn.addEventListener('click', function() {
       leaveConfirmSheet.close();
-      leaveRoom();
+      leaveWithHint(hint);
     });
     stayBtn.addEventListener('click', function() {
       leaveConfirmSheet.close();
@@ -3829,7 +3898,8 @@
 
   window.doLeaveRoom = function() {
     if (document.getElementById('pausedRoom')?.open) {
-      PartyUI.dialog('离开房间', PartyUI.leaveHint, leaveRoom);
+      const hint = currentLeaveHint();
+      PartyUI.dialog('离开房间', hint, () => leaveWithHint(hint), true);
     } else window.__gnConfirmLeave();
   };
 

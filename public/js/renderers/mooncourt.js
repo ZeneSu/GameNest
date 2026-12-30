@@ -275,7 +275,7 @@
         : reason?.kind === 'player_left' ? '已离开房间' : '';
       return '<h2>本场已结束</h2>' + (detail ? '<p>' + escape(name || '一位玩家') + detail +
         '。返回房间后可与剩余玩家重新开局。</p>' : '')
-        + (me.isHost ? button('restart', '返回房间') : '等待房主返回房间');
+        + button('restart', '返回房间');
     }
     if (view.phase === 'setup') return view.active ? setup() : `等待 ${actor} 入座`;
     if (view.phase === 'waiting') return `<h2>${view.active ? '点击牌堆下方发牌' : '等待 ' + actor + ' 发牌'}</h2>
@@ -415,7 +415,7 @@
     if (action.startsWith('remove-')) return send('kick_player', { playerIndex: Number(action.slice(7)) });
     if (action === 'ready') return send('player_ready');
     if (action === 'start') return send('start_game');
-    if (action === 'restart') return send('return_to_room');
+    if (action === 'restart') return send('return_to_room', !localEntry && !options.shared ? { personal: true } : undefined);
     if (action === 'show') {
       concealed = false;
       return render();
@@ -479,6 +479,7 @@
     if (room !== null && (!/^\d{6}$/.test(room) || !token)) return clear('座位已失效，请返回大厅。');
     let joined = false;
     socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+    PartyUI.bindResultRoom?.(socket, true);
     socket.onopen = () => room === null
       ? send('create_room', { game: 'mooncourt', mode, shared: true, lang: 'zh' })
       : send('join_room', { game: 'mooncourt', roomId: room, resumeToken: token });
@@ -541,6 +542,8 @@
   window.addEventListener('pagehide', hide);
   document.addEventListener('visibilitychange', () => document.hidden ? hide() : connect());
   if (localEntry) {
+    // GNLocalBoard persists each accepted move and conceals private cards on restore.
+    PartyUI.guardLocalLobbyExit?.(() => view && view.phase !== 'ended');
     leave.href = PartyMode.withMode('/', mode);
     try {
       localBoard = GNLocalBoard.open('mooncourt', mode, next => {

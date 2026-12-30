@@ -1012,6 +1012,7 @@ function broadcastGameView(room, msgType) {
     if (client.readyState === 1) {
       const seat = gameSeat(info);
       client.send(JSON.stringify({ type: t, state: viewFor(room, seat), players, spectators, spectator: !!info.spectator,
+        ...(room.personalResultSeats?.has(info) && { personalResultRoom: true }),
         match, yourTurn: seat >= 0 && isYourTurn(room, gameMod, seat) }));
     }
   }
@@ -1863,6 +1864,7 @@ wss.on('connection', (ws) => {
         return;
       }
       const previousGame = currentRoom.game;
+      delete currentRoom.personalResultSeats;
       clearAllRoomTimers(currentRoom);
       if (currentRoom._ask) closeSeatAsk(currentRoom);
       if (currentRoom._waitSince) currentRoom._waitSince.clear();
@@ -1921,6 +1923,24 @@ wss.on('connection', (ws) => {
         }));
       }
       return;
+    }
+
+    // Personal navigation at a finished table is never a room reset. Keep only
+    // seat identities, not copies of private game views; reconnects use viewFor as usual.
+    if ((type === 'return_to_room' || type === 'view_result') && currentRoom &&
+        LAUNCHED_GAMES.has(currentRoom.game) && !currentRoom.options.shared &&
+        (!STANDALONE_BOARD_GAMES.has(currentRoom.game) || ['desireauction', 'mooncourt'].includes(currentRoom.game))) {
+      const info = currentRoom.players.get(ws);
+      if (!info || info._left || info.disconnectedAt) return;
+      const finished = currentRoom.phase === 'playing' && currentRoom.state && !isGameRunning(currentRoom);
+      if (finished && (type === 'view_result' || data?.regroup !== true)) {
+        const open = type === 'return_to_room';
+        if (open) (currentRoom.personalResultSeats ??= new WeakSet()).add(info);
+        else currentRoom.personalResultSeats?.delete(info);
+        return ws.send(JSON.stringify({ type: 'result_room', open }));
+      }
+      // A queued click from the previous round must not abort a new one.
+      if (type === 'view_result' || data?.personal || (data?.regroup && (!finished || ws !== currentRoom.hostWS))) return;
     }
 
     if (currentRoom?.game === 'greenhat') {
@@ -2294,6 +2314,7 @@ wss.on('connection', (ws) => {
           standalone: STANDALONE_BOARD_GAMES.has(room.game),
           common: common.publicSnapshot(room, info),
           playerIndex: gameSeat(info), players: roomPlayersList(room), state: room.game === 'mooncourt' && data.invite ? null : viewFor(room, gameSeat(info)),
+          ...(room.personalResultSeats?.has(info) && { personalResultRoom: true }),
           match: room.match || null, phase: room.phase,
           spectator: !!info.spectator, spectators: roomSpectatorsList(room),
           options: room.options, isPrivate: !!room.isPrivate, resumeToken: info.resumeToken }));
@@ -2338,6 +2359,7 @@ wss.on('connection', (ws) => {
           playerIndex: gameSeat(existing[1]),
           players: roomPlayersList(room),
           spectator: !!existing[1].spectator, spectators: roomSpectatorsList(room),
+          ...(room.personalResultSeats?.has(info) && { personalResultRoom: true }),
           state: viewFor(room, gameSeat(existing[1])), match: room.match || null,
           phase: room.phase,
           options: room.options,
@@ -2543,6 +2565,7 @@ wss.on('connection', (ws) => {
         else gameMod.initGame(currentRoom.state, totalPlayers);
       }
 
+      delete currentRoom.personalResultSeats;
       ensureMatch(currentRoom, true);
       syncPartyLudoClock(currentRoom);
       broadcastGameView(currentRoom, 'game_started');
@@ -2842,12 +2865,16 @@ wss.on('connection', (ws) => {
       if (!currentRoom) return;
       if (ws === currentRoom.hostWS) return; // host uses game_restart directly
       const requester = currentRoom.players.get(ws);
-      // Tell the host someone wants to restart.
-      if (currentRoom.hostWS && currentRoom.hostWS.readyState === 1) {
+      if (!requester || requester.spectator || requester.disconnectedAt || requester._left) return;
+      const host = currentRoom.players.get(currentRoom.hostWS);
+      if (host && !host.disconnectedAt && !host._left && currentRoom.hostWS.readyState === 1) {
         currentRoom.hostWS.send(JSON.stringify({
           type: 'restart_requested',
-          by: requester ? requester.name : 'Player',
+          by: requester.name,
         }));
+        ws.send(JSON.stringify({ type: 'restart_request_sent' }));
+      } else {
+        ws.send(JSON.stringify({ type: 'error', message: '房主不在线，未发送再来一局请求。' }));
       }
       return;
     }
@@ -2973,6 +3000,7 @@ wss.on('connection', (ws) => {
       }
 
       currentRoom.phase = 'playing';
+      delete currentRoom.personalResultSeats;
       ensureMatch(currentRoom, false);
       syncPartyLudoClock(currentRoom);
 
@@ -3040,6 +3068,7 @@ wss.on('connection', (ws) => {
       currentRoom.common.started = false;
       if (['adventure', 'partyludo'].includes(currentRoom.game)) currentRoom.common.frozenBy = null;
       currentRoom.readyPlayers = new Set();
+      delete currentRoom.personalResultSeats;
       if (currentRoom.game === 'ghostcard') gameRegistry.ghostcard.rememberRound(currentRoom);
       currentRoom.state = null;
       clearAllRoomTimers(currentRoom);

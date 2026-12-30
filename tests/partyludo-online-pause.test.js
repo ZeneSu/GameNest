@@ -41,9 +41,12 @@ async function withServer(run) {
     return peer;
   }
   try {
-    for (let i = 0; i < 100; i++) {
-      try { if ((await fetch('http://127.0.0.1:' + PORT + '/')).ok) break; } catch {}
-      if (i === 99) assert.fail('server failed to start: ' + errors);
+    // A cold server loads every game module; allow a slow CI runner to
+    // start without relaxing any of the timer/reconnect assertions.
+    const startupDeadline = Date.now() + 30000;
+    for (;;) {
+      try { if ((await fetch('http://127.0.0.1:' + PORT + '/api/room-exists/test')).ok) break; } catch {}
+      if (server.exitCode !== null || Date.now() >= startupDeadline) assert.fail('server failed to start: ' + errors);
       await sleep(50);
     }
     await run(connect);
@@ -79,9 +82,11 @@ async function startRoom(connect, count = 2) {
   peers[0].send('start_game');
   await Promise.all(peers.map((p, i) => p.since(marks[i], type('game_started'), 'game started')));
   for (let i = 0; i < count; i++) {
-    const mark = peers[0].messages.length;
+    const marks = peers.map(p => p.messages.length);
     peers[i].send('game_move', config(i));
-    await peers[0].since(mark, type('game_state'), 'configuration');
+    // Drain each client's configuration snapshot before the first move. A
+    // slower guest's setup ack must not be mistaken for its dice result.
+    await Promise.all(peers.map((p, seat) => p.since(marks[seat], type('game_state'), 'configuration')));
   }
   const state = peers[0].latest(timedState).state;
   return { peers, tokens, state, roomId: created.roomId };
@@ -234,5 +239,29 @@ test('a departed pause owner cannot silently thaw a still-playable room', async 
     const early = peers[0].messages.length;
     peers[0].send('common:unfreeze');
     assert.equal((await peers[0].since(early, type('common:error'), 'existing override delay retained')).code, 'ERR_FREEZE_OWNER');
+  });
+});
+
+test('terminal Ludo snapshot, winner and original seat survive a transport disconnect and page rejoin', async () => {
+  await withServer(async connect => {
+    const { peers, tokens, roomId, state: first } = await startRoom(connect);
+    let state = first;
+    for (let i = 0; i < 250 && state.winner === null; i++) {
+      state = await move(peers, state.card?.executor ?? state.currentPlayer,
+        { action: state.card ? 'accept' : 'roll' });
+    }
+    assert.notEqual(state.winner, null, 'round completed through legal moves');
+    const mark = peers[0].messages.length;
+    peers[1].ws.terminate();
+    await peers[0].since(mark, m => m.type === 'player_left' && m.phase === 'playing', 'temporary disconnect');
+    const rejoined = await connect();
+    rejoined.send('join_room', { roomId, resumeToken: tokens[1] });
+    const reply = await rejoined.since(0, type('room_joined'), 'terminal rejoin');
+    assert.equal(reply.spectator, false);
+    assert.equal(reply.playerIndex, 1);
+    assert.equal(reply.state.winner, state.winner);
+    assert.deepEqual(decision(reply.state), decision(state));
+    assert.equal(reply.state.packs, undefined);
+    assert.equal(reply.state.bags, undefined);
   });
 });

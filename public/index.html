@@ -238,7 +238,10 @@ const visibleGame = game => PartyMode.isLobbyPublished(game.id) && (!isCoupleLob
 const networkLobby = () => !isCoupleLobby() && !__isMobileData;
 // These games preserve the current same-screen match when an ordinary
 // lobby card is opened again. A true fresh=1 link still starts from setup.
-const RESUME_LOCAL_GAMES = new Set(['desireauction', 'peachslots', 'partywheel', 'truthdare']);
+const RESUME_LOCAL_GAMES = new Set([
+  'partyludo', 'adventure', 'lovedice', 'posedice', 'mooncourt', 'ghostcard', 'coupleundercover',
+  'desireauction', 'peachslots', 'truthdare', 'partywheel', 'couplebomb',
+]);
 function localEntryHref(gameId) {
   const page = gameId === 'partyludo' ? 'party-ludo' : gameId;
   const modeQuery = '?mode=' + encodeURIComponent(activeMode);

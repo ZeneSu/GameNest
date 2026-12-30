@@ -323,8 +323,10 @@
   window.addEventListener('blur', conceal);
   window.addEventListener('pagehide', conceal);
   document.addEventListener('visibilitychange', conceal);
-  if (local) restore();
-  else {
+  if (local) {
+    if (typeof PartyUI !== 'undefined') PartyUI.guardLocalLobbyExit?.(() => state?.winner === null, save);
+    restore();
+  } else {
     window.gameRenderers = window.gameRenderers || new Map();
     window.gameRenderers.set('lovedice', {
       render(next, container, index) {

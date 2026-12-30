@@ -140,6 +140,7 @@ test('leaving notice includes player name and empty nickname input is rejected a
     updatePlayerBar() {},
     renderGame() {},
     updateWaitingRoom() {},
+    isGameFinished() { return false; },
     resetResultWaitState() {},
     hideResultOverlay() {},
   };

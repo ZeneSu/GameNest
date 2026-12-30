@@ -2,7 +2,9 @@
   const local = document.getElementById('coupleBombLocal');
   const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
   const consent = '<p class="cb-consent">18+ · 仅限自愿参与的虚构成年角色。<br>互动前请征得双方同意，<span class="cb-no-break">随时可以跳过。</span></p>';
-  const rules = '<p>从 1–100 开始，同屏轮流拖动区间滑杆选数，双指同时按住确认即可锁定（无需传机）。每次排除一侧，猜中即引爆并与上一座互动，首猜命中则与末座互动。</p>';
+  const guessRule = local ? '同屏轮流拖动区间滑杆选数，双指同时按住确认即可锁定（无需传机）'
+    : '轮到你时，在自己的设备上拖动滑杆或点 ±1 选数，然后点「确认猜数」提交。其他玩家等待自己的回合';
+  const rules = `<p>从 1–100 开始，${guessRule}。没猜中则缩小区间，猜中即引爆并与上一座互动，首猜命中则与末座互动。</p>`;
   const LATCH_MS = 2500;
   let root = local;
   let table, names, view, me, savedCap;
@@ -149,10 +151,10 @@
   }
 
   function seatsBar() {
-    return `<div class="gc-seats cb-seats" aria-label="同屏座次">${view.roles.map((_, i) => {
+    return `<div class="gc-seats cb-seats" aria-label="玩家座次">${view.roles.map((_, i) => {
       const current = view.phase === 'guess' && i === view.currentPlayer;
       const badge = view.phase === 'guess'
-        ? (current ? '当前猜数' : '同屏观战')
+        ? (current ? '当前猜数' : (local ? '同屏观战' : '等待猜数'))
         : (view.loser === i ? '引爆者' : '安全');
       return `<div class="${current ? 'active' : ''}">${label(i)}<br><small>${badge}</small></div>`;
     }).join('')}</div>`;
@@ -371,7 +373,7 @@
     };
     if (!table || table.winner !== null) return navigate();
     cancelGuessConfirm?.(); // Never keep a partly pressed guess armed under a modal.
-    const message = '本局尚未结束。返回大厅后如果重新开局，本局将会重置。确定离开吗？';
+    const message = '本局尚未结束。返回大厅会保留猜数进度，再次选择同一模式的同屏游戏即可继续。';
     if (typeof PartyUI !== 'undefined' && typeof PartyUI.dialog === 'function') PartyUI.dialog('离开数字炸弹', message, navigate);
     else if (typeof window.confirm === 'function' && window.confirm(message)) navigate();
   }
@@ -423,6 +425,12 @@
   } else {
     window.gameRenderers = window.gameRenderers || new Map();
     window.gameRenderers.set('couplebomb', {
+      showRules() {
+        // The waiting room has no board or game state yet.
+        const content = document.createElement('div');
+        content.innerHTML = rules + consent;
+        PartyUI.dialog('数字炸弹 · 玩法与边界', content);
+      },
       render(next, container, index) {
         root = container;
         view = next;

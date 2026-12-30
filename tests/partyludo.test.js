@@ -166,9 +166,11 @@ test('same-device renderer returns to saved setup and can resume the board after
   async function open() {
     const timers = [];
     const controls = new Map();
+    const freeze = {};
+    const pause = { open: false, showModal() { this.open = true; } };
     let html = '';
     const local = {
-      classList: { add() {} },
+      classList: { add() {} }, freeze, pause,
       set innerHTML(value) {
         html = value;
         controls.clear();
@@ -190,7 +192,7 @@ test('same-device renderer returns to saved setup and can resume the board after
       PartyLudo: rules,
       window: {},
       document: {
-        getElementById: () => local,
+        getElementById: id => ({ localFlight: local, localFreeze: freeze, localPause: pause })[id],
         createElement: () => ({ show() {}, addEventListener() {}, querySelector: () => ({}) }),
       },
       localStorage: { getItem: () => storage, setItem: (_, value) => { storage = value; } },
@@ -214,7 +216,15 @@ test('same-device renderer returns to saved setup and can resume the board after
   assert.match(local.innerHTML, /甜蜜日常 \+ 暧昧升温/);
   assert.match(local.innerHTML, /主题库/);
   assert.deepEqual(JSON.parse(storage).seats, seats);
+  assert.equal(local.freeze.disabled, true);
+  local.freeze.onclick(); // disabled controls are inert even if a stale header proxy invokes the handler.
+  assert.equal(local.pause.open, false);
+  assert.deepEqual(JSON.parse(storage).state, active);
   local = await open();
+  assert.ok(local.querySelector('#resumeFlight'), 'refresh stays in the setup editor');
+  assert.equal(local.querySelector('#rollFlight'), undefined);
+  local.querySelector('#resumeFlight').onclick();
+  assert.equal(local.freeze.disabled, false);
   assert.ok(local.querySelector('#rollFlight'));
   assert.match(local.innerHTML, /0\/52/);
   // Before rolling, the die displays pips (not an empty box) and clear button text.
@@ -238,6 +248,19 @@ test('same-device renderer returns to saved setup and can resume the board after
   const [r, c] = rules.paths[0][rolled.players[0].step];
   assert.equal(local.querySelector('.pl-piece[data-seat="0"]').style.gridArea, (r + 1) + '/' + (c + 1));
   assert.match(local.card.innerHTML, /接受任务/);
+
+  const finished = start();
+  finished.players[finished.currentPlayer].step = 51;
+  roll(finished, 1);
+  storage = JSON.stringify({ count: 2, seats, edits: [], state: finished });
+  local = await open();
+  assert.match(local.innerHTML, /获胜/);
+  assert.equal(local.freeze.disabled, true);
+  local.querySelector('#stopFlight').onclick();
+  local = await open();
+  assert.match(local.innerHTML, /查看上次结果/);
+  local.querySelector('#resumeFlight').onclick();
+  assert.deepEqual(JSON.parse(storage).state, finished);
 });
 
 test('returning to the lobby clears an open online task before the next setup', async () => {
@@ -506,6 +529,57 @@ test('board renders all four start tiles with 起 label, direction arrow, and hi
   assert.match(css, /\.pl-track \.pl-start\s*\{[^}]*border:\s*2px solid/s);
   assert.match(css, /\.pl-start-label\s*\{[^}]*font-weight:/s);
   assert.match(css, /\.pl-start-arrow\s*\{/s);
+});
+
+test('local theme editor creates an independent pack in either mode and can select filtered copies by id', async () => {
+  const script = require('node:fs').readFileSync(require.resolve('../public/js/renderers/partyludo'), 'utf8');
+  for (const mode of ['swap', 'couple']) {
+    let saved, modal;
+    const store = new Map();
+    const controls = new Map();
+    const local = {
+      classList: { add() {} }, querySelectorAll: () => [],
+      querySelector(sel) {
+        if (sel === '.pl-packs') return null;
+        if (sel === '.pl-setup' || sel === '.pl-board, .pl-setup') return this;
+        if (!controls.has(sel)) controls.set(sel, {});
+        return controls.get(sel);
+      },
+      append(el) { modal = el; },
+    };
+    function editor() {
+      const picker = {}, audience = { value: 'common' }, name = {}, tasks = {}, ok = {}, cancel = {};
+      return { picker, name, tasks, ok, show() {}, close() {}, remove() {},
+        set innerHTML(html) {
+          name.value = html.match(/placeholder="主题名称" value="([^"]*)"/)[1];
+          tasks.value = html.match(/aria-label="任务">([\s\S]*?)<\/textarea>/)[1];
+        },
+        querySelectorAll: sel => sel === 'select' ? [picker, audience] : [],
+        querySelector: sel => ({ input: name, textarea: tasks, '.primary': ok, button: cancel })[sel],
+      };
+    }
+    require('node:vm').runInNewContext(script, {
+      PartyUI: { avatar: () => '' }, PartyMode: { ...require('../public/js/party-mode'), readMode: () => mode },
+      PartyLudo: rules, window: {}, document: { getElementById: id => id === 'localFlight' ? local : null, createElement: editor },
+      localStorage: { getItem: k => store.get(k), setItem: (k, value) => { store.set(k, value); saved = JSON.parse(value); } },
+      fetch: async () => ({ json: async () => structuredClone(themes) }), clearTimeout, setTimeout,
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    local.querySelector('#library').onclick();
+    modal.picker.value = 'love'; modal.picker.onchange();
+    assert.equal(modal.name.value, themes.find(t => t.id === 'love').name);
+    modal.picker.value = 'new'; modal.picker.onchange();
+    assert.equal(modal.name.value, '');
+    assert.equal(modal.tasks.value, '');
+    modal.name.value = '测试主题'; modal.tasks.value = '测试任务'; modal.ok.onclick();
+    assert.equal(saved.edits.length, 1);
+    assert.match(saved.edits[0].id, /^custom-/);
+    assert.deepEqual(saved.edits[0].tasks, ['测试任务']);
+    local.querySelector('#library').onclick();
+    assert.equal(modal.name.value, themes[0].name, 'saving never replaces the first built-in pack');
+    modal.picker.value = saved.edits[0].id; modal.picker.onchange();
+    assert.equal(modal.name.value, '测试主题');
+  }
 });
 
 test('theme selection modal toggles full-row highlight state and styles for selected packs', async () => {

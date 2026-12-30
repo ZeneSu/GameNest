@@ -41,6 +41,7 @@ dialog.party-dialog, #tutorialOverlay .rd-dialog {
   line-height: 1.7;
 }
 .party-dialog h2, #tutorialOverlay .rd-dialog-title { font-size: 1.25rem; margin: 0 0 12px; }
+.party-result-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .party-dialog form { display: flex; justify-content: end; gap: 12px; margin-top: 16px; }
 .party-dialog button, .party-message button, #tutorialOverlay .rd-got-it {
   border: 0;
