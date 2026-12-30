@@ -1852,6 +1852,7 @@ wss.on('connection', (ws) => {
       const prevIntensity = currentRoom.common?.intensity || 'medium';
       const wasShared = !!currentRoom.options?.shared;
       if (wasShared || previousGame === 'couplemono') currentRoom.isPrivate = false;
+      if (previousGame === 'ghostcard' || targetGame === 'ghostcard') delete currentRoom.ghostcardRound;
       currentRoom.game = targetGame;
       currentRoom.maxPlayers = targetMax;
       currentRoom.phase = 'lobby';
@@ -1969,7 +1970,9 @@ wss.on('connection', (ws) => {
       if (type === 'common:set_nickname') {
         const info = currentRoom.players.get(ws);
         info.name = uniqueRoomName(currentRoom, ws, info.name);
+        const nameChanged = currentRoom.game === 'ghostcard' && gameRegistry.ghostcard.updateRoundName(currentRoom, info);
         broadcastRoom(currentRoom, { type: 'room_update', phase: currentRoom.phase, players: roomPlayersList(currentRoom) });
+        if (nameChanged) broadcastGameView(currentRoom);
       } else if (type === 'common:calibration' && common.effectiveCap(currentRoom) === prevCap) {
         sendCommon(currentRoom, ws, currentRoom.players.get(ws));
       } else broadcastCommon(currentRoom);
@@ -2513,7 +2516,8 @@ wss.on('connection', (ws) => {
           broadcastCommon(currentRoom);
         } else if (currentRoom.game === 'coupleundercover') {
           gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom), currentRoom.common.undercoverSettings, currentRoom);
-        } else if (['ghostcard', 'heartcards', 'couplebomb', 'crown'].includes(currentRoom.game)) gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom));
+        } else if (currentRoom.game === 'ghostcard') gameMod.initRoomRound(currentRoom, totalPlayers, common.effectiveCap(currentRoom));
+        else if (['heartcards', 'couplebomb', 'crown'].includes(currentRoom.game)) gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom));
         else gameMod.initGame(currentRoom.state, totalPlayers);
       }
 
@@ -2667,7 +2671,9 @@ wss.on('connection', (ws) => {
       const clean = sanitizeText(name);
       if (clean.length > 0 && clean.length <= 12) {
         info.name = uniqueRoomName(currentRoom, ws, clean);
+        const nameChanged = currentRoom.game === 'ghostcard' && gameRegistry.ghostcard.updateRoundName(currentRoom, info);
         broadcastRoom(currentRoom, { type: 'room_update', phase: currentRoom.phase, players: roomPlayersList(currentRoom) });
+        if (nameChanged) broadcastGameView(currentRoom);
       }
       return;
     }
@@ -2937,7 +2943,8 @@ wss.on('connection', (ws) => {
           broadcastCommon(currentRoom);
         } else if (currentRoom.game === 'coupleundercover') {
           gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom), currentRoom.common.undercoverSettings, currentRoom);
-        } else if (['ghostcard', 'heartcards', 'couplebomb', 'crown'].includes(currentRoom.game)) gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom));
+        } else if (currentRoom.game === 'ghostcard') gameMod.initRoomRound(currentRoom, totalPlayers, common.effectiveCap(currentRoom));
+        else if (['heartcards', 'couplebomb', 'crown'].includes(currentRoom.game)) gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom));
         else gameMod.initGame(currentRoom.state, totalPlayers);
         if (currentRoom.game === 'heartcards') broadcastCommon(currentRoom);
       }
@@ -3010,6 +3017,7 @@ wss.on('connection', (ws) => {
       currentRoom.common.started = false;
       if (['adventure', 'partyludo'].includes(currentRoom.game)) currentRoom.common.frozenBy = null;
       currentRoom.readyPlayers = new Set();
+      if (currentRoom.game === 'ghostcard') gameRegistry.ghostcard.rememberRound(currentRoom);
       currentRoom.state = null;
       clearAllRoomTimers(currentRoom);
       seatSpectators(currentRoom);

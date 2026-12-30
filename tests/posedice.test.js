@@ -370,3 +370,97 @@ test('local posedice persists pause across refresh and blocks moves until explic
   resumed.rollBtn.onclick();
   assert.ok(JSON.parse(data.get('posedice.local.v1')).state.task);
 });
+
+test('online posedice refresh during the guest turn thaws the heading and controls without changing the dice or revision', async () => {
+  const game = start(2);
+  assert.equal(move(game, 'roll', 0), null);
+  assert.equal(move(game, 'skip', 0), null);
+  assert.equal(game.currentPlayer, 1);
+  const requests = [];
+  const win = {
+    roomCommon: {
+      mode: 'couple', frozen: true,
+      seats: [{ index: 0, nickname: '房主', label: '玩家A' }, { index: 1, nickname: '访客', label: '玩家B' }],
+    },
+    getPlayerName: i => ['房主', '访客'][i],
+    makeGameMove: request => requests.push(request),
+  };
+  // Model the rendered nodes, including actual disabled attributes and retained animation.
+  let renders = 0;
+  let heading, roundLabel, buttons, tray;
+  const root = {
+    set innerHTML(html) {
+      renders++;
+      heading = { innerHTML: html.match(/<h2>(.*?)<\/h2>/s)?.[1] };
+      roundLabel = { textContent: html.match(/<small>(.*?)<\/small>/s)?.[1] };
+      buttons = [...html.matchAll(/<button[^>]*data-(action|choice)="([^"]+)"([^>]*)>/g)].map(
+        ([, type, value, attrs]) => ({ dataset: { [type]: value }, disabled: /\bdisabled\b/.test(attrs) }));
+      tray = html.includes('class="pd-tray') ? {
+        classList: { toggle(cls, enabled) { tray.paused = enabled; } },
+      } : null;
+    },
+    querySelector: selector => ({
+      '.pd-panel': root, '.pd-panel > small': roundLabel, '.pd-panel > h2': heading, '.pd-tray': tray,
+    })[selector],
+    querySelectorAll: selector => selector === '[data-action], [data-choice]' ? buttons :
+      buttons?.filter(button => selector === '[data-action]' ? button.dataset.action : button.dataset.choice) || [],
+  };
+  const context = {
+    window: win,
+    PartyUI: { avatarLabel: (i, n, label) => label },
+    document: { getElementById: () => null },
+    fetch: async () => ({ json: () => deck }),
+  };
+  for (const script of ['party-roles', 'posedice', 'renderers/posedice']) {
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + script), 'utf8'), context);
+  }
+  const renderer = win.gameRenderers.get('posedice');
+  // The room_joined snapshot after refreshing while paused draws a disabled roll button.
+  renderer.render(structuredClone(game), root, 1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(heading.innerHTML, /已暂停/);
+  assert.match(roundLabel.textContent, /已暂停/);
+  assert.equal(buttons[0].disabled, true);
+  buttons[0].onclick(); // even an attempted programmatic click while paused must not send.
+  assert.equal(requests.length, 0);
+
+  win.roomCommon.frozen = false;
+  renderer.onSafety(win.roomCommon); // common:snapshot contains no game-state update.
+  assert.doesNotMatch(heading.innerHTML, /已暂停/);
+  assert.doesNotMatch(roundLabel.textContent, /已暂停/);
+  assert.equal(buttons[0].disabled, false);
+  assert.equal(renders, 1, 'only the initial board is rendered');
+  buttons[0].onclick();
+  assert.deepEqual(JSON.parse(JSON.stringify(requests)), [{ action: 'roll', revision: game.revision }]);
+
+  assert.equal(move(game, 'roll', 1, {}, 0.999), null);
+  renderer.render(structuredClone(game), root, 1);
+  const rollTray = tray;
+  const rollRenders = renders;
+  assert.equal(buttons.filter(button => button.dataset.choice).length, 5);
+  assert.equal(buttons.some(button => button.dataset.action === 'skip'), true);
+
+  // An unchanged game revision can arrive together with new room safety state.
+  win.roomCommon.frozen = true;
+  renderer.render(structuredClone(game), root, 1);
+  assert.match(heading.innerHTML, /已暂停/);
+  assert.ok(buttons.every(button => button.disabled));
+  assert.equal(tray.paused, true);
+  buttons[0].onclick();
+  assert.equal(requests.length, 1);
+
+  win.roomCommon.frozen = false;
+  renderer.onSafety(win.roomCommon);
+  assert.doesNotMatch(heading.innerHTML, /已暂停/);
+  assert.ok(buttons.every(button => !button.disabled));
+  assert.equal(tray.paused, false);
+  assert.equal(tray, rollTray, 'safety update must not replace the animated dice tray');
+  assert.equal(renders, rollRenders);
+  const skip = buttons.find(button => button.dataset.action === 'skip');
+  skip.onclick();
+  assert.deepEqual(JSON.parse(JSON.stringify(requests.at(-1))), { action: 'skip', revision: game.revision });
+  assert.equal(move(game, 'skip', 1), null);
+  renderer.render(structuredClone(game), root, 1);
+  assert.match(heading.innerHTML, /轮到 房主/);
+  assert.equal(buttons.some(button => button.dataset.action === 'roll'), false);
+});

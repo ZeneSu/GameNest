@@ -172,13 +172,23 @@
     return `<p>一起选一个${labels[die]}</p><div>${options}</div>${skip}`;
   }
 
+  function roundStatus() {
+    return '姿势骰 · ' + (state.winner !== null ? '谢谢参与' :
+      (frozen ? '已暂停 · ' : '') + '第 ' + state.round + ' / ' + PoseDice.rounds + ' 轮');
+  }
+
+  function turnTitle() {
+    if (state.winner !== null) {
+      return !local && state.left.filter(left => !left).length < 2 ? '人数不足，本局结束' : '本局结束';
+    }
+    return (frozen ? '已暂停 · ' : '轮到 ') + name(state.currentPlayer);
+  }
+
   function draw(rolling = false) {
     if (local) save();
-    const { task, currentPlayer, round, winner } = state;
+    const { task, winner } = state;
     const done = winner !== null;
     if (local) document.getElementById('pdFreeze').hidden = done;
-    const shortTable = !local && state.left.filter(left => !left).length < 2;
-    const title = done ? (shortTable ? '人数不足，本局结束' : '本局结束') : (frozen ? '已暂停 · ' : '轮到 ') + name(currentPlayer);
     let detail = currentMode() === 'couple' ? '每人三轮 · 与对方' : '每人三轮 · 与下一位搭档';
     if (task) {
       const words = Array.isArray(task.words) && task.words.length === 4
@@ -196,8 +206,8 @@
       }
     }
     root.innerHTML = `<section class="ps-panel pd-panel">
-      <small>姿势骰 · ${done ? '谢谢参与' : (frozen ? '已暂停 · ' : '') + '第 ' + round + ' / ' + PoseDice.rounds + ' 轮'}</small>
-      <h2>${title}</h2>
+      <small>${roundStatus()}</small>
+      <h2>${turnTitle()}</h2>
       ${task ? dice(task.tier, task.faces, rolling, task.words) : ''}
       <div class="pd-detail" aria-live="polite">${done ? '' : detail}</div>
       <div class="pd-actions">${controls()}</div>${notice}${credit}</section>`;
@@ -213,8 +223,23 @@
   }
 
   function setFrozen(value) {
-    frozen = value;
+    const changed = frozen !== !!value;
+    frozen = !!value;
     root?.querySelector('.pd-tray')?.classList.toggle('pd-paused', frozen);
+    // A room safety snapshot can arrive without a new game revision. Synchronize the
+    // existing panel, including one initially drawn during a paused reconnect. Keep
+    // the dice nodes in place so pausing/resuming does not restart their animation.
+    if (!local && changed && state && deck) {
+      const heading = root?.querySelector('.pd-panel > h2');
+      const round = root?.querySelector('.pd-panel > small');
+      if (heading && round) {
+        heading.innerHTML = turnTitle();
+        round.textContent = roundStatus();
+        root.querySelectorAll('[data-action], [data-choice]').forEach(button => {
+          button.disabled = frozen;
+        });
+      }
+    }
   }
 
   async function load() {
@@ -270,8 +295,7 @@
           JSON.stringify(state.task) === JSON.stringify(next.task);
         if (sameSnapshot && deck && root.querySelector?.('.pd-panel')) {
           state = next;
-          frozen = !!window.roomCommon?.frozen;
-          setFrozen(frozen);
+          setFrozen(window.roomCommon?.frozen);
           return;
         }
         const rolling = !!state && !state.task && !!next.task && next.revision !== state.revision;

@@ -108,12 +108,14 @@ const OldMaid = (() => {
 
   function initGame(state, count, cap = 'light', mode = state._mode || 'swap') {
     const seats = roles(count, mode);
-    const repeat = state.scores?.length === count;
+    // The caller owns seat identity; a count change alone is not a new match.
+    const repeat = Array.isArray(state.scores) && Number.isInteger(state.round);
+    const oldScores = state.scores || [];
     const first = repeat ? (state.first + 1) % count : 0;
     Object.assign(state, {
       _mode: mode,
       roles: seats, first, currentPlayer: first, winner: null, loser: null,
-      scores: repeat ? state.scores : seats.map(() => 0),
+      scores: seats.map((_, i) => repeat ? (oldScores[i] ?? 0) : 0),
       round: repeat ? state.round + 1 : 1, revision: (state.revision ?? -1) + 1,
       order: [], log: [], task: null, reward: null, penalty: null, feedback: null, phase: 'deal', cap
     });
@@ -187,7 +189,7 @@ const OldMaid = (() => {
     const mine = (table.hands[seat] || []).map(({ kind, key }) => kind === 'ghost'
       ? { kind } : { kind, key, text: table.words[key][kind] });
     return { roles, first, currentPlayer, winner, loser, scores, round, revision,
-      order, log, task, reward, penalty, feedback, phase, cap, mine,
+      seatNames: state.seatNames, order, log, task, reward, penalty, feedback, phase, cap, mine,
       source: phase === 'draw' ? state.source : null, counts: table.hands.map(hand => hand.length) };
   }
 

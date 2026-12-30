@@ -164,6 +164,28 @@
   let spectators = 0;
   let view = local;
   let inPersonalRoom = false;
+  const personalRoomKey = 'adventure-personal-room-' + room;
+  let personalRoomMarker = null;
+  // A finished result has a stable revision; the room advances its revision
+  // when the host starts another game. Bind the preference to the resumed seat too.
+  function resultMarker(token) { return JSON.stringify([token, view.revision]); }
+  function setPersonalRoom(open, token) {
+    inPersonalRoom = open;
+    personalRoomMarker = open ? resultMarker(token) : null;
+    try {
+      if (open) sessionStorage.setItem(personalRoomKey, personalRoomMarker);
+      else sessionStorage.removeItem(personalRoomKey);
+    } catch {}
+  }
+  function restorePersonalRoom(token) {
+    if (view.phase !== 'finished') return setPersonalRoom(false);
+    const marker = resultMarker(token);
+    try {
+      if (sessionStorage.getItem(personalRoomKey) === marker) personalRoomMarker = marker;
+    } catch {}
+    if (personalRoomMarker === marker) inPersonalRoom = true;
+    else setPersonalRoom(false);
+  }
   let socket;
   let revealed = false;
   let positions = [];
@@ -930,7 +952,7 @@
     const shared = map.mode === 'escape'
       ? [['任务', `完成任务自己前进；挑战和追击会让你 +${chaseInfo.self} 格、对手后退 ${chaseInfo.foeBack} 格。`]]
       : map.mode === 'clash'
-      ? [['任务', `真心话让自己前进 +${1 + (map.reward || 0)} 格，队友在场时带上队友；挑战你 +${1 + (map.reward || 0)} 格、对手 −1 格；追击你 +${chaseInfo.self} 格、对方 −${chaseInfo.foeBack} 格 −1 分。`]]
+      ? [['任务', `真心话或点名的基础奖励：对象是对手时，${Adventure.companionText(map, false, '对手')}（对手位置不变）；对象是队友时，${Adventure.companionText(map, true, '队友')}；挑战你 +${1 + (map.reward || 0)} 格、对手 −1 格；追击你 +${chaseInfo.self} 格、对方 −${chaseInfo.foeBack} 格 −1 分。`]]
       : map.mode === 'maze' ? [['任务', '每完成一次任务攒 1 枚宝印，2 枚换 1 件秘宝。']] : map.coins ? [
       ['事件 / 投票', '完成后全员 +2 分并投票送金币；投票格扣金币。'],
     ] : [
@@ -1162,7 +1184,7 @@
     if (action === 'restart') return send('game_restart');
     if (action === 'lobby') return send('return_to_room', { personal: true });
     if (action === 'regroup' && isHost()) return send('return_to_room');
-    if (action === 'results') { inPersonalRoom = false; return render(); }
+    if (action === 'results') { setPersonalRoom(false); return render(); }
     if (action === 'level') return move(action, { level: Number(document.getElementById('level').value), map: mapDraft });
     if (action === 'boost') return move('roll', { boost: true });
     if (action === 'choose') {
@@ -1233,6 +1255,7 @@
           (msg.type === 'room_joined' && (msg.game !== 'adventure' || msg.resumeToken !== resumeToken))) {
         socket.onclose = null;
         socket.close();
+        setPersonalRoom(false);
         sessionStorage.removeItem('adventure-' + room);
         freeze.hidden = true;
         document.body?.classList?.remove('adv-in-game');
@@ -1241,7 +1264,7 @@
         return;
       }
       if (msg.type === 'adventure:personal_room' && view?.phase === 'finished') {
-        inPersonalRoom = true;
+        setPersonalRoom(true, resumeToken);
         return render();
       }
       if (msg.type === 'error' || msg.type === 'common:error') {
@@ -1270,7 +1293,7 @@
       }
       if (msg.type === 'room_update' && msg.phase === 'lobby') {
         view = Adventure.createState();
-        inPersonalRoom = false;
+        setPersonalRoom(false);
         pendingMove = null;
         positions = [];
       }
@@ -1287,7 +1310,7 @@
           lastRevision = null;
         }
         view = msg.state || Adventure.createState();
-        if (view.phase !== 'finished') inPersonalRoom = false;
+        if (joinedNow || view.phase === 'finished' || personalRoomMarker) restorePersonalRoom(resumeToken);
         if (pendingMove && view.revision !== pendingMove.revision) pendingMove = null;
         if (joinedNow && pendingMove) send('game_move', pendingMove);
         status.textContent = '';

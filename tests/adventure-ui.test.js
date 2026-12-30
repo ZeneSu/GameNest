@@ -13,7 +13,7 @@ const rendererSrc = fs.readFileSync(path.join(rootDir, 'public/js/renderers/adve
 const AdventureCards = require('../public/js/adventure-data');
 const Adventure = require('../public/js/adventure');
 
-function createHarness(fixedRolls = [], online = false, home = '') {
+function createHarness(fixedRolls = [], online = false, home = '', storage = new Map([['adventure-123456', 'seat-token']])) {
   const rollQueue = [...fixedRolls];
   const bodyClasses = new Set();
   const body = {
@@ -36,6 +36,7 @@ function createHarness(fixedRolls = [], online = false, home = '') {
   const fields = {
     count: { value: '2' },
     level: { value: '1' },
+    'map-rules': { innerHTML: '' },
   };
   const board = {
     innerHTML: '',
@@ -106,7 +107,7 @@ function createHarness(fixedRolls = [], online = false, home = '') {
   if (online) {
     ctx.crypto = require('node:crypto').webcrypto;
     ctx.location.search = '?room=123456';
-    ctx.sessionStorage = { getItem: () => 'seat-token' };
+    ctx.sessionStorage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) };
     ctx.matchMedia = () => ({ matches: false });
     ctx.WebSocket = class {
       static OPEN = 1;
@@ -556,9 +557,9 @@ test('adventure chase tile value stays consistent across board label, modal, rul
   void rulesBox;
 });
 
-function showOnline(h, state, seat, type = 'room_joined') {
+function showOnline(h, state, seat, type = 'room_joined', token = 'seat-token') {
   h.socket.onmessage({ data: JSON.stringify({
-    type, game: 'adventure', resumeToken: 'seat-token', playerIndex: seat,
+    type, game: 'adventure', resumeToken: token, playerIndex: seat,
     players: state.players.map((p, index) => ({ index, name: p.name, isHost: index === 0, connected: true })),
     state: Adventure.playerView(state, seat),
   }) });
@@ -623,4 +624,60 @@ test('冒险棋结算：访客和房主个人返回不重置别人，房主可�
   showOnline(host, state, 0, 'game_state');
   showOnline(guest, state, 1, 'game_state');
   for (const h of [host, guest]) assert.doesNotMatch(h.board.innerHTML, /查看本局结算|获胜/);
+});
+
+test('个人返回在同一结算刷新时保留；重新查看、新局以及不同座位都不会继承', () => {
+  const saved = new Map([['adventure-123456', 'seat-token']]);
+  const state = Adventure.createState();
+  Adventure.initGame(state, 2);
+  Object.assign(state, { phase: 'finished', winner: 0, notice: '本局结束', revision: 24 });
+  const reload = () => {
+    const h = createHarness([], true, '', saved);
+    showOnline(h, state, 1);
+    return h;
+  };
+  let guest = reload();
+  const enter = h => {
+    h.clickAction('lobby');
+    h.socket.onmessage({ data: JSON.stringify({ type: 'adventure:personal_room' }) });
+  };
+  enter(guest);
+  guest = reload();
+  assert.match(guest.board.innerHTML, /查看本局结算/);
+  const host = createHarness([], true);
+  showOnline(host, state, 0);
+  assert.match(host.board.innerHTML, /获胜/);
+  guest.clickAction('results');
+  guest = reload();
+  assert.match(guest.board.innerHTML, /获胜/);
+  enter(guest);
+  Adventure.initGame(state, 2);
+  showOnline(guest, state, 1, 'game_state');
+  assert.doesNotMatch(guest.board.innerHTML, /查看本局结算/);
+  // A browser left behind for the entire next game must not dismiss the new result.
+  Object.assign(state, { phase: 'finished', winner: 1, revision: 30 });
+  guest = reload();
+  assert.match(guest.board.innerHTML, /获胜/);
+  enter(guest);
+  Object.assign(state, { winner: 0, revision: 39 });
+  guest = reload();
+  assert.match(guest.board.innerHTML, /获胜/);
+  enter(guest);
+  // A new seat in a reused room must not inherit the previous seat's preference,
+  // even if its revision happens to match.
+  saved.set('adventure-123456', 'replacement-token');
+  const replacement = createHarness([], true, '', saved);
+  showOnline(replacement, state, 1, 'room_joined', 'replacement-token');
+  assert.match(replacement.board.innerHTML, /获胜/);
+});
+
+test('攻城玩法说明明确真心话/点名对手不移动、队友同行', () => {
+  const h = createHarness([], true);
+  const state = Adventure.createState();
+  Adventure.initGame(state, 3, 'swap', 'party');
+  assert.equal(Adventure.handleMove({ action: 'level', level: 1, map: 'clash', revision: state.revision }, state, 0, () => 0), null);
+  showOnline(h, state, 0);
+  const text = h.fields['map-rules'].innerHTML;
+  assert.match(text, /真心话或点名[^<]*对象是对手时，[^；]*你 \+2 格，[^；]*对手 \+1 分[^；]*位置不变/);
+  assert.match(text, /对象是队友时，[^；]*你 \+2 格，[^；]*队友 \+1 格/);
 });

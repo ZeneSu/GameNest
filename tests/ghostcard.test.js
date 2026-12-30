@@ -286,3 +286,82 @@ test('local ghostcard persists round 2 deal, custom names, hands and scores acro
   assert.match(freshPage.root.innerHTML, /全员同意，洗牌开局/);
   assert.equal(JSON.parse(store.get('ghostcard.local.v1')).table, null);
 });
+
+
+test('scores follow stable participant identities through count changes, compaction, and a waiting-room return', () => {
+  const a = { index: 0, resumeToken: 'A-secret', name: '苹果' };
+  const b = { index: 1, resumeToken: 'B-secret', name: '山竹' };
+  const c = { index: 2, resumeToken: 'C-secret', name: '葡萄' };
+  const room = { state: { _mode: 'swap' }, players: new Map([[1, a], [2, b], [3, c]]) };
+  game.initRoomRound(room, 3, 'light');
+  room.state.scores = [2, 5, 3];
+  room.state.winner = null;
+  b.name = '新山竹';
+  assert.equal(game.updateRoundName(room, b), true);
+  room.players.delete(2);
+  game.onPlayerLeft(room.state, 1);
+  assert.deepEqual(game.playerView(room.state, 0).seatNames, ['苹果', '新山竹', '葡萄']);
+  assert.doesNotMatch(JSON.stringify(game.playerView(room.state, 0)), /-secret/);
+  c.index = 1;
+  game.initRoomRound(room, 2, 'light');
+  const round2Scores = [2, 3];
+  if (room.state.phase === 'over') round2Scores[room.state.winner]++;
+  assert.deepEqual(room.state.scores, round2Scores);
+  assert.equal(room.state.round, 2);
+  assert.equal(room.state.first, 1); // skip the departed former next opener
+  assert.deepEqual(room.state.seatNames, ['苹果', '葡萄']);
+  game.rememberRound(room);
+  room.state = { _mode: 'swap' };
+  const d = { index: 2, resumeToken: 'D-secret', name: '新山竹' }; // same name is not the same person
+  room.players.set(4, d);
+  game.initRoomRound(room, 3, 'light');
+  const round3Scores = round2Scores.concat([0]);
+  if (room.state.phase === 'over') round3Scores[room.state.winner]++;
+  assert.deepEqual(room.state.scores, round3Scores);
+  assert.equal(room.state.round, 3);
+  // A reconnect has the same token, even if it uses a new socket.
+  room.players.delete(3);
+  room.players.set(5, { ...c });
+  game.initRoomRound(room, 3, 'light');
+  if (room.state.phase === 'over') round3Scores[room.state.winner]++;
+  assert.deepEqual(room.state.scores, round3Scores);
+});
+
+test('online render keeps departed seat labels instead of placeholders and new occupants', () => {
+  const { root, window } = renderer(false);
+  const state = game.createState();
+  game.initGame(state, 3, 'light');
+  state.seatNames = ['苹果', '山竹', '葡萄'];
+  game.onPlayerLeft(state, 1);
+  window.roomCommon = { seats: [{ index: 0, nickname: '苹果' }, { index: 1, nickname: '替代者' }], frozen: false };
+  window.gameRenderers.get('ghostcard').render(game.playerView(state, 0), root, 0);
+  assert.match(root.innerHTML, /山竹/);
+  assert.match(root.innerHTML, /葡萄/);
+  assert.doesNotMatch(root.innerHTML, /替代者|玩家2|玩家3/);
+});
+
+test('local ongoing leave requires confirmation on the board and shared lounge back link', () => {
+  const vm = require('node:vm'); const fs = require('node:fs');
+  const controls = { '#gcCount': { value: '2' }, '#gcNames': {}, '#gcCap': { value: 'light' }, button: {} };
+  let buttons = [], confirmation, saves = 0, headerClick;
+  const root = { set innerHTML(value) { this.html = value; buttons = Array.from(value.matchAll(/<button[^>]*>/g), ([tag]) => ({
+    dataset: Object.fromEntries(Array.from(tag.matchAll(/data-(\w+)="([^"]+)"/g), ([, key, value]) => [key, value])), isConnected: true,
+  })); }, get innerHTML() { return this.html; }, querySelector: key => controls[key], querySelectorAll: key => key === 'input' ? [{ value: '甲' }, { value: '乙' }] : buttons };
+  const location = { href: '/ghostcard.html' }, storage = new Map();
+  const context = { location, PartyUI: { avatarLabel: (i, n, label) => label, dialog: (title, body, cb) => { confirmation = cb; assert.match(body, /尚未结束/); } },
+    document: { getElementById: () => root, addEventListener: (event, fn) => { if (event === 'click') headerClick = fn; } },
+    window: { addEventListener() {} }, localStorage: { getItem: k => storage.get(k), setItem: (k, v) => { storage.set(k, v); saves++; } } };
+  vm.runInNewContext('Math.random = () => 0.2', context);
+  for (const file of ['ghostcard', 'renderers/ghostcard']) vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + file), 'utf8'), context);
+  controls.button.onclick();
+  const before = storage.get('ghostcard.local.v1'), priorSaves = saves;
+  buttons.find(b => b.dataset.ui === 'leave').onclick();
+  assert.equal(typeof confirmation, 'function'); assert.equal(location.href, '/ghostcard.html');
+  // Cancel means the dialog never invokes its callback.
+  confirmation = null;
+  assert.equal(storage.get('ghostcard.local.v1'), before); assert.equal(saves, priorSaves);
+  let prevented = false;
+  headerClick({ target: { closest: selector => selector === 'a.gn-nav-back' }, preventDefault: () => { prevented = true; } });
+  assert.ok(prevented); assert.equal(location.href, '/ghostcard.html');
+  confirmation(); assert.equal(location.href, '/'); assert.equal(storage.get('ghostcard.local.v1'), before);
+});
