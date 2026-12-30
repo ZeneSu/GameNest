@@ -342,6 +342,7 @@ test('pairquiz progress uses answered/total, unpause returns to question, online
     game: 'pairquiz',
     players: [{ isHost: true }, { isHost: false }],
     state: { phase: 'over', results: [] },
+    pendingRestart: false, restartAcknowledged: false,
     isHost: false,
     spectating: false,
     el: { overlay: { style: {} }, gameActions },
@@ -356,6 +357,7 @@ test('pairquiz progress uses answered/total, unpause returns to question, online
   syncGameActions();
   assert.equal(gameActions.style.display, '');
   assert.equal(restartBtn.style.display, 'none');
+  assert.equal(restartBtn.textContent, 'request_play_again');
   assert.equal(toRoomBtn.style.display, '');
   assert.equal(freezeBtn.hidden, true);
   ctx.state = { phase: 'answer', results: undefined };
