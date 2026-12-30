@@ -590,6 +590,7 @@
         }
       },
       game_switched(msg) {
+        clearRestartRequest();
         if (msg.standalone) {
           leavingOnPurpose = true;
           PartyUI.handleGameSwitched(ws, msg);
@@ -773,6 +774,8 @@
         gameInfo = _gt(game);
         GNSession.set({ game });
         updateSharedShell();
+      } else if (msg.phase === 'playing') {
+        resetRejoinedPartyResult(msg.state);
       }
       resultRevealArmed = false;
       turnKnown = false;
@@ -1436,8 +1439,23 @@
     if (emotesUI) emotesUI.syncLayout();
   }
 
-  function isGameFinished() {
-    return !!state && ((state.winner !== null && state.winner !== undefined) || state.phase === 'over');
+  function isGameFinished(snapshot = state) {
+    return !!snapshot && (snapshot.winner != null || snapshot.phase === 'over');
+  }
+
+  // A host can start another round while our result screen is disconnected.
+  // room_joined then replaces state directly instead of visiting game_state's
+  // terminal-to-active transition. Clear only an actually superseded result.
+  function resetRejoinedPartyResult(nextState) {
+    if (!partyResultOverlays.has(game) || !isGameFinished() ||
+        !nextState || isGameFinished(nextState)) return;
+    clearRestartRequest();
+    hideResultOverlay();
+    resetResultWaitState();
+    if (typeof unregisterAllActions === 'function') unregisterAllActions();
+    currentRenderer = null;
+    currentRendererKey = null;
+    if (el.boardArea) el.boardArea.innerHTML = '';
   }
 
   function shouldHideFreeze() {
@@ -3722,7 +3740,10 @@
     const buttons = document.querySelectorAll('#overlay .btn-accent, #gameActions button:first-child, #boardArea [data-ui="again"], #boardArea [data-action="again"]');
     for (const b of buttons) {
       if (isHost) {
-        if (b.dataset.guestLabel != null) { b.textContent = b.dataset.guestLabel; b.disabled = false; delete b.dataset.guestLabel; }
+        if (b.dataset.guestLabel != null) {
+          b.textContent = b.parentNode === el.gameActions ? _t('restart') : b.dataset.guestLabel;
+          b.disabled = false; delete b.dataset.guestLabel;
+        }
       } else {
         if (b.dataset.guestLabel == null) b.dataset.guestLabel = b.textContent;
         b.textContent = restartLabel(); b.disabled = pendingRestart;

@@ -274,3 +274,29 @@ test('paused local reload keeps the exact task, score, deck history and turn unt
   assert.equal(JSON.parse(data.get(key)).state, null);
   assert.equal(JSON.parse(data.get(key)).pause, null);
 });
+
+test('same-game reconnect drops superseded party result but preserves a still-finished round', () => {
+  const source = require('node:fs').readFileSync('public/js/room-client.js', 'utf8');
+  const start = source.indexOf('function isGameFinished('), end = source.indexOf('function shouldHideFreeze(');
+  const calls = [];
+  const ctx = {
+    partyResultOverlays: new Set(['peachslots', 'partyludo']),
+    game: 'peachslots', state: { winner: 0 }, currentRenderer: {}, currentRendererKey: 'peachslots',
+    el: { boardArea: { innerHTML: 'finished board' } },
+    clearRestartRequest() { calls.push('request'); }, hideResultOverlay() { calls.push('overlay'); },
+    resetResultWaitState() { calls.push('wait'); }, unregisterAllActions() { calls.push('actions'); },
+  };
+  const reset = require('node:vm').runInNewContext(source.slice(start, end) + 'resetRejoinedPartyResult', ctx);
+  reset({ winner: 0 }); reset(null);
+  assert.deepEqual(calls, []);
+  assert.equal(ctx.el.boardArea.innerHTML, 'finished board');
+  reset({ winner: null });
+  assert.deepEqual(calls, ['request', 'overlay', 'wait', 'actions']);
+  assert.equal(ctx.currentRenderer, null);
+  assert.equal(ctx.currentRendererKey, null);
+  assert.equal(ctx.el.boardArea.innerHTML, '');
+  calls.length = 0; ctx.game = 'unpublished-nonparty';
+  reset({ winner: null });
+  assert.deepEqual(calls, []);
+  assert.match(source, /else if \(msg.phase === 'playing'\) \{\s*resetRejoinedPartyResult\(msg.state\)/);
+});
