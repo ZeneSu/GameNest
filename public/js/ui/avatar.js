@@ -1,13 +1,15 @@
 // public/js/ui/avatar.js
-// Illustrated avatars. One atlas, 6 columns x 4 rows of 192px cells: cells 1-20 are the player
-// avatars a01-a20, cells 21-24 the robots b01-b04. The id travels in the same 1-4 character string
-// that used to hold an emoji, so anything that is not a known id is shown as (escaped) text.
+// Illustrated avatars share one 6 x 4 atlas of 192px cells. In order: the 15 current portraits,
+// five saved-only portraits (a16-a20), then four robots (b01-b04). IDs and old emoji keep
+// the original 1-4 character wire format. Unknown strings render as escaped text.
 (function(root) {
   var SRC = '/assets/avatars/avatars.webp';
   var COLS = 6, ROWS = 4, CELL = 192;
   var ROBOT = '\u{1F916}';
   var PLAYERS = [], BOTS = ['b01', 'b02', 'b03', 'b04'];
   for (var i = 1; i <= 20; i++) PLAYERS.push('a' + (i < 10 ? '0' : '') + i);
+  // Preserve legacy ids and robot positions in the atlas, but only offer the current portraits.
+  var SELECTABLE = PLAYERS.slice(0, 15);
   var CELLS = PLAYERS.concat(BOTS);
 
   var CSS =
@@ -117,7 +119,7 @@
     set: set,
     draw: draw,
     isId: isId,
-    list: function() { return PLAYERS.slice(); },
-    random: function() { return PLAYERS[Math.floor(Math.random() * PLAYERS.length)]; }
+    list: function() { return SELECTABLE.slice(); },
+    random: function() { return SELECTABLE[Math.floor(Math.random() * SELECTABLE.length)]; }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

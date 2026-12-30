@@ -596,8 +596,8 @@ function broadcastHostChanged(room) {
   if (info) broadcastCommon(room);
 }
 
-// Illustrated avatar ids (public/js/ui/avatar.js). A new seat gets a random one nobody in the room has.
-const AVATAR_IDS = Array.from({ length: 20 }, (_, i) => 'a' + String(i + 1).padStart(2, '0'));
+// New seats use a current portrait. Saved legacy avatars remain valid for existing profiles.
+const AVATAR_IDS = Array.from({ length: 15 }, (_, i) => 'a' + String(i + 1).padStart(2, '0'));
 function freeAvatar(room) {
   const taken = new Set([...room.players.values()].map((info) => info.avatar));
   const free = AVATAR_IDS.filter((id) => !taken.has(id));

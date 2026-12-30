@@ -7,16 +7,23 @@
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/css/mooncourt.css">
   <link rel="stylesheet" href="/party-ui.css">
+  <link rel="stylesheet" href="/css/mooncourt-palace.css">
   <script src="/js/party-mode.js"></script>
   <script src="/js/party-ui.js"></script>
 </head>
 <body>
-  <nav class="topbar">
-    <a class="brand" id="leave" href="/">‹ 返回大厅</a>
-    <span id="status" role="status">正在进入庭院…</span>
-    <span id="rejoin-status" hidden></span>
-    <button class="pill-btn" id="freeze" hidden>暂停一下</button>
+  <nav class="royal-tools" aria-label="房间工具">
+    <button type="button" id="rules"><span aria-hidden="true">?</span> 规则<span class="long-label">说明</span></button>
+    <button type="button" id="room-menu" aria-controls="room-details" aria-expanded="false" hidden><span aria-hidden="true">⚙︎</span> <span class="menu-caption">设置</span></button>
+    <button type="button" id="freeze" hidden>暂停一下</button>
+    <a class="brand" id="leave" href="/"><span aria-hidden="true">↗</span> 离开<span class="long-label">房间</span></a>
   </nav>
+  <div class="connection-banner" id="connection-banner"><span id="status" role="status">正在进入庭院…</span><span id="rejoin-status" hidden></span></div>
+  <dialog id="rule-dialog" class="avatar-picker rules-dialog" aria-labelledby="rules-title">
+    <header class="picker-head"><div><span class="eyebrow">ROYAL COURT</span><h2 id="rules-title">游戏规则</h2></div>
+      <form method="dialog"><button class="pill-btn">关闭</button></form></header>
+    <ol><li>入座：选择庭院角色、昵称及对席偏好。</li><li>发牌：每轮随机抽取一位国王。同屏轮玩时，将设备交给国王查看。</li><li>敕令：国王选择或自拟任务，确认后颁布并点名。</li><li>完成或跳过后进入下一轮。每四轮进入下一幕，可以随时暂停。</li></ol>
+  </dialog>
   <main class="page">
     <div class="board" id="board"></div>
   </main>

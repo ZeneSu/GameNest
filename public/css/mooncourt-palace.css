@@ -1,0 +1,130 @@
+/* Royal room. All controls are HTML layers; the supplied palace plate contains no UI. */
+:root { --gold:#e9c988; --light-gold:#ffebaf; --royal-ink:#fff0c5; --serif:Georgia,"Noto Serif CJK SC","Songti SC","STSong",serif; }
+html,body { width:100%; min-height:100%; }
+body { display:block; margin:0; background:#e8d3a4; min-height:100svh; }
+.page,.board,.court { display:block; width:100%; min-width:0; }
+.page,.board { position:relative; height:100svh; height:100dvh; min-height:310px; }
+.board > .court { height:100%; width:100%; min-height:0; }
+.court-art { object-position:50% 55%; filter:none; }
+.court-shade { background:linear-gradient(to bottom,rgba(46,21,16,.12),transparent 19%,transparent 78%,rgba(55,25,16,.23)); }
+.palace-mark {
+ position:absolute; z-index:25; top:max(22px,env(safe-area-inset-top)); left:max(24px,env(safe-area-inset-left));
+ display:flex; align-items:center; gap:14px; padding:14px 25px 14px 18px;
+ color:var(--royal-ink); background:linear-gradient(115deg,#5b341ddf,#70452bba 65%,#603b25bd);
+ border:1px solid #d3af70; border-radius:13px 5px; text-shadow:0 1px 4px #301b0f;
+ box-shadow:inset 0 0 0 3px #695036,inset 0 0 0 4px #e5bf7caa,0 5px 15px #311a164d; backdrop-filter:blur(8px);
+}
+.palace-mark::before,.palace-mark::after { content:'❖'; position:absolute; color:var(--light-gold); font:16px/1 var(--serif); }
+.palace-mark::before { left:-4px; top:-6px; }.palace-mark::after {right:-4px; bottom:-6px;}
+.palace-mark h1 { font:700 clamp(25px,2.9vw,45px)/1.12 var(--serif); letter-spacing:.12em; margin:0; color:#ffe8a7; }
+.palace-mark small { display:block; margin-top:5px; font-size:12px; letter-spacing:.08em; }
+.crest { font:clamp(36px,4.4vw,62px)/1 var(--serif); color:#ffe4a1; text-shadow:0 2px 0 #a47e41,0 3px 7px #382012; }
+.inscription { font:600 10px/1.25 system-ui,sans-serif; letter-spacing:.14em; margin-top:4px; }
+.inscription b { margin-inline:2px; }
+.royal-tools { position:absolute; top:max(22px,env(safe-area-inset-top)); right:max(25px,env(safe-area-inset-right)); z-index:40;
+ display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:7px; max-width:58%; padding:0; }
+.royal-tools :is(button,a),:root[data-theme] .royal-tools .party-switch-nav { display:inline-flex; align-items:center; justify-content:center;
+ min-height:38px; padding:7px 12px; border:1px solid #dcbd89b8; border-radius:100px;
+ background:linear-gradient(145deg,#79523de6,#4f3023e6); color:#fff3d3; font:650 13px/1.25 system-ui,sans-serif;
+ text-decoration:none; white-space:nowrap; box-shadow:0 2px 8px #351c1740; backdrop-filter:blur(6px);}
+.royal-tools [hidden] { display:none!important; }
+.royal-tools :is(button,a):hover { background:#6c482f; }
+.royal-tools :is(button,a) span[aria-hidden] { margin-right:4px; }
+.connection-banner { position:fixed; z-index:45; left:50%; top:20%; transform:translateX(-50%);
+ color:#fff2cd; background:#493126ed; border-radius:12px; padding:8px 14px; text-align:center; }
+.connection-banner.joined { top:100px; padding:0; background:none; }
+.connection-banner.joined #status { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+.connection-banner #rejoin-status:not([hidden]) { display:block; padding:6px 12px; background:#563320f2; border-radius:9px; }
+.guest img { filter:brightness(1.07) drop-shadow(0 6px 6px #3d211c64); }
+.guest-name { background:linear-gradient(135deg,#75452cf0,#5d3428f0); color:#ffefd0; border:1px solid #d5b579cc; border-radius:100px; padding:3px 10px; }
+.guest-name.crowned { background:#7e4025ee; }
+.table-status { position:absolute; z-index:24; left:50%; top:59%; transform:translate(-50%,-50%);
+ width:max-content; max-width:45%; text-align:center; border:1px solid #e6c883; border-radius:30px;
+ padding:7px 18px; color:#fff4cb; background:linear-gradient(145deg,#a67b41e8,#77502ddc); box-shadow:0 2px 12px #43281944;
+ text-shadow:0 1px 3px #503119; backdrop-filter:blur(6px); pointer-events:none; }
+.table-status b {font:700 clamp(13px,1.25vw,20px)/1.25 var(--serif); letter-spacing:.08em;}
+.table-status small {display:block; font:500 10px/1.3 system-ui,sans-serif; margin-top:2px;}
+.court.is-dense .table-status,.court.has-middle .table-status { top:32%; }
+.royal-dock { position:absolute; z-index:30; left:50%; transform:translateX(-50%); bottom:max(14px,env(safe-area-inset-bottom));
+ display:flex; align-items:center; justify-content:center; gap:clamp(8px,2.5vw,34px); min-height:68px;
+ padding:10px clamp(16px,3vw,44px); max-width:calc(100% - 28px); color:#fff3d7; border:1px solid #ecce94; border-radius:32px 32px 20px 20px;
+ background:linear-gradient(165deg,#865e45e8,#633b2fdf); box-shadow:inset 0 0 0 3px #e1bf8244,0 6px 22px #3a201a55; backdrop-filter:blur(12px); }
+.royal-count { display:flex; align-items:center; gap:8px; padding-right:clamp(0px,1.6vw,24px); white-space:nowrap; }
+.royal-count i { display:grid; place-items:center; height:32px; width:32px; font:24px/1 var(--serif); color:#583822; background:#e9d1a2; border-radius:50%; }
+.royal-count b { display:block; font-size:14px; }.royal-count small { display:block; color:#f3dfb9; margin-top:2px; font-size:11px; }
+.royal-primary,.royal-secondary { min-height:42px; padding:8px clamp(14px,2.1vw,34px); white-space:nowrap; border-radius:30px; }
+.royal-primary { position:relative; border:1px solid #ffe1a2; color:#472c16; background:linear-gradient(155deg,#ffebbb,#eabd72 64%,#d2a257); font:700 clamp(15px,1.35vw,21px)/1.2 var(--serif); letter-spacing:.12em;
+ box-shadow:inset 0 0 0 2px #a77a3e88,inset 0 0 0 3px #ffe1a899,0 2px 8px #34180d66; }
+.royal-primary:hover,.royal-secondary:hover {filter:brightness(1.08);}
+.royal-secondary { border:1px solid #e3c08b; color:#fff0d0; font-size:14px; background:#73503bd9; }
+.royal-sheet { position:absolute; z-index:35; right:max(20px,env(safe-area-inset-right)); top:clamp(80px,13vh,130px);
+ width:min(390px,calc(100% - 32px)); max-height:calc(100% - 190px); overflow:auto; padding:24px;
+ background:linear-gradient(145deg,#fff9eefa,#f3e4cffa); border:1px solid #deb980; border-radius:18px 6px; box-shadow:0 12px 44px #2b150d55; }
+.royal-sheet .sheet-close { float:right; margin:0 0 8px 8px; }
+.side.royal-sheet.has-modal { position:static; height:0; width:0; padding:0; border:0; box-shadow:none; }
+.has-modal > .king-line { display:none; }
+.has-modal .overlay { z-index:60; }
+.board > .side:only-child { position:absolute; left:50%; top:45%; transform:translate(-50%,-50%); width:min(95%,400px); padding:32px;text-align:center; }
+.rules-dialog ol {padding-left:1.4em;line-height:1.8;} .rules-dialog li + li {margin-top:.6em;}
+@media (max-width:860px) {
+ .page,.board {height:100svh;height:100dvh;}
+ .board > .court { flex:none; }
+ .palace-mark {left:12px;top:max(12px,env(safe-area-inset-top));gap:6px;padding:11px 13px; }
+ .palace-mark h1 {font-size:24px;} .palace-mark .crest {font-size:32px;}
+ .palace-mark small {font-size:10px;margin-top:3px;}.inscription {font-size:8px;}
+ .royal-tools {top:max(12px,env(safe-area-inset-top));right:12px;max-width:48%;gap:4px;}
+ .royal-tools :is(a,button),:root[data-theme] .royal-tools .party-switch-nav {min-height:36px;padding:5px 9px;font-size:12px;}
+ .royal-tools .long-label {display:none;} .royal-tools :is(button,a) span[aria-hidden] {display:none;}
+ .royal-dock {gap:8px; min-height:58px; padding:8px 12px; bottom:max(8px,env(safe-area-inset-bottom));max-width:calc(100% - 16px);}
+ .royal-primary,.royal-secondary {padding:7px 14px; min-height:40px; font-size:14px;} .royal-count {gap:4px; padding:0;}
+ .royal-count i {display:none;} .royal-count b {font-size:12px;} .royal-count small {font-size:10px;}
+ .table-status {top:48%; padding:5px 11px;} .court.is-dense .table-status,.court.has-middle .table-status {top:31%;}
+ .royal-sheet {top:auto;bottom:max(78px,calc(env(safe-area-inset-bottom) + 70px));right:50%;transform:translateX(50%);width:min(450px,calc(100% - 24px));max-height:58dvh;padding:16px;}
+ .side.royal-sheet.has-modal { transform:none; }
+ .guest-name {padding:2px 5px;}
+}
+@media (max-height:500px) and (orientation:landscape) {
+ .palace-mark {top:8px;padding:7px 12px;} .palace-mark h1 {font-size:20px;} .palace-mark small {display:none;}
+ .royal-tools {top:8px;} .royal-dock {bottom:3px;min-height:41px;padding:3px 10px;}
+ .royal-primary,.royal-secondary {min-height:31px;padding:4px 12px;}
+ .royal-sheet {bottom:50px;max-height:66dvh;}
+}
+@media (prefers-reduced-transparency:reduce) { .royal-sheet,.palace-mark,.royal-dock,.royal-tools :is(button,a) {backdrop-filter:none;} }
+
+.vacant-seat { position:absolute; z-index:22; top:78%; left:23%; transform:translate(-50%,-50%); min-width:48px; min-height:44px;
+ display:grid; justify-items:center; padding:2px 7px; gap:2px; color:#fff1c6; font-size:13px;
+ background:transparent; border:none; text-shadow:0 1px 3px #3c2518; }
+.vacant-seat-1 { left:77%; }
+.vacant-seat span { display:grid; place-items:center; width:29px; height:29px; line-height:1; font-size:21px; border:1px dashed #f1d89e;
+ border-radius:50%; background:#61412799; }
+.vacant-seat small { padding:2px 10px; border:1px solid #f1d89e99; border-radius:100px; background:#67432faf; }
+.vacant-seat:focus-visible,.royal-tools :is(button,a):focus-visible,.royal-dock button:focus-visible { outline:3px solid #ffd78c; outline-offset:2px; }
+@media (max-height:500px){.vacant-seat {top:76%;} .vacant-seat small{display:none;}}
+
+.guest-name:has(.roster-state) {max-width:100%;}.roster-state {color:#e4ecb5;font-size:.85em;margin-left:.35em;}
+
+/* Wider pan-able court: rear and front rows stay at real scene coordinates.
+   The phone is a camera window into a single palace; HUD remains fixed. */
+@media (max-width:860px) {
+ .court-pan {position:absolute;inset:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;
+  scrollbar-width:none;touch-action:pan-x;}
+ .court-pan::-webkit-scrollbar {display:none;}
+ .court-pan:focus-visible {outline:2px solid #ffd78c;outline-offset:-2px;}
+ .pan-stage {position:relative;isolation:isolate;container-type:size;width:max(100%,var(--stage-span));height:100%;}
+ .court-pan-layout .guest-name {font-size:13px;padding:3px 7px;max-width:100%;white-space:nowrap;}
+ .court-pan-layout .guest.is-back .guest-name {max-width:100%;}
+ .court.court-pan-layout .table-status {top:30%;max-width:75%;}
+ .court-pan-layout .table-status small + small {color:#ffedbc;margin-top:5px;}
+ .pan-center {pointer-events:auto;margin-top:4px;color:inherit;border:1px solid #efd0958c;border-radius:30px;
+  background:#6c492e8c;padding:4px 10px;font:500 11px/1.2 system-ui,sans-serif;}
+ .pan-center:focus-visible {outline:2px solid #ffd78c;outline-offset:2px;}
+ .pan-deck {z-index:23;border:1px solid #ffe7a4aa;border-radius:9px;
+  box-shadow:0 0 13px #f5cf7699,inset 0 0 8px #ffedb73b;}
+ .pan-deck:hover,.pan-deck:focus-visible {outline:2px solid #ffe7a4;outline-offset:2px;}
+}
+@media (max-height:500px) and (orientation:landscape) {
+ .pan-stage {height:max(100%,500px);top:min(0px,calc((100dvh - 500px) * .84));}
+ .court.court-pan-layout .table-status {top:15%;padding-block:3px;}
+ .pan-center {margin-top:2px;}
+ .pan-deck {width:55px;height:40px;}
+}
