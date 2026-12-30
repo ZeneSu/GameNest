@@ -873,19 +873,21 @@ const Adventure = (() => {
         })
       : pool[random(pool.length)];
     const target = state.players[state.link];
+    const cardNames = state.players.map((p, i) =>
+      state.players.some((other, j) => j !== i && other.name === p.name) ? p.name + '（' + (i + 1) + ' 号）' : p.name);
     const also = [];
     const fill = (token, seat) => {
       if (!card.text.includes(token) || seat == null) return '';
       if (seat !== state.currentPlayer && seat !== state.link) also.push(seat);
-      return name(state, seat);
+      return cardNames[seat];
     };
     const third = state.play === 'trio' ? [0, 1, 2].find(i => i !== state.currentPlayer && i !== state.link) : null;
     const labels = {
-      角色: player.name, 对象: target.name,
+      角色: cardNames[state.currentPlayer], 对象: cardNames[state.link],
       对方伴侣: fill('{对方伴侣}', target.lover), 伴侣: fill('{伴侣}', player.lover),
       旁观: fill('{旁观}', third), 换伴: fill('{换伴}', player.pal),
       对方换伴: fill('{对方换伴}', target.pal), 搭档: fill('{搭档}', state.pairWith),
-      '1号': state.players[0].name, '2号': state.players[1].name, '3号': state.players[2]?.name,
+      '1号': cardNames[0], '2号': cardNames[1], '3号': cardNames[2],
     };
     // Substitute once so a nickname containing a placeholder stays literal.
     const text = card.text.replace(/\{([^{}]+)\}/g, (token, key) => labels[key] ?? token);
