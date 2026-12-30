@@ -16,11 +16,15 @@ function load(extra) {
   return window.AvatarUI;
 }
 
-test('ids: a01-a20 and b01-b04 only, and they fit the 1-4 character wire format', () => {
+test('only a01-a15 are offered; old portraits and robots keep their wire ids', () => {
   const A = load();
   const list = Array.from(A.list());
-  assert.equal(list.length, 20);
-  assert.equal(new Set(list).size, 20);
+  assert.deepEqual(list, Array.from({ length: 15 }, (_, i) => 'a' + String(i + 1).padStart(2, '0')));
+  for (const id of ['a16', 'a17', 'a18', 'a19', 'a20', 'b01', 'b02', 'b03', 'b04']) {
+    assert.ok(A.isId(id));
+    assert.ok(!list.includes(id));
+    assert.ok(A.html(id).includes('data-av=\"' + id + '\"'));
+  }
   for (const id of list) { assert.ok(A.isId(id)); assert.equal(id.length, 3); }
   for (const id of ['b01', 'b04']) assert.ok(A.isId(id));
   for (const bad of ['a00', 'a21', 'b00', 'b05', 'A01', 'a1', 'a011', '', null, undefined, 1, {}, '😊']) {
@@ -150,7 +154,7 @@ test('server: every new seat gets its own picture; emoji and ids can still be se
   }
   const full = await until(host, (m) => m.players && m.players.length === 4, 'four players');
   const avatars = full.players.map((p) => p.avatar);
-  for (const a of avatars) assert.match(a, /^a(0[1-9]|1\d|20)$/);
+  for (const a of avatars) assert.match(a, /^a(0[1-9]|1[0-5])$/);
   assert.equal(new Set(avatars).size, 4, avatars.join());
 
   for (const av of ['🦊', 'a05']) {

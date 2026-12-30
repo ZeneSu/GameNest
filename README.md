@@ -32,7 +32,7 @@ This fork launches one online game. Edit the prompts in `games/truthdare.json` a
 
 - **100% offline-ready**: Runs over a phone hotspot or local WiFi with zero internet, zero accounts, and zero ads.
 - **Host once, play anywhere**: Host from an Android APK, a Windows standalone `.exe`, or Node.js. Players just scan a QR code, enter a room code, or tap the LAN room list in any browser. An Android host can switch apps or lock the screen: the room stays online, and the notification shows whose turn it is.
-- **47 games & per-bot AI**: Covers board, poker, mahjong, party, social deduction, puzzle races, sports, and real-time battles — with per-seat Easy / Normal / Hard bots (plus Nightmare in 20 strategy and card games), solo practice modes, and 20 illustrated animal avatars.
+- **47 games & per-bot AI**: Covers board, poker, mahjong, party, social deduction, puzzle races, sports, and real-time battles — with per-seat Easy / Normal / Hard bots (plus Nightmare in 20 strategy and card games), solo practice modes, and 15 selectable animal-inspired portraits.
 - **True hidden info & instant resume**: Hands and secret roles are sent only to their owner. If you lock your phone or close the tab, the lobby resume card puts you right back in your seat.
 - **Bilingual, light & dark, zero-build stack**: Full Chinese & English UI with built-in animated rule demos & tutorials, built on Express 4, `ws`, and vanilla JS so adding a game is straightforward.
 - **AI agents can play too**: Optional MCP server (`mcp/`) lets Claude, Cursor, Codex, and other agents join any room as a normal player. See [mcp/README.md](mcp/README.md).

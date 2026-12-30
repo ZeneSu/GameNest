@@ -135,7 +135,7 @@ test('direct entry defers to the homepage gate and assets use WebP', () => {
     location: { search: '?mode=couple', replace(url) { redirect = url; } }
   });
   assert.equal(redirect, '/?mode=couple');
-  for (const file of ['party/mooncourt', 'mooncourt/court', 'mooncourt/court-hd', 'mooncourt/court-mobile', ...Array.from({ length: 9 }, (_, i) =>
+  for (const file of ['party/mooncourt', 'mooncourt/court', 'mooncourt/court-hd', 'mooncourt/court-mobile', 'mooncourt/palace-room', ...Array.from({ length: 9 }, (_, i) =>
     ['mooncourt/face-' + i, 'mooncourt/seat-' + i]).flat()]) {
     assert.equal(readFileSync('public/assets/' + file + '.webp').toString('ascii', 8, 12), 'WEBP');
   }
@@ -268,6 +268,11 @@ test('board renders online and shared room snapshots and hides private cards on 
     });
     assert.match(elements.status.textContent, shared ? /同屏轮玩/ : /房间 123456 · 我是/);
     assert.match(elements.board.innerHTML, /开始游戏/);
+    assert.match(elements.board.innerHTML, /palace-room\.webp/);
+    assert.match(elements.board.innerHTML, /class="royal-dock"/);
+    assert.doesNotMatch(elements.board.innerHTML, /<aside/); // no permanent side rail
+    if (shared) assert.doesNotMatch(elements.board.innerHTML, /panel-invite/);
+    else assert.match(elements.board.innerHTML, /panel-invite/);
     const update = () => receive({ type: 'game_state', state: game.playerView(state, seat) });
     if (shared) {
       update();
@@ -445,6 +450,62 @@ test('wide seats leave a horizontal gutter and front/back rows have separate hei
       }
     }
   }
+});
+
+test('crowded phones use one accessible scroll region without dropping seats, and reveal the public king', () => {
+  let socket, html = '', gallery = null, revealedSeat = null;
+  const board = {
+    get innerHTML() { return html; },
+    set innerHTML(value) {
+      html = value;
+      gallery = value.includes('class="court-pan"') ? {
+        scrollLeft: 0, scrollWidth: 1000, clientWidth: 390,
+        querySelector: selector => ({ scrollIntoView() { revealedSeat = selector; } })
+      } : null;
+    },
+    querySelector(selector) { return selector === '.court-pan' ? gallery : null; }
+  };
+  const elements = { board, status: {}, freeze: {}, leave: {} };
+  const source = ['mooncourt-seats', 'renderers/mooncourt']
+    .map(file => readFileSync('public/js/' + file + '.js', 'utf8')).join('\n');
+  const window = { innerWidth: 390, addEventListener() {} };
+  runInNewContext(source, {
+    window, document: { getElementById: id => elements[id], addEventListener() {} },
+    localStorage: { getItem: () => '1' }, sessionStorage: { getItem: () => 'token', setItem() {} },
+    location: { search: '' }, history: { replaceState() {} }, URLSearchParams, clearTimeout,
+    WebSocket: class { constructor() { socket = this; } }, PartyMode: { readMode: () => 'swap' },
+    PartyUI: { enterRoom() {}, end() {}, syncBoardSwitch() {} }
+  });
+  const receive = msg => socket.onmessage({ data: JSON.stringify(msg) });
+  const options = count => ({ shared: true, count });
+  receive({ type: 'room_joined', mode: 'swap', roomId: '123456', playerIndex: 0,
+    options: options(4), phase: 'lobby', players: [{ index: 0, connected: true, isHost: true, name: 'Guest' }] });
+  assert.equal(gallery, null); // Preserve the original four-seat phone scene.
+  for (const count of [7, 14]) {
+    receive({ type: 'room_update', options: options(count) });
+    assert.ok(gallery);
+    assert.match(html, /aria-label="宫殿座位，可左右滑动查看" tabindex="0"/);
+    assert.equal((html.match(/data-guest=/g) || []).length, count);
+    assert.match(html, /class="pan-stage"/);
+    assert.match(html, /palace-room\.webp/);
+    assert.match(html, /class="royal-dock"/);
+  }
+  gallery.scrollLeft = 300;
+  receive({ type: 'room_update', options: options(14) });
+  assert.equal(gallery.scrollLeft, 300);
+  const state = table(14, { shared: true });
+  const update = () => receive({ type: 'game_state', state: game.playerView(state, 0) });
+  update();
+  move(state, 'deal'); update();
+  assert.equal((html.match(/class="court-card is-flying/g) || []).length, 14);
+  assert.doesNotMatch(html, /class="court-card is-flying is-royal/);
+  game.advance(state); update();
+  assert.equal(revealedSeat, `[data-guest="${state.king}"]`);
+  assert.equal((html.match(/data-guest=/g) || []).length, 14);
+  window.innerWidth = 1440;
+  update();
+  assert.equal(gallery, null); // The desktop keeps its original two arcs.
+  assert.match(html, /class="guest.*is-back/);
 });
 
 test('local custom decree draft survives layout and concealment, but never leaks to another round', () => {

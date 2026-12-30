@@ -472,7 +472,7 @@ function createServer() {
 
   tool('send_message', {
     title: 'Send Room Message',
-    description: 'Send another room message: swap_seat {fromIndex, toIndex}, kick_player {playerIndex} (host, before start), set_avatar {avatar: a01-a20 or one emoji}, set_name {name}. 换座、踢人、改头像/名字。',
+    description: 'Send another room message: swap_seat {fromIndex, toIndex}, kick_player {playerIndex} (host, before start), set_avatar {avatar: a01-a15 or one emoji; saved a16-a20 remain valid}, set_name {name}. 换座、踢人、改头像/名字。',
     inputSchema: { type: z.enum(EXTRA), data: z.record(z.string(), z.any()).optional() },
   }, async ({ type, data }) => {
     needRoom();

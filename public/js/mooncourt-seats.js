@@ -63,6 +63,14 @@ const MoonSeats = (() => {
     }
     return arcSeat(index - backCount, frontCount, narrow, 'front', frontCount >= 6 ? 84 : 76, 28);
   }
+  function panSeatPoint(index, count) {
+    const backCount = Math.ceil(count / 2), frontCount = count - backCount;
+    const isBack = index < backCount;
+    const point = arcSeat(isBack ? index : index - backCount, isBack ? backCount : frontCount,
+      false, isBack ? 'back' : 'front', isBack ? 84 : 90, isBack ? 0 : 20);
+    return { ...point, top: point.top + (isBack ? 1 : 7), scale: isBack ? .74 : .94,
+      maxHeight: isBack ? 16 : 18.5 };
+  }
   function handPoint(seat, narrow) {
     const lift = seat.row === 'back' ? (narrow ? 3.4 : 3.8) : (narrow ? 8.8 : 10.2) * Math.max(seat.scale, 0.86);
     return {
@@ -70,5 +78,5 @@ const MoonSeats = (() => {
       top: seat.top - lift,
     };
   }
-  return { seatPoint, handPoint, guestArtScale };
+  return { seatPoint, panSeatPoint, handPoint, guestArtScale };
 })();

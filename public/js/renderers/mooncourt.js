@@ -8,6 +8,11 @@
   const status = document.getElementById('status');
   const freeze = document.getElementById('freeze');
   const leave = document.getElementById('leave');
+  const menu = document.getElementById('room-menu');
+  const ruleDialog = document.getElementById('rule-dialog');
+  const ruleButton = document.getElementById('rules');
+  if (ruleButton) ruleButton.onclick = () => ruleDialog.showModal();
+  let panel = null, lastPhase, panelTrigger = null;
   const art = '/assets/mooncourt/';
   const chapters = ['灯宴·初席', '夜谈·近席', '深宵·末席'];
   const tiers = ['轻档', '中档', '重档'];
@@ -110,54 +115,101 @@
   }
 
   function lobby(me) {
-    const level = options.level ?? 2;
-    const count = options.shared && mode === 'swap'
+    const setting = options.shared && mode === 'swap'
       ? select('count', '入座人数', PartyUI.countOptions('mooncourt'), options.count) : '';
-    const ready = options.shared || (roster.length >= 2 && roster.every(p => p.connected && (p.isHost || p.ready)));
-    const settings = me.isHost
-      ? count + select('level', '最高档位', tiers.map((t, i) => [i + 1, t]), level)
-        + select('autoDraw', '点名方式', [[1, '自动'], [0, '手动']], Number(options.autoDraw !== false))
-        + button('start', '开始游戏', 'gold-btn', !ready)
-      : `<p>最高${tiers[level - 1]} · ${options.autoDraw === false ? '手动' : '自动'}点名</p>`
-        + button('ready', me.ready ? '取消准备' : '准备', 'gold-btn');
     const seats = roster.map(p => `<p>${PartyUI.seatLabel(p.index, roster, true)}
       ${p === me ? '（我）' : ''} · ${p.isHost ? '房主' : p.ready ? '已准备' : '待准备'}
       ${p.connected ? '' : '离线' + (me.isHost ? button('remove-' + p.index, '移除') : '')}</p>`).join('');
-    return `<h2>${options.shared ? '同屏轮玩' : '房间 ' + room}</h2>
-      <p class="hint">${mode === 'couple' ? '情侣模式 · 2 人' : '多人模式 · ' + PartyUI.range('mooncourt')}</p>
-      ${options.shared ? '' : `<div class="actions">${button('code', '复制房号')}${button('invite', '复制邀请链接')}</div>
-        <details><summary>扫码加入</summary><img class="qr" alt="邀请二维码" src="/qr?room=${room}"></details>${seats}`}
-      ${settings}<p>每轮抽一位国王，选一张敕令，再随机点名。每四轮进入下一幕，可随时暂停或跳过。</p>`;
+    return `<h2>房间设置</h2><p class="hint">${options.shared ? '同屏轮玩' : '房间 ' + escape(room)} · ${mode === 'couple' ? '情侣场' : '多人场'}</p>`
+      + (me.isHost ? setting + select('level', '最高档位', tiers.map((t, i) => [i + 1, t]), options.level ?? 2)
+        + select('autoDraw', '点名方式', [[1, '自动'], [0, '手动']], Number(options.autoDraw !== false))
+        : `<p>最高${tiers[(options.level ?? 2) - 1]} · ${options.autoDraw === false ? '手动' : '自动'}点名</p>`)
+      + (options.shared ? '' : seats);
   }
+
+  function invitation() {
+    return `<h2>邀请好友</h2><p class="hint">房间号 · ${escape(room)}</p><div class="actions">${button('code','复制房号')}${button('invite','复制邀请链接')}</div>
+      <img class="qr" alt="此房间的邀请二维码" src="/qr?room=${encodeURIComponent(room)}">`;
+  }
+
+  function roomHud(me, players) {
+    let primary = '', extra = '';
+    if (!view) {
+      const ready = options.shared || (roster.length >= 2 && roster.every(p => p.connected && (p.isHost || p.ready)));
+      primary = me.isHost ? button('start', '开始游戏', 'royal-primary', !ready)
+        : button('ready', me.ready ? '取消准备' : '准备入座', 'royal-primary');
+      extra = options.shared ? button('panel-room', '房间设置', 'royal-secondary') : button('panel-invite', '邀请好友', 'royal-secondary');
+    } else if (view.phase === 'waiting' && view.active) {
+      primary = button('deal','发牌抽国王','royal-primary'); extra = button('panel-game','本场信息','royal-secondary');
+    } else if (view.phase === 'setup' && view.active) primary = button('panel-game','设置座位','royal-primary');
+    else if (!['dealing','revealing'].includes(view.phase)) primary = button('panel-game',view.phase === 'ended' ? '查看结果' : '查看本轮','royal-primary');
+    const capacity = options.shared ? '同屏轮玩' : (mode === 'couple' ? '2 人房' : '最多 14 人');
+    return `<footer class="royal-dock" aria-label="房间操作">
+      <div class="royal-count"><i aria-hidden="true">♟</i><div><b>${players.length} 位玩家</b><small>${capacity}</small></div></div>
+      ${primary}${extra}</footer>`;
+  }
+
+  function setPanel(next) {
+    panelTrigger = document.activeElement;
+    panel = next; render();
+    if (next) board.querySelector('.sheet-close')?.focus();
+    else if (panelTrigger?.isConnected) panelTrigger.focus();
+    else menu?.focus();
+  }
+  if (menu) menu.onclick = () => setPanel(panel ? null : view ? 'game' : 'room');
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && panel && !picker?.open && !ruleDialog?.open) setPanel(null);
+  });
 
   function court(players) {
     const narrow = window.innerWidth <= 860;
-    const dense = players.length >= 9 || (narrow && players.length >= 7);
+    const crowded = narrow && players.length >= 7;
+    const dense = players.length >= 9 || crowded;
     const king = view?.king;
     const phase = view?.phase;
     const seats = players.map(({ name, avatar }, i) => {
-      const point = MoonSeats.seatPoint(i, players.length, narrow);
-      const hand = MoonSeats.handPoint(point, narrow);
-      const width = Math.round(128 * point.scale * MoonSeats.guestArtScale(avatar));
+      const seatNarrow = narrow && !crowded;
+      const point = crowded ? MoonSeats.panSeatPoint(i, players.length) : MoonSeats.seatPoint(i, players.length, seatNarrow);
+      const hand = MoonSeats.handPoint(point, seatNarrow);
+      const width = Math.round((crowded ? 152 : 128) * point.scale * MoonSeats.guestArtScale(avatar));
+      const heightLimit = point.maxHeight;
+      const person = !view && !options.shared && (crowded || players.length <= 4) ? roster[i] : null;
+      const tag = person ? `<small class="roster-state">${!person.connected ? '离线' : person.isHost ? '房主' : person.ready ? '已准备' : '待准备'}</small>` : '';
+      const cardStyle = `z-index:28;--card-left:${hand.left}%;--card-top:${hand.top}%;--pile-left:50%;--pile-top:69%;`;
       const card = ['dealing', 'revealing'].includes(phase) ? `<div aria-hidden="true"
         class="court-card ${phase === 'dealing' ? 'is-flying' : 'is-up'} ${king === i ? 'is-royal' : ''}"
-        style="z-index:28;--card-left:${hand.left}%;--card-top:${hand.top}%;--pile-left:50%;--pile-top:69%;--deal-delay:${180*i}ms;--card-w:${narrow ? 28 : 42}px">
+        style="${cardStyle}--deal-delay:${180*i}ms;--card-w:${narrow ? 28 : 42}px">
         <div class="court-card-inner"><div class="court-card-back">月</div>
         <div class="court-card-face">${king === i ? '♛' : '✦'}</div></div></div>` : '';
-      return `<div data-guest="${i}" class="guest ${king === i ? 'is-king' : ''} ${point.row === 'back' ? 'is-back' : ''}"
-          style="left:${point.left}%;top:${point.top}%;z-index:${point.z};--guest-w:${width}px;--seat-max:${point.maxWidth}%;--seat-height-max:${point.maxHeight * 280 / 398 * MoonSeats.guestArtScale(avatar)}cqh">
+      const seatStyle = `style="left:${point.left}%;top:${point.top}%;z-index:${point.z};--guest-w:${width}px;--seat-max:${point.maxWidth}%;--seat-height-max:${heightLimit * 280 / 398 * MoonSeats.guestArtScale(avatar)}cqh"`;
+      return `<div data-guest="${i}" class="guest ${king === i ? 'is-king' : ''} ${point.row === 'back' ? 'is-back' : ''}" ${seatStyle}>
           ${king === i ? '<span class="guest-crown">♛</span>' : ''}
-          <img alt="" src="${art}seat-${avatar}.webp"><span class="guest-name ${king === i ? 'crowned' : ''}" title="${escape(name)}">${escape(name)}</span>
+          <img alt="" src="${art}seat-${avatar}.webp"><span class="guest-name ${king === i ? 'crowned' : ''}" title="${escape(name)}">${escape(name)}${tag}</span>
         </div>${card}`;
     }).join('');
-    const pill = !view ? players.length + ' 位玩家入座' : `${chapters[view.chapter - 1]} · 第 ${view.round} 轮`;
-    return `<section class="court${dense ? ' is-dense' : ''}"><picture>
-      <source media="(max-width: 860px)" srcset="${art}court-mobile.webp">
-      <img class="court-art" src="${art}court-hd.webp" alt="">
-    </picture><div class="court-shade"></div>
-      <h1 class="court-title"><span>♛</span>国王游戏</h1>${seats}
-      <div class="stage-controls"><div class="court-pill">${pill}</div>
-      ${phase === 'waiting' && view.active ? button('deal', '发牌抽国王', 'deal-button') : ''}</div></section>`;
+    const pill = !view ? '等待开局' : ({setup:'玩家入座',waiting:'等待发牌',dealing:'正在发牌',revealing:'揭晓国王',ended:'本场结束'}[phase] || chapters[view.chapter - 1]);
+    const sub = !view ? `${players.length} 位玩家入座` : `第 ${view.round} 轮 · ${chapters[view.chapter-1]}`;
+    // Vacancies belong only to actual online rooms. Never imply that a shared-screen
+    // seat can be joined remotely, or that a two-player room has fourteen slots.
+    const maxSeats = mode === 'couple' ? 2 : window.partyLimits?.mooncourt?.maxPlayers || 14;
+    const openSeats = !view && !options.shared && players.length < 5
+      ? Math.min(2, Math.max(0, maxSeats - players.length)) : 0;
+    const vacancies = Array.from({ length: openSeats }, (_, i) =>
+      `<button class="vacant-seat vacant-seat-${i}" data-action="panel-invite" aria-label="邀请好友加入空座">
+        <span aria-hidden="true">＋</span><small>邀请入座</small></button>`).join('');
+    const deck = crowded && view?.phase === 'waiting' && view.active
+      ? '<button class="book-hit pan-deck" data-action="deal" aria-label="点击中央牌盒发牌"></button>' : '';
+    const scene = `<img class="court-art" src="${art}palace-room.webp" alt=""><div class="court-shade"></div>${seats}${vacancies}${deck}`;
+    const span = Math.max(820, Math.ceil(players.length / 2) * 129 + 100);
+    const seating = crowded ? `<div class="court-pan" role="region" aria-label="宫殿座位，可左右滑动查看" tabindex="0">
+      <div class="pan-stage" style="--stage-span:${span}px">${scene}</div></div>` : scene;
+    return `<section class="court${dense ? ' is-dense' : players.length % 2 ? ' has-middle' : ''}${crowded ? ' court-pan-layout' : ''}">
+      ${seating}
+      <header class="palace-mark"><div class="crest" aria-hidden="true">♛</div><div><h1>国王游戏</h1>
+        <div class="inscription">KING’S GAME <b>·</b> ${mode === 'couple' ? '双人场' : '经典场'}</div>
+        <small>${options.shared ? '同屏轮玩' : '房间号：' + escape(room)}</small></div></header>
+      <div class="table-status"><b>✧ ${pill} ✧</b><small>${sub}</small>${crowded ? '<small>← 左右滑动查看全员 →</small><button type="button" data-action="center-court" class="pan-center">回到牌桌</button>' : ''}</div></section>`;
+
   }
 
   function setup() {
@@ -238,6 +290,16 @@
     const me = roster.find(p => p.index === seat);
     if (!me) return;
     const frozen = view?.phase === 'frozen';
+    const phase = view?.phase || 'lobby';
+    const phaseChanged = phase !== lastPhase;
+    if (phaseChanged) { panel = null; lastPhase = phase; }
+    if (menu) {
+      menu.hidden = !!frozen;
+      menu.setAttribute('aria-expanded', String(!!panel));
+      const caption = menu.querySelector('.menu-caption');
+      if (caption) caption.textContent = view ? '本场' : '设置';
+    }
+    document.getElementById('connection-banner')?.classList.toggle('joined', true);
     if (!frozen && (!sameDecreeRound() || !['pick', 'confirm', 'handoff'].includes(view.phase))) decreeDraft = null;
     updateRejoinStatus();
     freeze.hidden = !view || frozen || view.phase === 'ended';
@@ -263,7 +325,30 @@
     const preview = drafts && view?.phase === 'setup' && view.active
       ? players.map((p, i) => canEdit(i) ? { ...p, ...drafts[i], name: drafts[i].name.trim() || p.name } : p)
       : players;
-    board.innerHTML = court(preview) + `<aside class="side">${view ? play(me) : lobby(me)}${log}</aside>`;
+    const needsTurn = !!view && !['waiting','dealing','revealing','setup'].includes(phase);
+    const needsProfile = phase === 'setup' && view.active;
+    const show = !!panel || needsTurn || needsProfile;
+    const inner = !show ? '' : panel === 'invite' && !options.shared && !view ? invitation()
+      : view ? play(me) + log : lobby(me);
+    const modal = inner.includes('class="overlay"');
+    const canClose = !needsTurn && !needsProfile;
+    // Preserve the two independent scroll areas when roster or profile state changes.
+    const oldGallery = board.querySelector?.('.court-pan');
+    const galleryScroll = oldGallery?.scrollLeft ?? null;
+    const sheetScroll = oldGallery && !phaseChanged ? board.querySelector?.('.royal-sheet')?.scrollTop ?? 0 : 0;
+    board.innerHTML = court(preview) + roomHud(me, players) + (show ? `<aside class="side royal-sheet${modal ? ' has-modal' : ''}" id="room-details" aria-label="房间面板">
+      ${canClose ? button('panel-close','关闭','sheet-close pill-btn') : ''}${inner}</aside>` : '');
+    const gallery = board.querySelector?.('.court-pan');
+    if (gallery) {
+      gallery.scrollLeft = galleryScroll ?? (gallery.scrollWidth - gallery.clientWidth) / 2;
+      const sheet = board.querySelector?.('.royal-sheet');
+      if (sheet) sheet.scrollTop = sheetScroll;
+      // The newly revealed king is public; bring that seat into the scrollable gallery.
+      if (phaseChanged && phase === 'revealing' && Number.isInteger(view.king)) {
+        gallery.querySelector?.(`[data-guest="${view.king}"]`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      }
+    }
+
   }
 
   async function copy(value, label) {
@@ -311,6 +396,12 @@
     const target = event.target.closest('[data-action]');
     if (!target) return;
     const { action, id } = target.dataset;
+    if (action === 'center-court') {
+      const stage = board.querySelector('.court-pan');
+      if (stage) stage.scrollLeft = (stage.scrollWidth - stage.clientWidth) / 2;
+      return;
+    }
+    if (action.startsWith('panel-')) return setPanel(action === 'panel-close' ? null : action.slice(6));
     if (action === 'code') return copy(room, '房号');
     if (action === 'invite') return invite();
     if (action === 'avatar') return openPicker(Number(target.dataset.seat));
@@ -336,6 +427,9 @@
 
   function clear(message) {
     closeDrafts();
+    panel = null; lastPhase = null;
+    if (menu) menu.hidden = true;
+    document.getElementById('connection-banner')?.classList.toggle('joined', false);
     decreeDraft = null;
     rejoinDeadlines = [];
     board.replaceChildren();
