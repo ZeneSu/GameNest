@@ -161,7 +161,13 @@
     } catch {
       return setup();
     }
-    if (![2, 3, 4].includes(saved?.count) || !PartyWheel.tiers.includes(saved.cap)) return setup();
+    if (![2, 3, 4].includes(saved?.count)) return setup();
+    const legacyTiers = { mild: 'light', flirty: 'medium', spicy: 'heavy' };
+    saved.cap = legacyTiers[saved.cap] ?? saved.cap;
+    if (!PartyWheel.tiers.includes(saved.cap)) return setup();
+    if (saved.state?.task && typeof saved.state.task === 'object') {
+      saved.state.task.tier ??= saved.state.tier ?? saved.cap;
+    }
     roles = localRoles(saved.count);
     cap = saved.cap;
     if (freshEntry || saved.state?.winner !== null || !validGame(saved.state, saved.skips, saved.count)) {
