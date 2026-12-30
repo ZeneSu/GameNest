@@ -64,3 +64,14 @@
 :root[data-theme="light"] .pd-detail p { color: #261016; }
 :root[data-theme="light"] #pdPaused { background: #FFFCF7; color: #261016; border-color: #6B1829; }
 :root[data-theme="light"] #pdPaused::backdrop { background: rgba(38, 16, 22, 0.5); }
+
+/* Keep the credit on a separate centered line, including wide desktop cards. */
+:root .ps-panel.pd-panel > a.ps-credit {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  margin: 20px auto 0;
+}

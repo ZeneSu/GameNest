@@ -83,6 +83,21 @@ const PartyMode = (() => {
     return DEFAULT_MODE;
   }
 
+  // Ordinary homepage visits open the multiplayer lobby. A couple lounge is
+  // always reached with its explicit mode; don't let a saved couple preference
+  // redirect the public homepage. "multi" is a link alias only, never a room
+  // protocol mode. Preserve existing preference/default handling for invites.
+  function readLobbyMode() {
+    try {
+      const params = new URLSearchParams(location.search);
+      const mode = params.get('mode');
+      if (mode === 'multi') return setMode('swap');
+      if ((location.pathname === '/' || location.pathname === '/index.html') &&
+          !params.has('mode') && !params.has('room')) return setMode('swap');
+    } catch {}
+    return readMode();
+  }
+
   function setMode(mode) {
     const next = normalize(mode);
     try {
@@ -234,6 +249,7 @@ const PartyMode = (() => {
     isCouple,
     isSwap,
     readMode,
+    readLobbyMode,
     setMode,
     syncUrl,
     withMode,

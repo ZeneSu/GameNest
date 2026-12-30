@@ -183,7 +183,7 @@
 <script src="/js/game-catalog.js"></script>
 <script>
 const NEW_GAMES = [];
-let activeMode = window.PartyMode ? PartyMode.readMode() : 'couple';
+let activeMode = window.PartyMode ? PartyMode.readLobbyMode() : 'swap';
 if (window.PartyMode) PartyMode.syncUrl(activeMode);
 let selectedGame = 'truthdare';
 let activeCategory = PartyCatalog.ALL;

@@ -153,6 +153,8 @@
 :root[data-theme="light"] .gc-scorebar { color: #6C4E54; }
 
 /* CoupleBomb same-screen range slider + dual-finger confirmation */
+.cb-consent { text-wrap: balance; }
+.cb-consent .cb-no-break { white-space: nowrap; }
 .cb-seats { margin: 8px 0 12px; }
 .cb-range-display {
   font: bold clamp(40px, 11vw, 72px)/1.15 serif;

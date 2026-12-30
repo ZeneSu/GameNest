@@ -34,10 +34,7 @@
 
   const hasLoungeTheme = () => !!local && currentMode() === 'couple';
   function preferences() {
-    return `<div class="pw-settings">
-      ${hasLoungeTheme() ? '' : `<button data-night aria-pressed="${night}">夜间</button>`}
-      ${local ? `<button data-mute aria-pressed="${muted}">静音</button>` : ''}
-    </div>`;
+    return hasLoungeTheme() ? '' : `<div class="pw-settings"><button data-night aria-pressed="${night}">夜间</button></div>`;
   }
 
   function bindSettings() {
@@ -50,16 +47,21 @@
       event.currentTarget.setAttribute('aria-pressed', night);
       try { localStorage.setItem('pwNight', night ? '1' : '0'); } catch {}
     };
-    // Online play already uses the room's persistent mute control and turn cue.
-    if (local) panel.querySelector('[data-mute]').onclick = event => {
-      muted = !muted;
-      if (muted && audio) {
-        audio.close();
-        audio = null;
-      }
-      event.currentTarget.setAttribute('aria-pressed', muted);
-      try { localStorage.setItem('gn_muted', muted ? '1' : '0'); } catch {}
-    };
+    // A single persistent header control survives local board redraws.
+    // Online play already uses the room's own mute control and turn cue.
+    const muteButton = local ? document.getElementById('pwMute') : null;
+    if (muteButton) {
+      muteButton.setAttribute('aria-pressed', muted);
+      muteButton.onclick = () => {
+        muted = !muted;
+        if (muted && audio) {
+          audio.close();
+          audio = null;
+        }
+        muteButton.setAttribute('aria-pressed', muted);
+        try { localStorage.setItem('gn_muted', muted ? '1' : '0'); } catch {}
+      };
+    }
   }
 
   function spinCue() {

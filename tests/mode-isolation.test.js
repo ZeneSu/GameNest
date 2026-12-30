@@ -701,7 +701,7 @@ test('lobby Scheme A filters switch capsules by mode, reset to 全部 on mode sw
     AvatarPicker: { open() {} },
     Image: function() { return { complete: false }; },
     URLSearchParams,
-    location: { pathname: '/', search: '', hash: '', protocol: 'http:', host: '127.0.0.1:3000' },
+    location: { pathname: '/', search: '?mode=couple', hash: '', protocol: 'http:', host: '127.0.0.1:3000' },
     history: { state: null, replaceState() {} },
     localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
     sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
@@ -760,4 +760,30 @@ test('lobby Scheme A filters switch capsules by mode, reset to 全部 on mode sw
   assert.deepEqual(chipLabels(), ['全部', '轻松破冰', '亲密升温', '棋盘博弈']);
   assert.equal(selectedChip(), '全部');
   assert.equal(renderedCards(), 11);
+});
+
+test('lobby-only mode resolution does not broaden the room protocol or change invite and standalone defaults', () => {
+  const source = fs.readFileSync(require.resolve('../public/js/party-mode.js'), 'utf8');
+  function resolve(pathname, search, saved) {
+    const store = new Map(saved ? [[PartyMode.STORAGE_KEY, saved]] : []);
+    const ctx = {
+      URLSearchParams, location: { pathname, search, hash: '' },
+      localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
+    };
+    const mode = vm.runInNewContext(source + '\nPartyMode', ctx);
+    return { mode, store };
+  }
+  for (const root of ['/', '/index.html']) {
+    assert.equal(resolve(root, '', 'couple').mode.readLobbyMode(), 'swap');
+    assert.equal(resolve(root, '?mode=multi', 'couple').mode.readLobbyMode(), 'swap');
+    assert.equal(resolve(root, '?mode=couple', 'swap').mode.readLobbyMode(), 'couple');
+  }
+  assert.equal(resolve('/', '?room=123456', 'couple').mode.readLobbyMode(), 'couple');
+  assert.equal(resolve('/join/123456', '', 'couple').mode.readLobbyMode(), 'couple');
+  assert.equal(resolve('/join/123456', '?mode=swap', 'couple').mode.readLobbyMode(), 'swap');
+  assert.equal(resolve('/', '?mode=invalid', 'couple').mode.readLobbyMode(), 'couple');
+  assert.equal(resolve('/posedice.html', '', null).mode.readMode(), 'couple');
+  assert.equal(resolve('/posedice.html', '', 'swap').mode.readMode(), 'swap');
+  assert.equal(PartyMode.isValid('multi'), false, 'multi is only a lobby URL alias, not a wire mode');
+  assert.equal(PartyMode.DEFAULT_MODE, 'couple');
 });
