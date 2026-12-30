@@ -52,18 +52,20 @@ function handleMove(move, state, seat, isHost = seat === 0) {
 
 function onTimeout(state) {
   if (!state.deadline || state.phase !== 'playing' || state.frozenBy !== null) return;
+  const actor = state.players[module.exports.getCurrentActor(state)];
   if (state.step === 'vote') {
     rules.expireVote(state);
     armTurn(state);
-    return;
+  } else {
+    const move = { revision: state.revision, action: 'roll' };
+    if (state.step === 'card') move.action = 'skip';
+    if (state.step === 'choice') {
+      move.action = 'choose';
+      move.option = state.choice.options[0].id;
+    }
+    apply(state, state.currentPlayer, move);
   }
-  const move = { revision: state.revision, action: 'roll' };
-  if (state.step === 'card') move.action = 'skip';
-  if (state.step === 'choice') {
-    move.action = 'choose';
-    move.option = state.choice.options[0].id;
-  }
-  apply(state, state.currentPlayer, move);
+  state.notice = actor.name + ' 超时托管 · ' + state.notice;
 }
 
 module.exports = {
@@ -71,8 +73,9 @@ module.exports = {
   minPlayers: 2,
   maxPlayers: 8,
   createState: rules.createState,
-  initGame(state, count, mode, play) {
-    rules.initGame(state, count, mode, play);
+  seatsFor: rules.seatsFor,
+  initGame(state, count, mode, play, names = state._playerNames) {
+    rules.initGame(state, count, mode, play, names);
     receipts.set(state, new Map());
     state.lastRoll = null;
     state.roomFrozen = false;

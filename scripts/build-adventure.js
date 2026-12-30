@@ -11,6 +11,7 @@ const files = [
   'party-ui.css',
   'js/theme.js',
   'js/party-mode.js',
+  'js/session-store.js',
   'js/party-deck.js',
   'js/party-ui.js',
   'js/adventure-data.js',

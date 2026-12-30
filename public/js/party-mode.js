@@ -116,6 +116,13 @@ const PartyMode = (() => {
     return Array.from({ length: count }, (_, i) => coupleRoleLabel(i));
   }
 
+  function cleanPlayerName(value) {
+    if (typeof value !== 'string') return '';
+    const text = value.replace(/[\p{Cc}\p{Cf}\p{Cs}<>&"'`]/gu, '').trim();
+    const name = Array.from(text).slice(0, 20).join('').trimEnd();
+    return hasBlacklistedWord(name) ? '' : name;
+  }
+
   function hasBlacklistedWord(text) {
     return typeof text === 'string' && BLACKLIST_RE.test(text);
   }
@@ -212,6 +219,7 @@ const PartyMode = (() => {
     resolve,
     coupleRoleLabel,
     coupleRoles,
+    cleanPlayerName,
     hasBlacklistedWord,
     containsBlacklisted,
     filterList,

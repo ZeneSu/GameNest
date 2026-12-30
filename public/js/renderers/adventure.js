@@ -133,17 +133,29 @@
   };
 
   const MODES = Adventure.MODES;
-  const RELATIONS = { couple: '情侣互动', affair: '偷情时刻', tease: '撩拨丈夫', rivalry: '单男挑衅', watch: '丈夫观战', yield: '拱手相让', swap: '交换搭档', home: '回望伴侣', same: '同性联手', party: '聚会互动', pairup: '聚会配对', show: '全场表演', duo: '情侣事件', trio: '三人事件', quad: '交换事件', crowd: '全场事件' };
+  const RELATIONS = { couple: '情侣互动', affair: '偷情时刻', tease: '撩拨丈夫', rivalry: '对手挑衅', watch: '丈夫观战', yield: '拱手相让', swap: '交换搭档', home: '回望伴侣', same: '同性联手', party: '聚会互动', pairup: '聚会配对', show: '全场表演', duo: '情侣事件', trio: '三人事件', quad: '交换事件', crowd: '全场事件' };
   let playDraft = 'couple';
-  const rolesOf = (id, n) => id === 'party' ? MODES.party.roles.slice(0, n) : MODES[id].seats.map(s => s[0]);
+  const nameDrafts = [];
+  const homeName = local ? window.GNSession?.readPlayerName() : '';
+  const draftName = (i, role) => nameDrafts[i] ?? (i === 0 && homeName ? homeName : role);
+  let roomDraft = null;
+
+  function nameInput(i, value, fallback) {
+    return `<input class="adv-name" aria-label="玩家${i + 1}昵称" data-name-seat="${i}" autocomplete="off" placeholder="${escape(fallback)}" value="${escape(value)}">`;
+  }
+
   function counts() {
     const party = playDraft === 'party';
     const opts = [['2', 'couple'], ['3', 'trio'], ['4', 'quad'], ['party', 'party']].map(([v, id]) =>
       `<option value="${v}"${id === playDraft ? ' selected' : ''}>${MODES[id].name} · ${id === 'party' ? MODES.party.min + '–' + MODES.party.max : v} 人</option>`).join('');
     const size = party ? `<label class="adv-field"><span>人数</span><select id="party-count">${Array.from({ length: MODES.party.max - MODES.party.min + 1 }, (_, i) => MODES.party.min + i).map(n =>
       `<option value="${n}"${n === targetCount ? ' selected' : ''}>${n} 人</option>`).join('')}</select></label>` : '';
+    const fields = local ? Adventure.seatsFor(targetCount, playDraft).map(([role], i) => {
+      const value = draftName(i, role);
+      return `<label class="adv-roster-row">${badge(i)}${nameInput(i, value, role)}</label>`;
+    }).join('') : '';
     return `<label class="adv-field"><span>玩法</span><select id="count">${opts}</select></label>${size}
-      <div class="adv-mode-info"><div class="adv-mode-roles">${rolesOf(playDraft, targetCount).map((r, i) => `<span>${badge(i, false, r)}${r}</span>`).join('')}</div><p>${MODES[playDraft].blurb}</p></div>`;
+      <div class="adv-mode-info"><p>${MODES[playDraft].blurb}</p></div>${fields}`;
   }
 
   let seat = 0;
@@ -235,7 +247,8 @@
       const label = p.isHost ? '房主' : p.ready ? '已准备' : '待准备';
       const remove = me?.isHost && !p.connected && p !== me
         ? `<button type="button" class="secondary" data-action="remove" data-seat="${p.index}">移除</button>` : '';
-      return `<div class="adv-roster-row"><span>${PartyUI.avatar(p.index, p.name, roster)} ${p.index + 1} 号 · ${label}${p === me ? ' · 我' : ''}${p.connected ? '' : ' · 离线'}</span>${remove}</div>`;
+      const editor = p === me ? `<div class="adv-roster-row">${nameInput(seat, roomDraft ?? p.name, '使用座位默认名')}${button('rename', '保存昵称', false, true)}</div>` : '';
+      return `<div class="adv-roster-row"><span>${PartyUI.avatar(p.index, p.name, roster)} ${p.index + 1} 号 · ${escape(p.name)} · ${label}${p === me ? ' · 我' : ''}${p.connected ? '' : ' · 离线'}</span>${remove}</div>${editor}`;
     }).join('');
     const controls = me?.isHost
       ? counts() + button('start', '分配角色', roster.length !== targetCount || roster.some(p => !p.connected || (!p.ready && !p.isHost)))
@@ -280,8 +293,8 @@
 
   function setup() {
     const mode = MODES[view.play] || MODES.couple;
-    const modeLine = `<p class="adv-mode-line"><b>${mode.name}</b> · ${view.players.map(p => escape(p.role)).join('、')}</p>`;
-    if (room && !isHost()) return `<section class="adv-card"><h2>等待开局</h2>${modeLine}<p>${view.players[seat] ? '你是' + escape(view.players[seat].role) + '。' : ''}等待房主选择地图和强度…</p></section>`;
+    const modeLine = `<p class="adv-mode-line"><b>${mode.name}</b> · ${view.players.map(p => escape(p.name)).join('、')}</p>`;
+    if (room && !isHost()) return `<section class="adv-card"><h2>等待开局</h2>${modeLine}<p>${view.players[seat] ? '你是' + escape(view.players[seat].name) + '。' : ''}等待房主选择地图和强度…</p></section>`;
     const chosen = Adventure.maps.find(m => m.id === mapDraft) || Adventure.maps[0];
     const picks = Adventure.maps.map(m => `<button type="button" class="adv-map-pick secondary${m.id === chosen.id ? ' is-picked' : ''}" data-action="pick-map" data-map="${m.id}" aria-pressed="${m.id === chosen.id}">
         ${miniMap(m)}<span class="adv-map-copy"><b>${m.name}</b><small>${m.tagline}</small></span>
@@ -303,9 +316,9 @@
   const winnerName = () => {
     const winner = view.players[view.winner];
     if (!winner) return '';
-    if (view.winners && view.winners.length > 1) return [view.winner, ...view.winners.filter(i => i !== view.winner)].map(i => escape(view.players[i].role)).join(' &amp; ');
+    if (view.winners && view.winners.length > 1) return [view.winner, ...view.winners.filter(i => i !== view.winner)].map(i => escape(view.players[i].name)).join(' &amp; ');
     const partner = view.partner != null ? view.players[view.partner] : null;
-    return escape(winner.role) + (partner ? ' &amp; ' + escape(partner.role) : '');
+    return escape(winner.name) + (partner ? ' &amp; ' + escape(partner.name) : '');
   };
 
   const solo = () => M.solo - Math.max(0, view.players.length - 4);
@@ -341,7 +354,7 @@
   function chipButton(action, seatIndex, attrs, note = false) {
     const p = view.players[seatIndex];
     const detail = note ? `<small class="adv-pick-note">${statOf(p, false)}</small>` : '';
-    return `<button type="button" class="adv-pick" data-action="${action}" ${attrs}>${badge(seatIndex, false, p.role)}<span>${escape(p.role)}</span>${detail}</button>`;
+    return `<button type="button" class="adv-pick" data-action="${action}" ${attrs}>${badge(seatIndex, false, p.name)}<span>${escape(p.name)}</span>${detail}</button>`;
   }
 
   function renderHud() {
@@ -355,9 +368,9 @@
       const ready = view.phase === 'playing' && ((!!M.coins && Adventure.doorOpen(view, index)) || (M.mode === 'maze' && (p.relics || []).length >= M.need));
       const linked = view.phase === 'playing' && view.link === index && view.step === 'card' && view.tile !== '事件';
       return `<div class="adv-player-chip${active || isWinner ? ' is-active' : ''}${linked ? ' is-linked' : ''}${ready ? ' is-ready' : ''}" data-seat="${index}">
-        ${p.ally != null ? `<span class="adv-ally-tag" title="盟友 ${p.ally + 1} 号">${allyTag}</span>` : ''}${M.homes && count >= 3 && p.marks ? `<span class="adv-ally-tag adv-mark-tag" title="猎印">印${p.marks}</span>` : ''}${status ? `<span class="adv-ally-tag adv-status-tag${p.ally != null ? ' is-low' : ''}">${status}</span>` : ''}${badge(index, active || isWinner, p.role)}
+        ${p.ally != null ? `<span class="adv-ally-tag" title="盟友 ${p.ally + 1} 号">${allyTag}</span>` : ''}${M.homes && count >= 3 && p.marks ? `<span class="adv-ally-tag adv-mark-tag" title="猎印">印${p.marks}</span>` : ''}${status ? `<span class="adv-ally-tag adv-status-tag${p.ally != null ? ' is-low' : ''}">${status}</span>` : ''}${badge(index, active || isWinner, p.name)}
         <div class="adv-player-meta">
-          <span class="adv-player-name">${escape(p.role)}${meTag}</span>
+          <span class="adv-player-name">${escape(p.name)}${meTag}</span>
           <span class="adv-player-stats">${statOf(p, count >= 3)}·${p.score}分</span>
         </div>
       </div>`;
@@ -429,7 +442,7 @@
     const owner = ownerOf(cell);
     const tokensHtml = occupants.length
       ? `<span class="adv-cell-tokens${occupants.length > 1 ? ' is-multi' : ''}">${occupants.map(({ p, index }) =>
-          badge(index, view.phase === 'playing' && view.currentPlayer === index, p.role, 'adv-token' + (p.ally != null ? ' is-allied' : ''))
+          badge(index, view.phase === 'playing' && view.currentPlayer === index, p.name, 'adv-token' + (p.ally != null ? ' is-allied' : ''))
         ).join('')}</span>`
       : '';
     const cls = ['adv-cell', occupants.length ? 'has-tokens' : '', activePos === pos ? 'is-current-cell' : '', route ? 'is-landing' : '', owner === -1 ? 'is-idle-lane' : ''].filter(Boolean).join(' ');
@@ -557,7 +570,7 @@
     const crowned = byPos.get(goal.id) || [];
     const startDock = atStart.length
       ? `<div class="adv-start-dock" aria-label="起点等待区"><span class="adv-start-label">${M.mode === 'flight' ? '机库' : '起点'}</span>${atStart.map(({ p, index }) =>
-          badge(index, view.phase === 'playing' && view.currentPlayer === index, p.role, 'adv-token')
+          badge(index, view.phase === 'playing' && view.currentPlayer === index, p.name, 'adv-token')
         ).join('')}</div>`
       : '';
     const route = seat === view.currentPlayer ? routeOptions().find(o => o.landing === goal.id) : null;
@@ -571,7 +584,7 @@
       ${M.layout === 'ring' && !startDock && !crowned.length ? '<span class="adv-crown-sub">终点 · 顺时针</span><span class="adv-legend"><i data-lane="1">蜜糖</i><i data-lane="2">荆棘</i></span>' : ''}
       ${M.coins && !startDock ? `<span class="adv-crown-sub">${sub}<br>结伴 ${M.pair}</span>` : ''}
       ${modeSub && !startDock ? `<span class="adv-crown-sub">${modeSub}</span>` : ''}
-      ${crowned.length ? `<span class="adv-crown-tokens">${crowned.map(({ p, index }) => badge(index, true, p.role, 'adv-token')).join('')}</span>` : startDock}
+      ${crowned.length ? `<span class="adv-crown-tokens">${crowned.map(({ p, index }) => badge(index, true, p.name, 'adv-token')).join('')}</span>` : startDock}
     </div>`;
     if (M.layout === 'free') {
       const decor = M.decor.map(renderDecor).join('');
@@ -591,7 +604,7 @@
     const canRoll = view.phase === 'playing' && view.step === 'roll' && seat === view.currentPlayer;
     const turnText = view.phase === 'finished'
       ? (actor ? `${winnerName()} 获胜` : '本局结束')
-      : (actor ? `轮到 · ${escape(actor.role)}` : '进行中');
+      : (actor ? `轮到 · ${escape(actor.name)}` : '进行中');
     const levelLabel = view.level ? `${M.name}·L${view.level}` : '';
     const noticeText = view.phase === 'finished' && view.prize && view.winner >= 0 ? '彩球揭晓：' + escape(view.prize)
       : view.notice ? escape(view.notice) : (canRoll ? M.tagline + ' · 点下方按钮掷骰' : '等待当前玩家行动');
@@ -599,7 +612,7 @@
       <div class="adv-dice-tray${canRoll ? ' is-clickable' : ''}"${canRoll ? ' data-action="roll" role="button" tabindex="0" aria-label="投掷骰子"' : ''}>${renderDie(lastDieFace, rollingDie)}</div>
       <div class="adv-center-body">
         <div class="adv-center-head">
-          <span class="adv-turn-pill">${actor ? badge(actorIndex, true, actor.role) : ''}<span>${turnText}</span></span>
+          <span class="adv-turn-pill">${actor ? badge(actorIndex, true, actor.name) : ''}<span>${turnText}</span></span>
           ${levelLabel ? `<span class="adv-level-tag">${levelLabel}</span>` : ''}
         </div>
         <p class="adv-notice${noticeOpen ? ' is-open' : ''}" data-action="notice">${noticeText}</p>
@@ -625,7 +638,7 @@
     }
     const actor = view.players[view.currentPlayer];
     const mine = seat === view.currentPlayer;
-    const who = escape(actor?.role || '当前玩家');
+    const who = escape(actor?.name || '当前玩家');
     if (view.step === 'roll') {
       if (mine) {
         const item = actor.item && Adventure.ITEMS[actor.item];
@@ -677,15 +690,15 @@
     const link = view.players[view.link];
     const inner = (cellOf(actor.position)?.bonus || 0) + Adventure.rewardOf(view) + (actor.double ? 2 : 0);
     const friend = !!link && Adventure.allied(view, view.currentPlayer, view.link);
-    const l = escape(link?.role || '');
+    const l = escape(link?.name || '');
     const tile = view.tile;
     if (tile === '事件') return `完成后全员 +2 分，并投票助推一人；跳过则全员 −1 分。`;
     if (tile === '结盟' && view.swapped) {
-      const mate = escape(view.players[actor.mate].role);
+      const mate = escape(view.players[actor.mate].name);
       return M.coins ? `完成：你 +2 金币，${mate} +1 金币。` : `完成：你 +${1 + inner} 格，${mate} +1 格。`;
     }
     if (tile === '结盟' && view.pairWith != null) {
-      const two = `${l}和${escape(view.players[view.pairWith].role)}`;
+      const two = `${l}和${escape(view.players[view.pairWith].name)}`;
       return M.coins ? `完成：你 +2 金币，${two}各 +1 金币。` : `完成：你 +${1 + inner} 格，${two}各 +1 格。`;
     }
     if (M.coins) {
@@ -726,30 +739,30 @@
     const link = view.players[view.link];
     const versus = hostileTile(view.tile) && !Adventure.allied(view, view.currentPlayer, view.link);
     const pair = isEvent ? '<span class="adv-link-arrow">→ 全员</span>'
-      : `<span class="adv-link-arrow">${versus ? 'VS' : '→'}</span>${badge(view.link, false, link.role)}<span>${escape(link.role)}</span>`;
+      : `<span class="adv-link-arrow">${versus ? 'VS' : '→'}</span>${badge(view.link, false, link.name)}<span>${escape(link.name)}</span>`;
     const relation = RELATIONS[view.card.relation] ? `<span class="adv-relation">${RELATIONS[view.card.relation]}</span>` : '';
     let body;
     let actions;
     if (local && !isEvent && !revealed) {
-      body = `<p class="adv-privacy-hint">请把手机交给 <strong>${escape(actor.role)}</strong>，由本人翻开私密卡。</p>`;
-      actions = button('reveal', '我是' + escape(actor.role) + '，查看') + skipBtn;
+      body = `<p class="adv-privacy-hint">请把手机交给 <strong>${escape(actor.name)}</strong>，由本人翻开私密卡。</p>`;
+      actions = button('reveal', '我是' + escape(actor.name) + '，查看') + skipBtn;
     } else {
       const completeBtn = mine ? button('complete', isEvent ? '完成并投票' : '完成') : '';
       const show = view.card.relation === 'show' ? ' 表演结束后全场投票助推一人。' : '';
       const others = local && !isEvent ? [view.link, ...(view.card.also || [])].filter((i, k, all) => i != null && all.indexOf(i) === k) : [];
-      const decline = others.length ? `<div class="adv-declines">${others.map(i => `<button type="button" class="secondary" data-action="decline" data-seat="${i}">${escape(view.players[i].role)}婉拒</button>`).join('')}</div>` : '';
+      const decline = others.length ? `<div class="adv-declines">${others.map(i => `<button type="button" class="secondary" data-action="decline" data-seat="${i}">${escape(view.players[i].name)}婉拒</button>`).join('')}</div>` : '';
       body = `<blockquote class="adv-task-card">${escape(view.card.text)}</blockquote><p class="adv-stake">${stakeText()}${show}</p>${decline}`;
       actions = completeBtn + (mine ? button('redrawTask', '换一题', false, true) : '') + skipBtn;
     }
     return modal(view.tile || view.card.type, typeLabel, `<div class="adv-modal-actor">
-          ${badge(view.currentPlayer, true, actor.role)}<span>${escape(actor.role)}</span>${pair}${relation}
+          ${badge(view.currentPlayer, true, actor.name)}<span>${escape(actor.name)}</span>${pair}${relation}
         </div>${body}<div class="adv-modal-actions">${actions}</div>`);
   }
 
   function renderAlly() {
     const actor = view.players[view.currentPlayer];
     const picks = view.choice.options.map(o => chipButton('choose', o.id, `data-option="${o.id}"`)).join('');
-    return modal('结盟', '结盟', `<div class="adv-modal-actor">${badge(view.currentPlayer, true, actor.role)}<span>${escape(actor.role)} 选一位盟友</span></div>
+    return modal('结盟', '结盟', `<div class="adv-modal-actor">${badge(view.currentPlayer, true, actor.name)}<span>${escape(actor.name)} 选一位盟友</span></div>
       <p class="adv-stake">${M.coins ? `结盟时双方各得 1 枚金币。三轮内一方完成任务另一方也得金币；合计 ${M.pair} 枚可结伴开库。` : '结盟时双方各 +1 格。之后两轮内，一方完成任务另一方跟着前进；踩到陷阱由盟友分担。'}</p>
       <div class="adv-picks">${picks}</div>`);
   }
@@ -760,7 +773,7 @@
     const picks = choice.options.map(o => o.id === 'pass'
       ? '<button type="button" class="adv-pick adv-pick-pass" data-action="choose" data-option="pass"><span>不换位，拿 2 分</span></button>'
       : chipButton('choose', o.id, `data-option="${o.id}"`, true)).join('');
-    return modal(view.tile, view.tile, `<div class="adv-modal-actor">${badge(view.currentPlayer, true, actor.role)}<span>${escape(actor.role)} · ${escape(choice.title)}</span></div>
+    return modal(view.tile, view.tile, `<div class="adv-modal-actor">${badge(view.currentPlayer, true, actor.name)}<span>${escape(actor.name)} · ${escape(choice.title)}</span></div>
       <p class="adv-stake">${escape(choice.text)}</p>
       <div class="adv-picks">${picks}</div>`);
   }
@@ -782,7 +795,7 @@
     const choice = view.choice;
     const picks = choice.options.map(o => `<button type="button" class="adv-pick adv-pick-opt" data-action="choose" data-option="${o.id}"><span>${escape(o.title)}</span><small class="adv-pick-note">${escape(o.hint || '')}</small></button>`).join('');
     const art = choice.purpose === 'wheel' ? `<div class="adv-wheel-box">${wheelArt(null)}</div>` : '';
-    return modal(view.tile, choice.purpose === 'face' ? '技能卡' : view.tile, `<div class="adv-modal-actor">${badge(view.currentPlayer, true, actor.role)}<span>${escape(actor.role)} · ${escape(choice.title)}</span></div>
+    return modal(view.tile, choice.purpose === 'face' ? '技能卡' : view.tile, `<div class="adv-modal-actor">${badge(view.currentPlayer, true, actor.name)}<span>${escape(actor.name)} · ${escape(choice.title)}</span></div>
       <p class="adv-stake">${escape(choice.text)}</p>${art}
       <div class="adv-picks${choice.purpose === 'box' ? ' is-boxes' : choice.purpose === 'face' ? ' is-faces' : ''}">${picks}</div>`);
   }
@@ -800,11 +813,11 @@
     const stake = M.mode === 'maze' ? '赢的人抢走 1 件秘宝；对方没有秘宝就停一轮。' : M.mode === 'clash' ? '赢的人 +2 格，输的人 −2 格。' : '赢的人 +2 格，输的人 −1 格。';
     const hands = can ? `<div class="adv-hands">${Object.entries(Adventure.HANDS).map(([k, v]) =>
       `<button type="button" class="adv-pick adv-hand" data-action="vote" data-target="${k}"><i>${HAND_ICONS[k]}</i><span>${v}</span></button>`).join('')}</div>`
-      : `<p class="adv-privacy-hint">${vote.mine ? '你已出拳，' : ''}等待${vote.pair.filter(i => !vote.voted.includes(i)).map(i => escape(view.players[i].role)).join('、')}出拳…</p>`;
+      : `<p class="adv-privacy-hint">${vote.mine ? '你已出拳，' : ''}等待${vote.pair.filter(i => !vote.voted.includes(i)).map(i => escape(view.players[i].name)).join('、')}出拳…</p>`;
     const close = room && seat === view.currentPlayer && vote.mine != null
       ? `<div class="adv-modal-actions adv-after">${button('close-vote', '提前结算', false, true)}</div>` : '';
-    const who = can ? `<p class="adv-privacy-hint">${local ? '请把手机交给 ' : ''}<strong>${escape(view.players[seat].role)}</strong>，暗中出拳。</p>` : '';
-    return modal('猜拳', '猜拳', `<div class="adv-modal-actor">${badge(a, true, view.players[a].role)}<span>${escape(view.players[a].role)}</span><span class="adv-link-arrow">VS</span>${badge(b, false, view.players[b].role)}<span>${escape(view.players[b].role)}</span></div>
+    const who = can ? `<p class="adv-privacy-hint">${local ? '请把手机交给 ' : ''}<strong>${escape(view.players[seat].name)}</strong>，暗中出拳。</p>` : '';
+    return modal('猜拳', '猜拳', `<div class="adv-modal-actor">${badge(a, true, view.players[a].name)}<span>${escape(view.players[a].name)}</span><span class="adv-link-arrow">VS</span>${badge(b, false, view.players[b].name)}<span>${escape(view.players[b].name)}</span></div>
       <p class="adv-stake">${stake}</p>${who}${hands}${close}`);
   }
 
@@ -817,7 +830,7 @@
     const pending = vote.voted.length;
     const title = duet ? '双人默契' : vote.kind === 'boost' ? '投票 · 助推' : '投票 · 拦截';
     const canVote = seat >= 0 && vote.mine == null;
-    const voter = canVote ? `<div class="adv-modal-actor">${badge(seat, true, view.players[seat].role)}<span>${escape(view.players[seat].role)} ${duet ? '暗选' : '投票'}</span><small class="adv-count">${pending}/${total}</small></div>`
+    const voter = canVote ? `<div class="adv-modal-actor">${badge(seat, true, view.players[seat].name)}<span>${escape(view.players[seat].name)} ${duet ? '暗选' : '投票'}</span><small class="adv-count">${pending}/${total}</small></div>`
       : `<p class="adv-privacy-hint">已收到 ${pending}/${total} 票，等待其他人…</p>`;
     let body;
     if (duet) {
@@ -979,6 +992,12 @@
   }
 
   freeze.onclick = () => view.roomFrozen ? send('common:unfreeze') : move(view.frozenBy === null ? 'freeze' : 'resume');
+  root.oninput = ({ target }) => {
+    if (view.phase !== 'lobby' || target.dataset.nameSeat == null) return;
+    const index = Number(target.dataset.nameSeat);
+    if (local) nameDrafts[index] = target.value;
+    else if (index === seat) roomDraft = target.value;
+  };
   root.onchange = event => {
     if (event.target.id === 'count') {
       const v = event.target.value;
@@ -1008,7 +1027,8 @@
     if (!action || target.disabled) return;
     if (action === 'setup') {
       local._mode = activeMode;
-      Adventure.initGame(local, targetCount, activeMode, playDraft);
+      const names = Adventure.seatsFor(targetCount, playDraft).map(([role], i) => draftName(i, role));
+      Adventure.initGame(local, targetCount, activeMode, playDraft, names);
       return updateLocal();
     }
     if (action === 'pick-map') {
@@ -1016,6 +1036,7 @@
       return render();
     }
     if (action === 'replay' && local) {
+      nameDrafts.length = 0;
       Object.assign(local, Adventure.createState(), {
         level: null,
         currentPlayer: 0,
@@ -1045,6 +1066,11 @@
       return render();
     }
     if (action === 'remove') return send('kick_player', { playerIndex: Number(target.dataset.seat) });
+    if (room && view.phase === 'lobby' && ['rename', 'ready', 'start'].includes(action) && roomDraft !== null) {
+      send('common:set_nickname', { nickname: PartyMode.cleanPlayerName(roomDraft) });
+      roomDraft = null;
+    }
+    if (action === 'rename') return;
     if (action === 'ready') return send('player_ready');
     if (room && action === 'start' && !PartyUI.begin('正在开局')) return;
     if (action === 'start') return send('start_game');
@@ -1133,6 +1159,7 @@
         return;
       }
       if (msg.type === 'room_joined') {
+        roomDraft = null;
         joined = true;
         hasJoinedOnce = true;
         if (typeof PartyMode !== 'undefined' && PartyMode.isValid(msg.mode)) {
@@ -1142,6 +1169,7 @@
       }
       if (Number.isInteger(msg.playerIndex) && ['room_joined', 'player_index_updated'].includes(msg.type)) {
         seat = msg.playerIndex;
+        if (msg.type === 'player_index_updated' && view?.phase === 'lobby') render();
       }
       if (msg.players) roster = msg.players;
       if (msg.spectators) spectators = msg.spectators.length;

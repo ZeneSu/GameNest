@@ -15,18 +15,18 @@ const Adventure = (() => {
   const MODES = {
     couple: {
       name: '情侣', count: 2, seats: [['星辰', 'lead', 1, null, 1], ['月亮', 'echo', 0, null, 0]],
-      blurb: '一对情侣同场竞速。星辰主动出击，月亮热情回应，从调情一路升温到亲密无间。',
-      rules: '星辰和月亮是一对情侣。星辰抽主动型任务，月亮抽回应型任务。在双圈竞速、时空穿越和幸运转盘上停到对方所在的格子，会把对方挤退 1 格。',
+      blurb: '一对情侣同场竞速。1 号主动出击，2 号热情回应，从调情一路升温到亲密无间。',
+      rules: '1 号和2 号是一对情侣。1 号抽主动型任务，2 号抽回应型任务。在双圈竞速、时空穿越和幸运转盘上停到对方所在的格子，会把对方挤退 1 格。',
     },
     trio: {
       name: '情侣+单', count: 3, seats: [['娇妻', 'wife', 1, 2, 2], ['绿帽夫', 'cuck', 0, null, 0], ['单男', 'bull', null, 0, 0]],
-      blurb: '1 号是娇妻，2 号是绿帽夫，3 号是单男。娇妻和单男亲密同行，绿帽夫在一旁观战，伺机撞破他们。',
-      rules: '娇妻和单男是一队，一人获胜两人同胜。两人的任务大多彼此互动，绿帽夫在旁观看或打下手。绿帽夫独自作战，掷骰和完成任务都有加成。在双圈竞速、时空穿越和幸运转盘上，绿帽夫和另外两人停在同一格就比骰子，输的一方退 3 格。并驾齐驱中，两位男士完成挑战或抢先闯关都能拿到王座碎片，碎片多的一方在终局加冕。',
+      blurb: '1 号和3 号亲密同行，2 号在一旁观战，伺机撞破他们。',
+      rules: '1 号和3 号是一队，一人获胜两人同胜。两人的任务大多彼此互动，2 号在旁观看或打下手。2 号独自作战，掷骰和完成任务都有加成。在双圈竞速、时空穿越和幸运转盘上，2 号和另外两人停在同一格就比骰子，输的一方退 3 格。并驾齐驱中，两位男士完成挑战或抢先闯关都能拿到王座碎片，碎片多的一方在终局加冕。',
     },
     quad: {
       name: '2对情侣', count: 4, seats: [['红夫', 'husband', 2, 2, 3], ['蓝夫', 'husband', 3, 3, 2], ['红妻', 'spouse', 0, 0, 1], ['蓝妻', 'spouse', 1, 1, 0]],
       blurb: '1、3 号是红队夫妻，2、4 号是蓝队夫妻。两对夫妻各自组队竞速，任务却要和对方的伴侣交换着完成。',
-      rules: '红夫和红妻一队，蓝夫和蓝妻一队，一人获胜队友同胜。红夫的交换搭档是蓝妻，蓝夫的交换搭档是红妻，大多数任务都和交换搭档完成。停在结盟格会和交换搭档来一轮换伴互动。最先走过半程的人获得一次快车特权。',
+      rules: '1 号和3 号一队，2 号和4 号一队，一人获胜队友同胜。1 号的交换搭档是4 号，2 号的交换搭档是3 号，大多数任务都和交换搭档完成。停在结盟格会和交换搭档来一轮换伴互动。最先走过半程的人获得一次快车特权。',
     },
     party: {
       name: '聚会玩法', min: 3, max: 8,
@@ -67,7 +67,7 @@ const Adventure = (() => {
     return def.seats;
   }
 
-  function initGame(state, count, mode = state._mode || state._options?.mode || 'swap', play = state._options?.play) {
+  function initGame(state, count, mode = state._mode || state._options?.mode || 'swap', play = state._options?.play, names = []) {
     const seats = seatsFor(count, play);
     Object.assign(state, {
       _mode: mode, play: modeFor(count, play), map: DEFAULT_MAP,
@@ -75,7 +75,8 @@ const Adventure = (() => {
       card: null, winner: null, partner: null, die: null, lastDie: null, rolls: 0, boosted: false, helper: null, notice: '', revision: state.revision + 1,
       link: null, tile: null, choice: null, vote: null, voteCount: 0, trail: [], turn: 0, caught: null,
       again: false, swapped: false, showing: false, pairWith: null, halfway: null, gates: [], wheel: null, teams: false, stakes: {}, first: null, prize: null, winners: null,
-      players: seats.map(([role, kind, lover, mate, pal]) => ({
+      players: seats.map(([role, kind, lover, mate, pal], i) => ({
+        name: modeLib.cleanPlayerName(names[i]) || role,
         role, kind, lover, mate, pal, shards: 0, position: 0, score: 0, ally: null, allyLeft: 0, agreed: false, coins: 0, marks: 0, distance: 0, home: 0, bounced: false,
         shield: 0, stun: 0, demon: false, tries: 0, relics: [], from: 0, team: null, landed: false, bond: 0, hearts: 0, rush: 0,
       }))
@@ -165,7 +166,7 @@ const Adventure = (() => {
   }
 
   function name(state, seat) {
-    return state.players[seat].role;
+    return state.players[seat].name;
   }
 
   function allied(state, a, b) {
@@ -274,7 +275,7 @@ const Adventure = (() => {
 
   const PRIZES = {
     couple: ['今晚的亲密安排由你做主', '请对方为你按摩五分钟', '由你挑选今晚的第一个姿势', '对方要满足你一个小愿望'],
-    trio: ['今晚的主角由赢家决定', '赢家可以指定下一轮谁陪娇妻', '赢家获得一次指定亲密任务的机会', '赢家可以决定今晚的收尾方式'],
+    trio: ['今晚的主角由赢家决定', '赢家可以指定下一轮谁陪{1号}', '赢家获得一次指定亲密任务的机会', '赢家可以决定今晚的收尾方式'],
     quad: ['赢家成为今晚的指令长', '指令长可以给另一对指定一个任务', '指令长决定接下来谁和谁搭档', '指令长可以挑选今晚的收尾玩法'],
     party: ['今晚的主角由你担任', '指定一人陪你喝一杯', '指定一人给你按摩一分钟', '由你决定下一轮的玩法'],
   };
@@ -282,10 +283,10 @@ const Adventure = (() => {
   function finish(state, seat, partner = null) {
     state.phase = 'finished';
     const prizes = PRIZES[state.play] || PRIZES.couple;
-    state.prize = prizes[(state.turn + seat + (state.rolls || 0)) % prizes.length];
+    state.prize = prizes[(state.turn + seat + (state.rolls || 0)) % prizes.length].replace('{1号}', () => name(state, 0));
     if (state.play === 'trio' && M.mode === 'lanes') {
       const [, cuck, bull] = state.players;
-      if (cuck.shards !== bull.shards) state.prize = (cuck.shards > bull.shards ? cuck.role : bull.role) + '凭王座碎片加冕 · ' + state.prize;
+      if (cuck.shards !== bull.shards) state.prize = (cuck.shards > bull.shards ? cuck.name : bull.name) + '凭王座碎片加冕 · ' + state.prize;
     }
     state.winner = seat;
     const mate = state.players[seat].mate;
@@ -411,7 +412,7 @@ const Adventure = (() => {
     if (done.ally != null && !again) {
       done.allyLeft -= 1;
       if (done.allyLeft <= 0) {
-        state.notice += ' · ' + done.role + '的同盟到期';
+        state.notice += ' · ' + done.name + '的同盟到期';
         breakAlly(state, state.currentPlayer);
       }
     }
@@ -428,7 +429,7 @@ const Adventure = (() => {
     state.step = 'roll';
     state.turn += 1;
     if (again) {
-      state.notice += ' · ' + done.role + '再掷一次';
+      state.notice += ' · ' + done.name + '再掷一次';
       return;
     }
     const n = state.players.length;
@@ -436,7 +437,7 @@ const Adventure = (() => {
     for (let i = 0; i < n && state.players[state.currentPlayer].stun > 0; i++) {
       const stuck = state.players[state.currentPlayer];
       stuck.stun -= 1;
-      state.notice += ' · ' + stuck.role + '停一轮';
+      state.notice += ' · ' + stuck.name + '停一轮';
       state.currentPlayer = (state.currentPlayer + 1) % n;
     }
   }
@@ -451,8 +452,8 @@ const Adventure = (() => {
 
   function arrive(state, seat) {
     const p = state.players[seat];
-    if (M.mode === 'clash') return teamWin(state, seat, p.role + ' 攻进了对方大本营');
-    if (M.mode === 'escape') return teamWin(state, seat, p.role + ' 逃出了出口');
+    if (M.mode === 'clash') return teamWin(state, seat, p.name + ' 攻进了对方大本营');
+    if (M.mode === 'escape') return teamWin(state, seat, p.name + ' 逃出了出口');
     if (state.teams) {
       const mate = mateOf(state, seat);
       const down = matesOf(state, seat).filter(i => state.players[i].landed).length;
@@ -463,12 +464,12 @@ const Adventure = (() => {
         const foe = leaderOf(state, seat);
         shift(state, foe, -1);
         state.players[foe].score -= 1;
-        state.notice = p.role + ' 先到塔台 · 之后掷骰推' + name(state, mate) + '，' + name(state, foe) + ' −1 格';
+        state.notice = p.name + ' 先到塔台 · 之后掷骰推' + name(state, mate) + '，' + name(state, foe) + ' −1 格';
         return next(state);
       }
-      return teamWin(state, seat, p.role + (matesOf(state, seat).length ? ' 和队友一起抵达塔台' : ' 独自抵达塔台'));
+      return teamWin(state, seat, p.name + (matesOf(state, seat).length ? ' 和队友一起抵达塔台' : ' 独自抵达塔台'));
     }
-    state.notice = p.role + ' 抵达王冠终点';
+    state.notice = p.name + ' 抵达王冠终点';
     return finish(state, seat);
   }
 
@@ -561,7 +562,7 @@ const Adventure = (() => {
             options: open.map((w, i) => ({ id: 'w' + i, to: w, landing: w, title: headingName(here, cellAt(w)), hint: routeHint(player, w) })),
           };
           state.step = 'choice';
-          state.notice = player.role + ' 来到路口 · 还剩 ' + steps + ' 步';
+          state.notice = player.name + ' 来到路口 · 还剩 ' + steps + ' 步';
           return;
         }
         to = open[0];
@@ -571,7 +572,7 @@ const Adventure = (() => {
           state.choice = { kind: 'route', remaining: steps, options };
           state.step = 'choice';
           const where = M.homes ? '回到自家入口' : here.vaultDoor ? '来到宝库门' : '来到岔路口';
-          state.notice = player.role + ' ' + where + ' · 还剩 ' + steps + ' 步';
+          state.notice = player.name + ' ' + where + ' · 还剩 ' + steps + ' 步';
           return;
         }
         to = ahead(player, here.id);
@@ -581,7 +582,7 @@ const Adventure = (() => {
       if (to === M.goal && !back) {
         if (steps === 0 || !exactFor(player)) {
           state.trail.push(to);
-          state.notice = player.role + ' 掷出 ' + state.die + ' · 抵达王冠终点';
+          state.notice = player.name + ' 掷出 ' + state.die + ' · 抵达王冠终点';
           if (state.teams) return arrive(state, seat);
           return finish(state, seat);
         }
@@ -606,7 +607,7 @@ const Adventure = (() => {
           state.found = (state.found || 0) + 1;
         }
         if (player.relics.length >= M.need && M.towers.includes(to)) {
-          state.notice = player.role + ' 带着 ' + M.need + ' 件秘宝登上王座';
+          state.notice = player.name + ' 带着 ' + M.need + ' 件秘宝登上王座';
           return finish(state, seat);
         }
       }
@@ -673,19 +674,19 @@ const Adventure = (() => {
       state.tile = '盲盒';
       state.choice = { kind: 'pick', purpose: 'face', title: '定骰', text: '选一个点数直接前进。', options: [1, 2, 3, 4, 5, 6].map(n => ({ id: 'f' + n, title: n + ' 点', hint: cellAt(previewLanding(n, player.position ? cellAt(player.position).next : 1, player.position, false))?.type || '' })) };
       state.step = 'choice';
-      state.notice = player.role + ' 使用定骰';
+      state.notice = player.name + ' 使用定骰';
       return;
     }
     if (item === 'frost') {
       stun(state, foe);
-      state.notice = player.role + ' 冰封了' + name(state, foe);
+      state.notice = player.name + ' 冰封了' + name(state, foe);
       if (state.warded != null) { state.notice += ' · 被护符挡下'; state.warded = null; }
       return;
     }
     if (item === 'double') {
       player.double = true;
       state.players[foe].score -= 1;
-      state.notice = player.role + ' 下次任务奖励翻倍 · ' + name(state, foe) + ' −1 分';
+      state.notice = player.name + ' 下次任务奖励翻倍 · ' + name(state, foe) + ' −1 分';
       return;
     }
     roll(state, player, { dash: true }, random);
@@ -748,11 +749,11 @@ const Adventure = (() => {
     }
     if (player.kind === 'cuck' && !state.teams && !M.coins && M.mode !== 'maze') {
       steps += 1;
-      state.pace += ' · 绿帽夫 +1 步';
+      state.pace += ' · ' + player.name + ' +1 步';
     }
     if (player.kind === 'cuck' && M.mode === 'escape') {
       steps += 1;
-      state.pace += ' · 绿帽夫追击 +1 步';
+      state.pace += ' · ' + player.name + '追击 +1 步';
     }
     if (state.teams && n % 2 === 1 && M.mode !== 'escape') {
       const mine = matesOf(state, seat).length + 1;
@@ -784,13 +785,13 @@ const Adventure = (() => {
         m.position = M.pads[m.home];
         m.distance = 0;
         m.tries = 0;
-        state.notice = player.role + ' 掷出 ' + state.die + ' · 把' + m.role + '送上天';
+        state.notice = player.name + ' 掷出 ' + state.die + ' · 把' + m.name + '送上天';
       } else if (onLoop(m.position) && m.distance >= M.loop / 2) {
         m.position = M.runway;
-        state.notice = player.role + ' 掷出 ' + state.die + ' · 把' + m.role + '拉上跑道';
+        state.notice = player.name + ' 掷出 ' + state.die + ' · 把' + m.name + '拉上跑道';
       } else {
         shift(state, mate, push);
-        state.notice = player.role + ' 掷出 ' + state.die + ' · 推' + m.role + ' +' + push + ' 格';
+        state.notice = player.name + ' 掷出 ' + state.die + ' · 推' + m.name + ' +' + push + ' 格';
       }
       const foe = leaderOf(state, seat);
       state.players[foe].score -= 1;
@@ -803,7 +804,7 @@ const Adventure = (() => {
         const foe = leaderOf(state, seat);
         state.players[foe].score -= 1;
         player.score += 1;
-        state.notice = player.role + ' 掷出 ' + state.die + ' · 机库待命，下次必飞 · ' + name(state, foe) + ' −1 分';
+        state.notice = player.name + ' 掷出 ' + state.die + ' · 机库待命，下次必飞 · ' + name(state, foe) + ' −1 分';
         return endTurn(state);
       }
       player.tries = 0;
@@ -811,7 +812,7 @@ const Adventure = (() => {
     if (M.mode === 'realm' && cellAt(player.position)?.type === '渡劫') {
       state.tile = '渡劫';
       state.link = nearestRival(state, seat, true);
-      state.notice = player.role + ' 再次挑战天劫';
+      state.notice = player.name + ' 再次挑战天劫';
       return tribulation(state, random);
     }
     walk(state, steps, random);
@@ -872,18 +873,24 @@ const Adventure = (() => {
         })
       : pool[random(pool.length)];
     const target = state.players[state.link];
+    const cardNames = state.players.map((p, i) =>
+      state.players.some((other, j) => j !== i && other.name === p.name) ? p.name + '（' + (i + 1) + ' 号）' : p.name);
     const also = [];
     const fill = (token, seat) => {
       if (!card.text.includes(token) || seat == null) return '';
       if (seat !== state.currentPlayer && seat !== state.link) also.push(seat);
-      return name(state, seat);
+      return cardNames[seat];
     };
     const third = state.play === 'trio' ? [0, 1, 2].find(i => i !== state.currentPlayer && i !== state.link) : null;
-    const text = card.text.replaceAll('{角色}', player.role).replaceAll('{对象}', target.role)
-      .replaceAll('{对方伴侣}', fill('{对方伴侣}', target.lover)).replaceAll('{伴侣}', fill('{伴侣}', player.lover))
-      .replaceAll('{旁观}', fill('{旁观}', third)).replaceAll('{换伴}', fill('{换伴}', player.pal))
-      .replaceAll('{对方换伴}', fill('{对方换伴}', target.pal))
-      .replaceAll('{搭档}', fill('{搭档}', state.pairWith));
+    const labels = {
+      角色: cardNames[state.currentPlayer], 对象: cardNames[state.link],
+      对方伴侣: fill('{对方伴侣}', target.lover), 伴侣: fill('{伴侣}', player.lover),
+      旁观: fill('{旁观}', third), 换伴: fill('{换伴}', player.pal),
+      对方换伴: fill('{对方换伴}', target.pal), 搭档: fill('{搭档}', state.pairWith),
+      '1号': cardNames[0], '2号': cardNames[1], '3号': cardNames[2],
+    };
+    // Substitute once so a nickname containing a placeholder stays literal.
+    const text = card.text.replace(/\{([^{}]+)\}/g, (token, key) => labels[key] ?? token);
     state.card = { ...card, text, relation: bond, ...(also.length ? { also } : {}) };
     state.choice = null;
     state.step = 'card';
@@ -927,7 +934,7 @@ const Adventure = (() => {
       const rival = nearestRival(state, seat, true);
       player.score += 2;
       state.players[rival].score -= 1;
-      state.notice = player.role + ' 没有换位 · +2 分，' + name(state, rival) + ' −1 分';
+      state.notice = player.name + ' 没有换位 · +2 分，' + name(state, rival) + ' −1 分';
       return endTurn(state);
     }
     const link = state.players[target];
@@ -937,24 +944,24 @@ const Adventure = (() => {
       hurt(state, target, 2);
       shift(state, seat, 1);
       player.score += 1;
-      state.notice = player.role + ' 干扰' + link.role + ' · 对方 −2 格，自己 +1 格';
+      state.notice = player.name + ' 干扰' + link.name + ' · 对方 −2 格，自己 +1 格';
       return endTurn(state);
     }
     if (purpose === 'pairup') {
       const rest = others(state, seat).filter(i => i !== target);
       state.pairWith = rest[random(rest.length)];
-      state.notice = player.role + ' 把' + link.role + '和' + name(state, state.pairWith) + '配成一对';
+      state.notice = player.name + ' 把' + link.name + '和' + name(state, state.pairWith) + '配成一对';
       return drawCard(state, '挑战', random);
     }
     if (purpose === 'meet' || purpose === 'raid') {
-      state.notice = player.role + ' · ' + state.tile + (purpose === 'meet' ? ' · 约上 ' : ' · 盯上 ') + link.role;
+      state.notice = player.name + ' · ' + state.tile + (purpose === 'meet' ? ' · 约上 ' : ' · 盯上 ') + link.name;
       return drawCard(state, CARD_FOR[state.tile], random);
     }
     if (purpose === 'duel-dice') return diceDuel(state, target, random);
     if (purpose === 'stun') {
       stun(state, target);
       player.score += 1;
-      state.notice = player.role + ' 定住了' + link.role;
+      state.notice = player.name + ' 定住了' + link.name;
       return endTurn(state);
     }
     if (purpose === 'bond') {
@@ -971,11 +978,11 @@ const Adventure = (() => {
       player.score += 1;
       link.score += 1;
       state.trail.push(up);
-      state.notice = player.role + ' 与 ' + link.role + ' 结为道侣 · 双双升入' + M.stages[stage + 1].name;
+      state.notice = player.name + ' 与 ' + link.name + ' 结为道侣 · 双双升入' + M.stages[stage + 1].name;
       return endTurn(state);
     }
     if (purpose === 'chase' || purpose === 'call' || purpose === 'duel') {
-      state.notice = player.role + ' · ' + state.tile + (purpose === 'call' ? ' · 点了 ' : ' · 盯上 ') + link.role;
+      state.notice = player.name + ' · ' + state.tile + (purpose === 'call' ? ' · 点了 ' : ' · 盯上 ') + link.name;
       return drawCard(state, CARD_FOR[state.tile], random);
     }
     if (purpose === 'portal') {
@@ -986,21 +993,21 @@ const Adventure = (() => {
       shift(state, target, ahead ? 2 : -2);
       player.score += ahead ? 1 : 0;
       link.score += ahead ? 1 : -1;
-      state.notice = player.role + ' 穿过 ' + cell.portalKey + ' 门' + (ahead ? ' · 带' + link.role + ' +2 格' : ' · 拽' + link.role + ' −2 格');
+      state.notice = player.name + ' 穿过 ' + cell.portalKey + ' 门' + (ahead ? ' · 带' + link.name + ' +2 格' : ' · 拽' + link.name + ' −2 格');
       return endTurn(state);
     }
     if (purpose === 'swap') {
       if (!link.position) {
         shift(state, seat, 1);
         link.score += 1;
-        state.notice = link.role + ' 还在起点 · ' + player.role + ' +1 格';
+        state.notice = link.name + ' 还在起点 · ' + player.name + ' +1 格';
         return endTurn(state);
       }
       [player.position, link.position] = [link.position, player.position];
       player.from = link.from = 0;
       player.score += 1;
       link.score -= 1;
-      state.notice = player.role + ' 与 ' + link.role + ' 互换位置';
+      state.notice = player.name + ' 与 ' + link.name + ' 互换位置';
       return endTurn(state);
     }
   }
@@ -1045,7 +1052,7 @@ const Adventure = (() => {
     }
     state.tile = type;
     const hostile = HOSTILE.has(type);
-    let lead = player.role + ' 掷出 ' + state.die + (state.boosted ? ' 借力 ' + name(state, state.helper) + ' +1 步' : '') + (state.bounced ? ' · 超出弹回' : '') + (state.ambush != null ? ' · 伏击' + name(state, state.ambush) + ' −3 格' : '') + ' · ' + type;
+    let lead = player.name + ' 掷出 ' + state.die + (state.boosted ? ' 借力 ' + name(state, state.helper) + ' +1 步' : '') + (state.bounced ? ' · 超出弹回' : '') + (state.ambush != null ? ' · 伏击' + name(state, state.ambush) + ' −3 格' : '') + ' · ' + type;
     let fixed = false;
     if (state.found) lead += ' · 收下 ' + state.found + ' 件秘宝';
     if (state.paid) lead += ' · 过起点 +1 金币';
@@ -1077,7 +1084,7 @@ const Adventure = (() => {
       state.tile = type;
       state.link = state.caught;
       fixed = true;
-      lead = player.role + ' 掷出 ' + state.die + (state.boosted ? ' 借力 ' + name(state, state.helper) + ' +1 步' : '') + ' · 揪住了' + name(state, state.caught);
+      lead = player.name + ' 掷出 ' + state.die + (state.boosted ? ' 借力 ' + name(state, state.helper) + ' +1 步' : '') + ' · 揪住了' + name(state, state.caught);
     } else if (bumped != null && (type === '换位' || type === '传送' || (type === '陷阱' && allied(state, seat, bumped)))) {
       state.link = bumped;
       fixed = true;
@@ -1142,7 +1149,7 @@ const Adventure = (() => {
       const l = state.players[state.link];
       l.score += 1;
       player.score += 1;
-      state.notice += ' · 绕满一圈，自动进入跑道 · ' + l.role + ' +1 分';
+      state.notice += ' · 绕满一圈，自动进入跑道 · ' + l.name + ' +1 分';
       return endTurn(state);
     }
     if (SPECIAL.has(type)) return special(state, type, cell, random);
@@ -1195,7 +1202,7 @@ const Adventure = (() => {
       coins(state, seat, 2);
       coins(state, state.link, 1);
       player.score += 1;
-      state.notice += ' · 得 2 金币，分给' + link.role + ' 1 枚';
+      state.notice += ' · 得 2 金币，分给' + link.name + ' 1 枚';
       if (state.stakes[cell.id] == null) {
         return offer(state, 'stake', '要押注吗', '在这格押 1 枚金币。下一位停在这里的对手要付你 2 枚。', [
           { id: 'keep', title: '收好金币', hint: '不押注' },
@@ -1205,23 +1212,23 @@ const Adventure = (() => {
     } else if (type === '捷径') {
       shift(state, seat, 2);
       shift(state, state.link, 1);
-      state.notice += ' · 自己 +2 格，带上' + link.role + ' +1 格';
+      state.notice += ' · 自己 +2 格，带上' + link.name + ' +1 格';
     } else if (type === '陷阱') {
       if (M.coins) {
         const taken = steal(state, seat, state.link, 1);
         shift(state, seat, -1);
         if (!taken) { player.score -= 1; link.score += 1; }
-        state.notice += taken ? ' · 掉了 1 金币给' + link.role : ' · 自己 −1 格 −1 分';
+        state.notice += taken ? ' · 掉了 1 金币给' + link.name : ' · 自己 −1 格 −1 分';
       } else {
         const loss = cell.ring === 'inner' ? 3 : 2;
         if (allied(state, seat, state.link)) {
           shift(state, seat, -(loss - 1));
           link.score -= 1;
-          state.notice += ' · 盟友' + link.role + '替你分担，自己 −' + (loss - 1) + ' 格，盟友 −1 分';
+          state.notice += ' · 盟友' + link.name + '替你分担，自己 −' + (loss - 1) + ' 格，盟友 −1 分';
         } else {
           shift(state, seat, -loss);
           shift(state, state.link, -1);
-          state.notice += ' · 自己 −' + loss + ' 格，连累' + link.role + ' −1 格';
+          state.notice += ' · 自己 −' + loss + ' 格，连累' + link.name + ' −1 格';
         }
       }
     }
@@ -1233,7 +1240,7 @@ const Adventure = (() => {
 
   function leadOf(state, type) {
     const p = state.players[state.currentPlayer];
-    return p.role + ' 掷出 ' + state.die + (state.boosted ? ' 借力 ' + name(state, state.helper) + ' +1 步' : '') + (state.pace || '') + ' · ' + type;
+    return p.name + ' 掷出 ' + state.die + (state.boosted ? ' 借力 ' + name(state, state.helper) + ' +1 步' : '') + (state.pace || '') + ' · ' + type;
   }
 
   // Handles the encounters that replace the cell's own effect on the newer maps.
@@ -1268,13 +1275,13 @@ const Adventure = (() => {
     while (pos && state.players.some((q, i) => i !== victim && q.position === pos)) pos = cellAt(pos).prev;
     if (v.shield > 0) {
       v.shield -= 1;
-      state.pace = (state.pace || '') + ' · ' + v.role + '的护符挡住了顶撞';
+      state.pace = (state.pace || '') + ' · ' + v.name + '的护符挡住了顶撞';
       return;
     }
     v.position = pos;
     v.way = 0;
     v.score -= 2;
-    state.pace = (state.pace || '') + ' · 把' + v.role + '顶退';
+    state.pace = (state.pace || '') + ' · 把' + v.name + '顶退';
   }
 
   function offer(state, purpose, title, text, options) {
@@ -1340,16 +1347,16 @@ const Adventure = (() => {
         shift(state, h, 2);
         state.players[h].score += 1;
         runner.score -= 1;
-        state.notice += ' · ' + name(state, h) + ' 扑近 2 格，' + runner.role + ' −1 分';
+        state.notice += ' · ' + name(state, h) + ' 扑近 2 格，' + runner.name + ' −1 分';
       } else if (player.team === 0) {
         player.shield = 1;
         player.score += 1;
         link.score -= 2;
-        state.notice += ' · 藏了起来，得到护符 · ' + link.role + ' −2 分';
+        state.notice += ' · 藏了起来，得到护符 · ' + link.name + ' −2 分';
       } else {
         hurt(state, seat, 2);
         runner.score += 1;
-        state.notice += ' · 迷路 −2 格，' + runner.role + ' +1 分';
+        state.notice += ' · 迷路 −2 格，' + runner.name + ' +1 分';
       }
       return endTurn(state);
     }
@@ -1359,12 +1366,12 @@ const Adventure = (() => {
       player.way = face >= 4 ? cell.fork : cell.next;
       player.score += face >= 4 ? 1 : -1;
       link.score += 2;
-      state.notice += ' · 再掷出 ' + face + '，下次走' + (face >= 4 ? '近路' : '大路') + ' · ' + link.role + ' +2 分';
+      state.notice += ' · 再掷出 ' + face + '，下次走' + (face >= 4 ? '近路' : '大路') + ' · ' + link.name + ' +2 分';
       return endTurn(state);
     }
     if (type === '雷区') {
-      return offer(state, 'mine', '踩中雷区', '自己扛下这颗雷，或者完成挑战把它甩给' + link.role + '。', [
-        { id: 'toss', title: '甩给' + link.role, hint: '完成后对方退 3 格' },
+      return offer(state, 'mine', '踩中雷区', '自己扛下这颗雷，或者完成挑战把它甩给' + link.name + '。', [
+        { id: 'toss', title: '甩给' + link.name, hint: '完成后对方退 3 格' },
         { id: 'take', title: '自己扛下', hint: '自己退 2 格' },
       ]);
     }
@@ -1377,12 +1384,12 @@ const Adventure = (() => {
         player.coins = total - half;
         r.coins = half;
         r.score -= 1;
-        state.notice += ' · 和' + r.role + '平分金币';
+        state.notice += ' · 和' + r.name + '平分金币';
       } else {
         coins(state, seat, 1);
         coins(state, state.link, 1);
         link.score += 1;
-        state.notice += ' · 和' + link.role + '各得 1 金币';
+        state.notice += ' · 和' + link.name + '各得 1 金币';
       }
       player.score += 1;
       return endTurn(state);
@@ -1391,7 +1398,7 @@ const Adventure = (() => {
       player.rush = 3;
       player.score += 1;
       link.score += 1;
-      state.notice += ' · 下次多走 3 步，' + link.role + ' +1 分';
+      state.notice += ' · 下次多走 3 步，' + link.name + ' +1 分';
       return endTurn(state);
     }
     if (type === '飞跃') {
@@ -1401,7 +1408,7 @@ const Adventure = (() => {
       ]);
     }
     if (type === '撞机') {
-      return offer(state, 'crash', '撞上' + link.role, '完成挑战卡后，由你决定怎么处置' + link.role + '。', [
+      return offer(state, 'crash', '撞上' + link.name, '完成挑战卡后，由你决定怎么处置' + link.name + '。', [
         { id: 'hangar', title: '打回机库', hint: '对方重新起飞' },
         { id: 'bump', title: '撞退 2 格', hint: '你 +2 分' },
       ]);
@@ -1414,7 +1421,7 @@ const Adventure = (() => {
         shift(state, seat, 2);
         shift(state, state.link, 1);
         link.score += 1;
-        state.notice += ' · 灵气充沛 +2 格，' + link.role + ' +1 格';
+        state.notice += ' · 灵气充沛 +2 格，' + link.name + ' +1 格';
         return endTurn(state);
       }
       return askTarget(state, 'bond', here, '与谁结缘', '结为道侣后，两人一起升入下一境，渡劫时也更容易过关。', random);
@@ -1438,7 +1445,7 @@ const Adventure = (() => {
       player.shield = 1;
       player.score += 1;
       link.score += 1;
-      state.notice += ' · 得到护符，' + link.role + ' 沾光 +1 分';
+      state.notice += ' · 得到护符，' + link.name + ' 沾光 +1 分';
       return endTurn(state);
     }
     if (type === '定身') return askTarget(state, 'stun', foes, '定住谁', '选中的人下一轮不能行动，并 −1 分。', random);
@@ -1446,7 +1453,7 @@ const Adventure = (() => {
       state.again = true;
       link.score += 1;
       player.score += 1;
-      state.notice += ' · ' + link.role + ' +1 分';
+      state.notice += ' · ' + link.name + ' +1 分';
       return endTurn(state);
     }
     if (type === '云梯') {
@@ -1474,7 +1481,7 @@ const Adventure = (() => {
       shift(state, state.link, 1);
       link.score += 1;
       state.again = true;
-      state.notice += ' · 卷入幻境，' + link.role + ' +1 格';
+      state.notice += ' · 卷入幻境，' + link.name + ' +1 格';
       return endTurn(state);
     }
   }
@@ -1502,7 +1509,7 @@ const Adventure = (() => {
     const win = BEATS[x] === y ? a : b;
     const lose = win === a ? b : a;
     const W = state.players[win], L = state.players[lose];
-    const head = W.role + '出' + HANDS[ballots[win]] + '赢了' + L.role + '的' + HANDS[ballots[lose]];
+    const head = W.name + '出' + HANDS[ballots[win]] + '赢了' + L.name + '的' + HANDS[ballots[lose]];
     W.score += 2;
     if (M.mode === 'maze') {
       if (L.shield > 0) {
@@ -1517,7 +1524,7 @@ const Adventure = (() => {
         state.notice = head + ' · 抢走 1 件秘宝';
       } else {
         stun(state, lose);
-        state.notice = head + ' · ' + L.role + '被定住';
+        state.notice = head + ' · ' + L.name + '被定住';
       }
     } else if (M.mode === 'clash') {
       shift(state, win, 2);
@@ -1543,7 +1550,7 @@ const Adventure = (() => {
     if (caught) {
       W.score += 2;
       hurt(state, lose, 3);
-      state.notice = '撞破现场 · ' + a.role + ' ' + x + ' 点对 ' + b.role + ' ' + y + ' 点 · ' + L.role + '退 3 格';
+      state.notice = '撞破现场 · ' + a.name + ' ' + x + ' 点对 ' + b.name + ' ' + y + ' 点 · ' + L.name + '退 3 格';
       return endTurn(state);
     }
     W.score += 2;
@@ -1551,10 +1558,10 @@ const Adventure = (() => {
     shift(state, win, 2);
     shift(state, lose, -2);
     let tail = '';
-    if (W.demon) { W.demon = false; tail = ' · ' + W.role + '恢复清醒'; }
-    else if (L.demon) { L.demon = false; tail = ' · ' + L.role + '被打醒'; }
-    else if (L.ally != null) { breakAlly(state, lose); tail = ' · 拆散了' + L.role + '的道侣'; }
-    state.notice = a.role + ' ' + x + ' 点对 ' + b.role + ' ' + y + ' 点 · ' + W.role + '胜 +2 格，' + L.role + ' −2 格' + tail;
+    if (W.demon) { W.demon = false; tail = ' · ' + W.name + '恢复清醒'; }
+    else if (L.demon) { L.demon = false; tail = ' · ' + L.name + '被打醒'; }
+    else if (L.ally != null) { breakAlly(state, lose); tail = ' · 拆散了' + L.name + '的道侣'; }
+    state.notice = a.name + ' ' + x + ' 点对 ' + b.name + ' ' + y + ' 点 · ' + W.name + '胜 +2 格，' + L.name + ' −2 格' + tail;
     endTurn(state);
   }
 
@@ -1591,13 +1598,13 @@ const Adventure = (() => {
       const foe = leaderOf(state, seat);
       if (how !== 'aid' || foe !== helper) state.players[foe].score -= 1;
       if (stage === M.stages.length - 1) {
-        state.notice = p.role + ' 掷出 ' + face + ' · 渡过飞升天劫';
+        state.notice = p.name + ' 掷出 ' + face + ' · 渡过飞升天劫';
         return finish(state, seat);
       }
       const up = M.stages[Math.min(M.stages.length - 1, stage + (state.players.length > 5 ? 2 : 1))];
       p.position = up.start;
       state.trail.push(p.position);
-      state.notice = p.role + ' 掷出 ' + face + ' · 渡劫成功，进入' + up.name + (how === 'aid' && foe === helper ? ' · ' + name(state, helper) + '护法 +2 分' : ' · ' + name(state, foe) + ' −1 分');
+      state.notice = p.name + ' 掷出 ' + face + ' · 渡劫成功，进入' + up.name + (how === 'aid' && foe === helper ? ' · ' + name(state, helper) + '护法 +2 分' : ' · ' + name(state, foe) + ' −1 分');
       return endTurn(state);
     }
     breakAlly(state, seat);
@@ -1606,7 +1613,7 @@ const Adventure = (() => {
     p.score -= 1;
     const watcher = nearestRival(state, seat, true);
     state.players[watcher].score += 1;
-    state.notice = p.role + ' 掷出 ' + face + ' · 渡劫失败，退回' + S.name + '起点并入魔 · ' + name(state, watcher) + ' +1 分';
+    state.notice = p.name + ' 掷出 ' + face + ' · 渡劫失败，退回' + S.name + '起点并入魔 · ' + name(state, watcher) + ' +1 分';
     endTurn(state);
   }
 
@@ -1618,7 +1625,7 @@ const Adventure = (() => {
     state.wheel = idx;
     const foe = leaderOf(state, seat);
     const friend = friendOf(state, seat) ?? nearestRival(state, seat);
-    const head = p.role + ' 转到「' + label + '」';
+    const head = p.name + ' 转到「' + label + '」';
     if (M.mode === 'maze' && ['wind', 'share', 'flip', 'raid'].includes(id)) {
       const o = state.players[foe];
       if (id === 'wind') {
@@ -1631,13 +1638,13 @@ const Adventure = (() => {
         [p.position, o.position] = [o.position, p.position];
         p.from = o.from = 0;
         o.score -= 1; p.score += 1;
-        state.notice = head + ' · 和' + o.role + '互换位置';
+        state.notice = head + ' · 和' + o.name + '互换位置';
       } else if (o.relics.length && !o.shield) {
         p.relics.push(o.relics.pop()); o.score -= 1;
-        state.notice = head + ' · 抢走' + o.role + ' 1 件秘宝';
+        state.notice = head + ' · 抢走' + o.name + ' 1 件秘宝';
       } else {
         o.score -= 2; p.score += 2;
-        state.notice = head + ' · +2 分，' + o.role + ' −2 分';
+        state.notice = head + ' · +2 分，' + o.name + ' −2 分';
       }
       return endTurn(state);
     }
@@ -1654,10 +1661,10 @@ const Adventure = (() => {
         [p.position, o.position] = [o.position, p.position];
         [p.distance, o.distance] = [o.distance, p.distance];
         o.score -= 1;
-        state.notice = head + ' · 和' + o.role + '互换位置';
+        state.notice = head + ' · 和' + o.name + '互换位置';
       } else {
         hurt(state, foe, 2); shift(state, seat, 1);
-        state.notice = head + ' · +1 格，' + o.role + ' −2 格';
+        state.notice = head + ' · +1 格，' + o.name + ' −2 格';
       }
     } else if (id === 'raid') {
       hurt(state, foe, 2); shift(state, seat, 2); p.score += 1;
@@ -1680,16 +1687,16 @@ const Adventure = (() => {
     const k = random(4);
     if (k === 0) {
       shift(state, seat, 3); shift(state, linkSeat, 2); l.score += 1;
-      state.notice = p.role + ' 开出双人礼 · +3 格，' + l.role + ' +2 格';
+      state.notice = p.name + ' 开出双人礼 · +3 格，' + l.name + ' +2 格';
     } else if (k === 1) {
       p.shield = 1; p.score += 2; l.score += 1;
-      state.notice = p.role + ' 开出护符 · +2 分，' + l.role + ' +1 分';
+      state.notice = p.name + ' 开出护符 · +2 分，' + l.name + ' +1 分';
     } else if (k === 2) {
       state.again = true; l.score -= 2; p.score += 1;
-      state.notice = p.role + ' 开出加时 · ' + l.role + ' −2 分';
+      state.notice = p.name + ' 开出加时 · ' + l.name + ' −2 分';
     } else {
       hurt(state, seat, 2); l.score += 1;
-      state.notice = p.role + ' 开出惊吓 · −2 格，' + l.role + ' +1 分';
+      state.notice = p.name + ' 开出惊吓 · −2 格，' + l.name + ' +1 分';
     }
     endTurn(state);
   }
@@ -1707,7 +1714,7 @@ const Adventure = (() => {
           return drawCard(state, '挑战', random);
         }
         shift(state, seat, 1); shift(state, state.link, 1); link.score += 1;
-        state.notice = p.role + ' 继续绕场 · 和' + link.role + '各 +1 格';
+        state.notice = p.name + ' 继续绕场 · 和' + link.name + '各 +1 格';
         return endTurn(state);
       case 'crash':
         state.crash = option.id;
@@ -1726,7 +1733,7 @@ const Adventure = (() => {
         if (option.id === 'toss') { state.tile = '雷区'; return drawCard(state, '挑战', random); }
         hurt(state, seat, 2);
         link.score += 1;
-        state.notice = p.role + ' 扛下雷区 −2 格 · ' + link.role + ' +1 分';
+        state.notice = p.name + ' 扛下雷区 −2 格 · ' + link.name + ' +1 分';
         return endTurn(state);
       case 'wheel': return spinWheel(state, random);
       case 'box': return openBox(state, random);
@@ -1767,11 +1774,11 @@ const Adventure = (() => {
     if (M.coins) {
       coins(state, seat, 1);
       coins(state, target, 1);
-      state.notice = a.role + ' 与 ' + b.role + ' 结成同盟 · 各得 1 金币';
+      state.notice = a.name + ' 与 ' + b.name + ' 结成同盟 · 各得 1 金币';
     } else {
       shift(state, seat, 1);
       shift(state, target, 1);
-      state.notice = a.role + ' 与 ' + b.role + ' 结成同盟 · 各 +1 格';
+      state.notice = a.name + ' 与 ' + b.name + ' 结成同盟 · 各 +1 格';
     }
     endTurn(state);
   }
@@ -1848,19 +1855,19 @@ const Adventure = (() => {
       const taken = steal(state, linkSeat, seat, want);
       coins(state, seat, 1);
       link.score -= 1;
-      state.notice = player.role + (taken ? ' 抢走' + link.role + ' ' + taken + ' 金币' : ' 得 1 金币 · ' + link.role + ' −1 分');
+      state.notice = player.name + (taken ? ' 抢走' + link.name + ' ' + taken + ' 金币' : ' 得 1 金币 · ' + link.name + ' −1 分');
     } else {
       coins(state, seat, 1);
       coins(state, linkSeat, 1);
       link.score += 1;
-      state.notice = player.role + ' 与' + link.role + ' 各得 1 金币';
+      state.notice = player.name + ' 与' + link.name + ' 各得 1 金币';
     }
     if (player.ally != null && player.ally !== linkSeat) {
       coins(state, player.ally, 1);
       state.notice += ' · 盟友' + name(state, player.ally) + ' +1';
     } else if (player.kind === 'cuck') {
       coins(state, seat, 3);
-      state.notice += ' · 绿帽夫加成 +3';
+      state.notice += ' · ' + player.name + '加成 +3';
     }
     endTurn(state);
   }
@@ -1882,13 +1889,13 @@ const Adventure = (() => {
     const friend = allied(state, seat, linkSeat);
     if (!completed && by !== seat) {
       player.score += 1;
-      state.notice = name(state, by) + ' 婉拒了这张卡 · ' + player.role + ' +1 分';
+      state.notice = name(state, by) + ' 婉拒了这张卡 · ' + player.name + ' +1 分';
       return endTurn(state);
     }
     if (!completed) {
       player.score -= 1;
       link.score += 1;
-      state.notice = player.role + ' 跳过 −1 分 · ' + link.role + ' +1 分';
+      state.notice = player.name + ' 跳过 −1 分 · ' + link.name + ' +1 分';
       return endTurn(state);
     }
     if (state.card?.relation === 'show') state.showing = true;
@@ -1898,7 +1905,7 @@ const Adventure = (() => {
       state.players[mate].score += 1;
       if (M.coins) { coins(state, seat, 2); coins(state, mate, 1); }
       else { shift(state, seat, 1 + inner); shift(state, mate, 1); }
-      state.notice = player.role + ' 和' + link.role + '换伴成功 · 自己 +' + (M.coins ? '2 金币' : (1 + inner) + ' 格') + '，' + name(state, mate) + ' +1';
+      state.notice = player.name + ' 和' + link.name + '换伴成功 · 自己 +' + (M.coins ? '2 金币' : (1 + inner) + ' 格') + '，' + name(state, mate) + ' +1';
       return endTurn(state);
     }
     if (pairWith != null && tile === '结盟') {
@@ -1906,7 +1913,7 @@ const Adventure = (() => {
       player.score += 2; link.score += 1; mate.score += 1;
       if (M.coins) { coins(state, seat, 2); coins(state, linkSeat, 1); coins(state, pairWith, 1); }
       else { shift(state, seat, 1 + inner); shift(state, linkSeat, 1); shift(state, pairWith, 1); }
-      state.notice = player.role + ' 配对成功 · 自己 +' + (M.coins ? '2 金币' : (1 + inner) + ' 格') + '，' + link.role + '和' + mate.role + ' 各 +1';
+      state.notice = player.name + ' 配对成功 · 自己 +' + (M.coins ? '2 金币' : (1 + inner) + ' 格') + '，' + link.name + '和' + mate.name + ' 各 +1';
       return endTurn(state);
     }
     if (M.coins) return resolveCoins(state);
@@ -1914,14 +1921,14 @@ const Adventure = (() => {
     if (tile === '相会') {
       player.score += 2; link.score += 1;
       shift(state, seat, 1); shift(state, linkSeat, 1);
-      state.notice = player.role + ' 与' + link.role + '相会 · 各 +1 格';
+      state.notice = player.name + ' 与' + link.name + '相会 · 各 +1 格';
       return endTurn(state);
     }
     if (tile === '突袭' || tile === '雷区') {
       player.score += 2;
       hurt(state, linkSeat, 3);
       shift(state, seat, 1);
-      state.notice = player.role + (tile === '突袭' ? ' 突袭' : ' 把雷甩给') + link.role + ' · 对方 −3 格，自己 +1 格';
+      state.notice = player.name + (tile === '突袭' ? ' 突袭' : ' 把雷甩给') + link.name + ' · 对方 −3 格，自己 +1 格';
       return endTurn(state);
     }
     if (M.mode === 'escape') {
@@ -1931,16 +1938,16 @@ const Adventure = (() => {
           link.shield -= 1;
           link.score += 1;
           shift(state, linkSeat, 2);
-          state.notice = link.role + ' 借护符脱身 +2 格';
+          state.notice = link.name + ' 借护符脱身 +2 格';
           return endTurn(state);
         }
         const left = link.hearts - 1;
         for (const r of runnersOf(state)) state.players[r].hearts = left;
         player.marks += 1;
         link.score -= 1;
-        if (link.hearts <= 0) return teamWin(state, seat, player.role + ' 夺走了' + link.role + '最后一颗红心');
+        if (link.hearts <= 0) return teamWin(state, seat, player.name + ' 夺走了' + link.name + '最后一颗红心');
         shift(state, linkSeat, 3);
-        state.notice = player.role + ' 夺走' + link.role + ' 1 颗红心 · 还剩 ' + link.hearts + ' 颗，' + link.role + '挣脱 +3 格';
+        state.notice = player.name + ' 夺走' + link.name + ' 1 颗红心 · 还剩 ' + link.hearts + ' 颗，' + link.name + '挣脱 +3 格';
         return endTurn(state);
       }
       const gain = 1 + inner;
@@ -1948,13 +1955,13 @@ const Adventure = (() => {
       if (friend) {
         shift(state, linkSeat, 1);
         link.score += 1;
-        state.notice = player.role + ' 完成 +' + gain + ' 格 · 带' + link.role + ' +1 格';
+        state.notice = player.name + ' 完成 +' + gain + ' 格 · 带' + link.name + ' +1 格';
       } else if (HOSTILE.has(tile)) {
         hurt(state, linkSeat, 1);
-        state.notice = player.role + ' 完成 +' + gain + ' 格 · ' + link.role + ' −1 格';
+        state.notice = player.name + ' 完成 +' + gain + ' 格 · ' + link.name + ' −1 格';
       } else {
         link.score += 1;
-        state.notice = player.role + ' 完成 +' + gain + ' 格 · ' + link.role + ' +1 分';
+        state.notice = player.name + ' 完成 +' + gain + ' 格 · ' + link.name + ' +1 分';
       }
       return endTurn(state);
     }
@@ -1967,7 +1974,7 @@ const Adventure = (() => {
       player.score += 2;
       shift(state, linkSeat, 1);
       link.score += 1;
-      state.notice = player.role + ' 飞跃上跑道 · ' + link.role + ' +1 格';
+      state.notice = player.name + ' 飞跃上跑道 · ' + link.name + ' +1 格';
       return endTurn(state);
     }
     if (tile === '撞机') {
@@ -1977,10 +1984,10 @@ const Adventure = (() => {
         link.distance = 0;
         link.tries = 0;
         link.score -= 1;
-        state.notice = player.role + ' 把' + link.role + '打回机库';
+        state.notice = player.name + ' 把' + link.name + '打回机库';
       } else {
         hurt(state, linkSeat, 2);
-        state.notice = player.role + ' 撞退' + link.role + ' 2 格';
+        state.notice = player.name + ' 撞退' + link.name + ' 2 格';
       }
       return endTurn(state);
     }
@@ -1991,7 +1998,7 @@ const Adventure = (() => {
       player.score += 2;
       shift(state, linkSeat, 1);
       link.score += 1;
-      state.notice = player.role + ' 登上云梯 ' + cell.portalKey + ' · ' + link.role + ' +1 格';
+      state.notice = player.name + ' 登上云梯 ' + cell.portalKey + ' · ' + link.name + ' +1 格';
       return endTurn(state);
     }
     if (tile === '心魔') {
@@ -1999,11 +2006,11 @@ const Adventure = (() => {
       if (state.hex === 'pass-hex') {
         hurt(state, linkSeat, 3);
         link.demon = false;
-        state.notice = player.role + ' 把心魔转嫁给' + link.role + ' · 对方 −3 格';
+        state.notice = player.name + ' 把心魔转嫁给' + link.name + ' · 对方 −3 格';
       } else {
         shift(state, seat, 2);
         link.score += 1;
-        state.notice = player.role + ' 化解心魔 +2 格 · ' + link.role + ' +1 分';
+        state.notice = player.name + ' 化解心魔 +2 格 · ' + link.name + ' +1 分';
       }
       return endTurn(state);
     }
@@ -2018,7 +2025,7 @@ const Adventure = (() => {
         const spare = M.relics.find(r => !player.relics.includes(r));
         if (spare != null) { player.relics.push(spare); tail = ' · 换得 1 件秘宝'; }
       }
-      state.notice = player.role + ' 完成任务' + (tail || ' · 攒 1 枚宝印') + ' · ' + link.role + (HOSTILE.has(tile) && !friend ? ' −1 分' : ' +1 分');
+      state.notice = player.name + ' 完成任务' + (tail || ' · 攒 1 枚宝印') + ' · ' + link.name + (HOSTILE.has(tile) && !friend ? ' −1 分' : ' +1 分');
       return endTurn(state);
     }
 
@@ -2027,7 +2034,7 @@ const Adventure = (() => {
       player.score += 2;
       link.score += 1;
       shift(state, seat, gain);
-      state.notice = player.role + ' 完成 +' + gain + ' 格 · ' + link.role + ' +1 分';
+      state.notice = player.name + ' 完成 +' + gain + ' 格 · ' + link.name + ' +1 分';
       return endTurn(state);
     }
     if (player.double) { inner += 2; player.double = false; }
@@ -2042,7 +2049,7 @@ const Adventure = (() => {
       link.score -= 1;
       shift(state, linkSeat, -2);
       shift(state, seat, 1);
-      state.notice = player.role + ' 抓住' + link.role + ' · 猎印 +1，对方退 2 格';
+      state.notice = player.name + ' 抓住' + link.name + ' · 猎印 +1，对方退 2 格';
       if (player.ally != null && player.ally !== linkSeat) shift(state, player.ally, 1);
       return endTurn(state);
     }
@@ -2052,10 +2059,10 @@ const Adventure = (() => {
       shift(state, seat, gain);
       if (friend) {
         shift(state, linkSeat, 1);
-        state.notice = player.role + ' 完成 +' + gain + ' 格 · 盟友' + link.role + ' +1 格';
+        state.notice = player.name + ' 完成 +' + gain + ' 格 · 盟友' + link.name + ' +1 格';
       } else {
         shift(state, linkSeat, -1);
-        state.notice = player.role + ' 完成 +' + gain + ' 格 · ' + link.role + ' −1 格';
+        state.notice = player.name + ' 完成 +' + gain + ' 格 · ' + link.name + ' −1 格';
       }
     } else if (tile === '追击') {
       const gain = 2 + inner;
@@ -2063,27 +2070,27 @@ const Adventure = (() => {
       if (friend) {
         player.score += 2;
         shift(state, linkSeat, 1);
-        state.notice = player.role + ' 追击完成 +' + gain + ' 格 · 盟友' + link.role + ' +1 格';
+        state.notice = player.name + ' 追击完成 +' + gain + ' 格 · 盟友' + link.name + ' +1 格';
       } else {
         player.score += 2;
         link.score -= 1;
         if (M.homes) player.marks += 1;
         shift(state, linkSeat, -2);
-        state.notice = player.role + ' 追上 ' + link.role + ' · 自己 +' + gain + ' 格，对方 −2 格 −1 分';
+        state.notice = player.name + ' 追上 ' + link.name + ' · 自己 +' + gain + ' 格，对方 −2 格 −1 分';
       }
     } else if (!friend && state.players.length > 2 && state.play !== 'party') {
       const gain = 1 + inner;
       player.score += 2;
       link.score += 1;
       shift(state, seat, gain);
-      state.notice = player.role + ' 完成 +' + gain + ' 格 · ' + link.role + ' +1 分';
+      state.notice = player.name + ' 完成 +' + gain + ' 格 · ' + link.name + ' +1 分';
     } else {
       const gain = 1 + inner;
       player.score += 2;
       link.score += 1;
       shift(state, seat, gain);
       shift(state, linkSeat, 1);
-      state.notice = player.role + ' 完成 +' + gain + ' 格 · ' + link.role + ' 同进 +1 格';
+      state.notice = player.name + ' 完成 +' + gain + ' 格 · ' + link.name + ' 同进 +1 格';
     }
     const helper = player.ally ?? (state.players.length > 2 && player.mate != null && allied(state, seat, player.mate) ? player.mate : null);
     if (helper != null && helper !== linkSeat) {
@@ -2130,7 +2137,7 @@ const Adventure = (() => {
     if (option.id === 'solo' || option.id === 'pair') {
       const partner = option.id === 'pair' ? vaultMate(state, seat) : null;
       state.trail.push(M.goal);
-      state.notice = partner == null ? player.role + ' 打开宝库' : player.role + ' 与 ' + name(state, partner) + ' 联手打开宝库';
+      state.notice = partner == null ? player.name + ' 打开宝库' : player.name + ' 与 ' + name(state, partner) + ' 联手打开宝库';
       return finish(state, seat, partner);
     }
     let steps = choice.remaining;
@@ -2212,7 +2219,7 @@ const Adventure = (() => {
 
   return {
     createState, initGame, handleMove, expireVote, lowerLevel, playerView, cards, BOOST_COST, WHEEL, HANDS, ITEMS,
-    maps: mapLib.list, mapOf, DEFAULT_MAP, doorOpen, MODES, modeFor,
+    seatsFor, maps: mapLib.list, mapOf, DEFAULT_MAP, doorOpen, MODES, modeFor,
     rewardOf: state => { bind(state); return rewardOf(state); },
     allied: (state, a, b) => { bind(state); return allied(state, a, b); },
     track: base.cells.map(cell => cell.type), board: base.cells, GOAL: base.goal,
