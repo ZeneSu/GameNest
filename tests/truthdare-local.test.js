@@ -8,9 +8,9 @@ const renderer = fs.readFileSync(require.resolve('../public/js/renderers/truthda
 
 async function load(localStorage, mode = 'swap') {
   const consent = { textContent: '18+ · 请先确认全员意愿，任何题目均可跳过。' };
-  const restart = {};
+  const restart = {}, pause = {}, back = { href: '/' }, dialogs = [], navigations = [];
   const elements = {
-    '#count': { value: '5', add() {} }, '#level': { value: 'heavy' },
+    '#count': { value: mode === 'couple' ? '2' : '5', add() {} }, '#level': { value: 'heavy' },
     button: {}, h2: {}, p: {}
   };
   const root = {
@@ -37,13 +37,17 @@ async function load(localStorage, mode = 'swap') {
       partyLimits: { truthdare: { minPlayers: 2, maxPlayers: 10 } },
       addEventListener(type, listener) { root[type] = listener; }
     },
-    document: { getElementById: id => id === 'restart' ? restart : id === 'truthdareConsent' ? consent : root },
-    PartyMode: { readMode: () => mode },
-    PartyUI: { avatar: () => '', notice: assert.fail },
+    document: {
+      getElementById: id => ({ restart, tdFreeze: pause, truthdareConsent: consent, turn: root })[id],
+      querySelector: () => back,
+    },
+    location: { assign(url) { navigations.push(url); } },
+    PartyMode: { readMode: () => mode, coupleRoleLabel: i => '玩家' + String.fromCharCode(65+i), withMode: (url, mode) => url + '?mode=' + mode },
+    PartyUI: { avatar: () => '', notice: assert.fail, dialog(title, content, confirm) { dialogs.push({ title, content, confirm }); } },
     fetch: async () => ({ ok: true, json: async () => prompts })
   });
   await new Promise(resolve => setImmediate(resolve));
-  return { root, elements, restart, consent };
+  return { root, elements, restart, pause, back, dialogs, navigations, consent };
 }
 
 test('five-player challenge restores handoff, choice, 2-card pick, prompt and history until restart', async () => {
@@ -92,6 +96,9 @@ test('five-player challenge restores handoff, choice, 2-card pick, prompt and hi
   assert.equal(saved.players, 5);
   assert.equal(saved.history[1].text, prompt);
   page.restart.onclick();
+  assert.equal(page.dialogs.length, 1);
+  assert.deepEqual(JSON.parse([...storage.values()][0]), saved, 'opening/cancelling restart preserves the game');
+  page.dialogs[0].confirm();
   assert.equal(storage.size, 0);
   other.root.storage({ key: 'truthdare.local.v1' });
   assert.match(other.root.html, /房间设置/);
@@ -107,4 +114,50 @@ test('情侣真心话设置与提示仅使用双方称谓；多人模式保持�
   const multi = await load(storage, 'swap');
   assert.match(multi.root.html, /房间设置/);
   assert.match(multi.consent.textContent, /全员/);
+});
+
+test('active same-screen restart/back confirm; paused pending choices survive reload and return', async () => {
+  for (const mode of ['couple', 'swap']) {
+    const storage = new Map();
+    const reload = () => load({
+      setItem: (key, value) => storage.set(key, value),
+      getItem: key => storage.get(key),
+      removeItem: key => storage.delete(key),
+    }, mode);
+    const saved = () => JSON.parse([...storage.values()][0]);
+    let page = await reload();
+    assert.equal(page.restart.hidden, true);
+    page.elements.button.onclick();
+    page.elements.button.onclick();
+    page.root.buttons[0].onclick();
+    const pending = saved().pendingChoices;
+    page.pause.onclick();
+    assert.match(page.root.html, /已暂停/);
+    assert.doesNotMatch(page.root.html, /data-pick=/);
+    assert.deepEqual(saved().pendingChoices, pending);
+    assert.deepEqual(saved().pause, { frozen: true, condition: 'explicit_resume' });
+    page = await reload();
+    assert.match(page.root.html, /已暂停/);
+    const beforeBack = saved();
+    let prevented = false;
+    page.back.onclick({ preventDefault() { prevented = true; } });
+    assert.ok(prevented);
+    assert.equal(page.navigations.length, 0);
+    assert.deepEqual(saved(), beforeBack);
+    page.dialogs.at(-1).confirm();
+    assert.deepEqual(page.navigations, ['/?mode=' + mode]);
+    assert.deepEqual(saved(), beforeBack);
+    page = await reload();
+    assert.match(page.root.html, /已暂停/);
+    page.pause.onclick();
+    assert.match(page.root.html, /二选一翻牌/);
+    assert.deepEqual(saved().pendingChoices, pending);
+    page.root.buttons[0].onclick();
+    assert.equal(saved().history[0].id, pending[0].id);
+    const beforeRestart = saved();
+    page.restart.onclick();
+    assert.deepEqual(saved(), beforeRestart);
+    page.dialogs.at(-1).confirm();
+    assert.equal(storage.size, 0);
+  }
 });

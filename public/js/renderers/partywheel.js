@@ -126,7 +126,10 @@
 
   function save() {
     try {
-      localStorage.setItem(saveKey, JSON.stringify({ count: roles.length, cap, state, skips: localSkips }));
+      localStorage.setItem(saveKey, JSON.stringify({
+        version: 1, mode: currentMode(), count: roles.length, cap, state, skips: localSkips, betDraft,
+        pause: frozen && state?.winner === null ? { frozen: true, condition: 'explicit_resume' } : null,
+      }));
     } catch {
       // Storage can be disabled in private browsing.
     }
@@ -165,7 +168,10 @@
     } catch {
       return setup();
     }
-    if (!(currentMode() === 'couple' ? [2] : [2, 3, 4]).includes(saved?.count)) return setup();
+    if (!saved || (saved.version !== undefined && saved.version !== 1) ||
+        (saved.mode !== undefined && saved.mode !== currentMode()) ||
+        (saved.state?._mode !== undefined && saved.state._mode !== currentMode()) ||
+        !(currentMode() === 'couple' ? [2] : [2, 3, 4]).includes(saved.count)) return setup();
     const legacyTiers = { mild: 'light', flirty: 'medium', spicy: 'heavy' };
     saved.cap = legacyTiers[saved.cap] ?? saved.cap;
     if (!PartyWheel.tiers.includes(saved.cap)) return setup();
@@ -174,18 +180,19 @@
     }
     roles = localRoles(saved.count);
     cap = saved.cap;
-    if (freshEntry || saved.state?.winner !== null || !validGame(saved.state, saved.skips, saved.count)) {
-      state = null;
-      localSkips = null;
-      if (freshEntry || saved.state?.winner !== null) save();
-      return setup();
-    }
+    if (freshEntry || !validGame(saved.state, saved.skips, saved.count)) return setup();
     state = saved.state;
     state.tier ??= state.task?.tier ?? PartyWheel.tiers[0];
     state.bags ??= {};
     localSkips = saved.skips;
-    document.getElementById('pwFreeze').hidden = false;
+    frozen = state.winner === null && saved.pause?.frozen === true && saved.pause.condition === 'explicit_resume';
+    const savedBet = saved.betDraft;
+    if (state.winner === null && !state.task && savedBet && (savedBet.target === 'none' || Object.hasOwn(PartyWheel.BET_GROUPS, savedBet.target)) &&
+        Number.isInteger(savedBet.stake) && savedBet.stake >= 1 && savedBet.stake <= PartyWheel.MAX_STAKE) {
+      betDraft = { target: savedBet.target, stake: savedBet.stake };
+    }
     draw(false);
+    if (frozen) document.getElementById('pwPaused').showModal();
   }
 
   function name(index) {
@@ -214,6 +221,9 @@
   function setup() {
     state = null;
     localSkips = null;
+    frozen = false;
+    seconds = 0;
+    betDraft = { target: 'none', stake: 1 };
     const selectedCount = roles?.length || (currentMode() === 'couple' ? 2 : 3);
     document.getElementById('pwFreeze').hidden = true;
     root.innerHTML = `<section class="ps-panel pw-panel">
@@ -322,12 +332,11 @@
     const selectedGroup = PartyWheel.BET_GROUPS?.[currentTarget];
     const targetBtns = `<button type="button" class="pw-bet-btn${currentTarget === 'none' ? ' is-active' : ''}" data-bet-target="none">不下注</button>` +
       groups.map(g => `<button type="button" class="pw-bet-btn${currentTarget === g.id ? ' is-active' : ''}" data-bet-target="${g.id}" ${chips <= 0 ? 'disabled' : ''}>${g.label} <em>${g.mult}x</em></button>`).join('');
-    const stakes = [1, 2, 3, 5].filter((v, idx) => idx === 0 || v <= (PartyWheel.MAX_STAKE ?? 5));
+    const stakes = [...[1, 2, 3].filter(v => v < maxStake), maxStake];
     const stakeBtns = currentTarget === 'none' || chips <= 0 ? '' :
       `<div class="pw-bet-row pw-stakes">${stakes.map(v => {
-        const disabled = v > chips;
-        const label = v === 5 ? `梭哈(${Math.min(5, chips)})` : `${v} 筹码`;
-        return `<button type="button" class="pw-bet-btn${currentStake === v ? ' is-active' : ''}" data-bet-stake="${v}" ${disabled ? 'disabled' : ''}>${label}</button>`;
+        const label = v === maxStake ? `梭哈(${maxStake})` : `${v} 筹码`;
+        return `<button type="button" class="pw-bet-btn${currentStake === v ? ' is-active' : ''}" data-bet-stake="${v}">${label}</button>`;
       }).join('')}</div>`;
     const summary = currentTarget === 'none'
       ? (chips <= 0 ? '筹码不足，完成任务可获得筹码。' : '稳妥模式：不押注，直接转动转盘。')
@@ -347,7 +356,9 @@
   function betResultsBanner() {
     const list = state.lastBetResults;
     if (!Array.isArray(list) || !list.length) return '';
-    return `<div class="pw-bet-results">${list.map(r => {
+    const original = deck.sectors[state.task?.originalSector]?.label;
+    const title = original ? `首次转盘落点：${escape(original)} · 下注结算` : '首次转盘下注结算';
+    return `<div class="pw-bet-results"><small>${title}（免费换题不重新结算）</small>${list.map(r => {
       if (r.voided) return `<small class="pw-bet-outcome">${name(r.seat)} 押注「${escape(r.label)}」无可抽题目，本次不扣筹码</small>`;
       const text = r.won
         ? `${name(r.seat)} 押中「${escape(r.label)}」${r.mult}x · +${r.delta} 筹码`
@@ -402,7 +413,7 @@
       : task?.special === 'transfer' && task.actor === currentPlayer
         ? `已取消互换，继续由 ${name(task.actor)} 执行。`
         : task?.special === 'chain' && state.bonus ? '本轮的加转机会已用完。' : effects[task?.special];
-    const taskText = task ? `<small>${selected.label} · ${tierNames[task.tier]}</small>
+    const taskText = task ? `<small>${task.redrawn ? '换题结果 · ' : ''}${selected.label} · ${tierNames[task.tier]}</small>
       <p>${escape(task.text)}</p>
       <small>执行者 ${name(task.actor)} · 搭档 ${name(task.partner)}</small>
       ${task.special ? `<small class="pw-effect">${effect}</small>` : ''}` :
@@ -424,6 +435,7 @@
       ${notice}${credit}</section>`;
     root.querySelectorAll('[data-bet-target]').forEach(button => {
       button.onclick = () => {
+        if (frozen) return;
         betDraft.target = button.dataset.betTarget;
         const maxStake = Math.min(PartyWheel.MAX_STAKE ?? 5, currentChips(betSeat()));
         if (betDraft.stake > maxStake && maxStake >= 1) betDraft.stake = maxStake;
@@ -432,6 +444,7 @@
     });
     root.querySelectorAll('[data-bet-stake]').forEach(button => {
       button.onclick = () => {
+        if (frozen) return;
         betDraft.stake = Number(button.dataset.betStake);
         draw(false);
       };
@@ -464,8 +477,10 @@
   function setFrozen(value) {
     if (value === frozen) return;
     frozen = value;
-    if (value) closeResult();
-    else if (state && deck) draw();
+    if (value) {
+      closeResult();
+      if (local && state) save();
+    } else if (state && deck) draw();
     root?.querySelector('.pw-panel')?.classList.toggle('pw-paused', frozen);
   }
 
@@ -496,6 +511,15 @@
   if (local) {
     const pause = document.getElementById('pwPaused');
     bindPartyFreeze(document.getElementById('pwFreeze'), pause, setFrozen);
+    const back = document.querySelector?.('nav a');
+    if (back) back.onclick = event => {
+      if (!state || state.winner !== null) return;
+      event.preventDefault();
+      PartyUI.dialog('返回大厅', '本局进度将保留，重新进入转盘可继续。确认返回大厅？', () => {
+        save();
+        location.href = back.href;
+      });
+    };
     load();
   } else {
     window.gameRenderers = window.gameRenderers || new Map();

@@ -77,7 +77,7 @@ test('lowering the cap cancels out-of-bounds tasks without changing the turn', (
   }
 });
 
-async function localPage(localStorage, random = () => 0.9) {
+async function localPage(localStorage, random = () => 0.9, options = {}) {
   const vm = require('node:vm');
   const fs = require('node:fs');
   const actions = ['spin', 'complete', 'confirm_swap'].map(action => ({ dataset: { action } }));
@@ -90,22 +90,23 @@ async function localPage(localStorage, random = () => 0.9) {
       return [];
     },
   };
-  const elements = { psLocal: root, psFreeze: {}, psPaused: { showModal() {} } };
+  const elements = { psLocal: root, psFreeze: {}, psPaused: { open: false, showModal() { this.open = true; } }, psLeavePaused: {} };
+  const listeners = {};
   const context = {
     localStorage,
     Math: Object.assign(Object.create(Math), { random }),
-    location: { pathname: '/peachslots.html', search: '' },
+    location: { pathname: '/peachslots.html', search: options.fresh ? '?fresh=1' : '', href: '/peachslots.html' },
     URLSearchParams,
     addEventListener() {},
-    document: { addEventListener() {}, getElementById: id => elements[id] },
+    document: { addEventListener(event, fn) { listeners[event] = fn; }, getElementById: id => elements[id] },
     fetch: async () => ({ json: () => deck }),
   };
   context.window = context;
-  for (const script of ['ui/avatar', 'party-ui', 'party-roles', 'peachslots', 'renderers/peachslots']) {
+  for (const script of ['ui/avatar', 'party-ui', 'party-roles', ...(options.withDeck ? ['party-deck'] : []), 'peachslots', 'renderers/peachslots']) {
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/' + script), 'utf8'), context);
   }
   await new Promise(resolve => setImmediate(resolve));
-  return { controls, elements, root, spinButton: actions[0], complete: actions[1] };
+  return { controls, elements, root, spinButton: actions[0], complete: actions[1], context, listeners };
 }
 
 test('same-device setup assigns roles and the single Freeze blocks play until resumed', async () => {
@@ -124,6 +125,8 @@ test('same-device setup assigns roles and the single Freeze blocks play until re
   elements.psFreeze.onclick();
   spinButton.onclick();
   assert.match(root.innerHTML, /转动三列/);
+  elements.psPaused.returnValue = 'resume';
+  elements.psPaused.open = false;
   elements.psPaused.onclose();
   spinButton.onclick();
   assert.match(root.innerHTML, /A1 → A2/);
@@ -170,7 +173,9 @@ test('local refresh restores the pending task and turn, restart keeps only setti
   }
   assert.match(resumed.root.innerHTML, /<h2>.*>A1<\/span><\/span> 获胜/);
   assert.doesNotMatch(resumed.root.innerHTML, /夫妻[AB]/);
-  resumed.controls['[data-again]'].onclick();
+  const completedReload = await localPage(storage);
+  assert.match(completedReload.root.innerHTML, /<h2>.*>A1<\/span><\/span> 获胜/);
+  completedReload.controls['[data-again]'].onclick();
   const setup = await localPage(storage);
   assert.equal(setup.controls['#psCount'].value, '4');
   assert.equal(setup.controls['#psCap'].value, 'heavy');
@@ -220,4 +225,52 @@ test('peach room follows selected seats and moves return between menu, result an
   room.syncGameActions();
   assert.equal(room.peachReturnLocation(), 'stage');
   assert.equal(box.style.display, '');
+});
+
+
+test('paused local reload keeps the exact task, score, deck history and turn until explicit resume; fresh is a separate reset', async () => {
+  const data = new Map();
+  const storage = { setItem: (k, v) => data.set(k, v), getItem: k => data.get(k), removeItem: k => data.delete(k) };
+  const first = await localPage(storage, () => 0.9, { withDeck: true });
+  first.controls['#psCount'].value = '4';
+  first.controls['#psCap'].value = 'heavy';
+  first.controls['#psCap'].onchange();
+  first.controls.button.onclick();
+  first.spinButton.onclick();
+  first.elements.psFreeze.onclick();
+  const key = 'peachslots.local.v1';
+  const saved = JSON.parse(data.get(key));
+  assert.equal(saved.version, 1);
+  assert.equal(saved.mode, 'swap');
+  assert.deepEqual(saved.pause, { frozen: true, condition: 'explicit_resume' });
+  assert.equal(saved.deckHistory.round, 1);
+  assert.equal(saved.deckHistory.buckets.length, 3);
+  const restored = await localPage(storage, () => 0.75, { withDeck: true });
+  assert.equal(restored.elements.psPaused.open, true);
+  assert.deepEqual(JSON.parse(data.get(key)), saved);
+  restored.complete.onclick();
+  assert.deepEqual(JSON.parse(data.get(key)), saved);
+  // Closing the pause dialog in any other way must not unfreeze the game.
+  restored.elements.psPaused.returnValue = '';
+  restored.elements.psPaused.open = false;
+  restored.elements.psPaused.onclose();
+  assert.equal(restored.elements.psPaused.open, true);
+  assert.deepEqual(JSON.parse(data.get(key)), saved);
+  restored.elements.psPaused.returnValue = 'resume';
+  restored.elements.psPaused.open = false;
+  restored.elements.psPaused.onclose();
+  restored.complete.onclick();
+  const completed = JSON.parse(data.get(key));
+  assert.equal(completed.pause, null);
+  assert.equal(completed.state.currentPlayer, 1);
+  assert.equal(completed.state.scores[0], 10);
+  restored.spinButton.onclick();
+  const next = JSON.parse(data.get(key));
+  assert.equal(next.deckHistory.round, 2);
+  assert.equal(next.state.currentPlayer, 1);
+  assert.equal(next.state.scores[0], 10);
+  const fresh = await localPage(storage, () => 0.9, { withDeck: true, fresh: true });
+  assert.match(fresh.root.innerHTML, /开始轮玩/);
+  assert.equal(JSON.parse(data.get(key)).state, null);
+  assert.equal(JSON.parse(data.get(key)).pause, null);
 });

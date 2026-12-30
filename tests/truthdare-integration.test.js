@@ -110,8 +110,11 @@ test('online controls lock on draw and keep the departed author in history', () 
   renderer.render({ ...state, currentCard: card, drawCount: 1 }, null, 0);
   assert.deepEqual(buttons.map(b => b.textContent), ['td_complete', 'td_skip']);
   window.gamePlayers.shift();
-  renderer.render({ ...state, currentPlayer: 1, _absentSeats: [0], history: [card] }, null, 1);
-  assert.equal(elements.tdTurn.textContent, 'td_wait_players');
+  renderer.render({ ...state, currentPlayer: 1, _absentSeats: [0], _rejoinableSeats: [0], history: [card] }, null, 1);
+  assert.equal(elements.tdTurn.textContent, 'td_wait_reconnect');
+  assert.ok(buttons.every(b => b.disabled));
+  renderer.render({ ...state, currentPlayer: 1, _absentSeats: [0], _rejoinableSeats: [], history: [card] }, null, 1);
+  assert.equal(elements.tdTurn.textContent, 'td_wait_insufficient');
   assert.ok(buttons.every(b => b.disabled));
   assert.match(elements.tdHistory.innerHTML, /小林/);
   assert.doesNotMatch(elements.tdHistory.innerHTML, /小叶/);

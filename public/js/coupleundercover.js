@@ -332,6 +332,7 @@ const CoupleUndercover = (() => {
       submitted, history, task, log, winner } = state;
     const view = { phase, roles, cap, revision, round, alive, departed, eliminated, descriptions, speaker,
       submitted, history, task, log, winner };
+    if (state.departedNames) view.departedNames = state.departedNames;
     if (winner !== -1 && Number.isInteger(seat) && !departed[seat] && table.assignments[seat]) view.myWord = table.assignments[seat].word;
     if (phase === 'over' && winner !== -1) {
       view.assignments = table.assignments.map((assignment, seat) => departed[seat] ? null : assignment);

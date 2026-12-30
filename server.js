@@ -914,6 +914,14 @@ function syncAbsentSeats(room) {
   for (const info of room.players.values()) if (!info.spectator && !info.disconnectedAt) here.add(info.index);
   s._absentSeats = [];
   for (let i = 0; i < (s._playerCount || 0); i++) if (!here.has(i)) s._absentSeats.push(i);
+  if (room.game === 'truthdare') {
+    const now = Date.now();
+    // New arrivals during play are spectators, not replacements. Only seats
+    // still reserved for their original player can restore a paused table.
+    s._rejoinableSeats = [...room.players.values()]
+      .filter(p => !p.spectator && s._absentSeats.includes(p.index) && p._disconnectUntil > now)
+      .map(p => p.index);
+  }
   return true;
 }
 
@@ -1699,6 +1707,12 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
     const hostLeft = room.hostWS === ws;
     if (!removeSeat(room, roomId, ws, info)) return;
     if (room.game === 'adventure' && wasRunning) room.common.frozenBy = null;
+    if (room.game === 'truthdare' && wasRunning &&
+        [...room.players.values()].filter(p => !p.spectator).length < gameRegistry.truthdare.minPlayers) {
+      // The table cannot resume after the final eligible peer's seat expires.
+      // Dismiss a stale whole-room pause dialog so the remaining host can return.
+      room.common.frozenBy = null;
+    }
     if (room.game === 'partyludo' && wasRunning) {
       // Keep an explicit freeze if a playable table remains; the existing
       // host-override rule still controls an absent pause owner.
@@ -1741,8 +1755,12 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
       if (room.game === 'pairquiz') room.state.light = common.effectiveCap(room) === 'light';
       if (room.game === 'mooncourt') gameMod.onPlayerLeft(room.state, info.index, gaveUp);
       else gameMod.onPlayerLeft(room.state, info.index);
-      // An insufficient-seat abort has no pending action to pause or resume.
-      if (undercoverTable && room.state.winner === -1) room.common.frozenBy = null;
+      if (undercoverTable) {
+        // The released seat is no longer in the roster. Keep only its last public
+        // nickname on this table for descriptions, results and reconnecting viewers.
+        (room.state.departedNames ??= {})[info.index] = info.name;
+        if (room.state.winner === -1) room.common.frozenBy = null;
+      }
     }
     const ludoClockChanged = syncPartyLudoClock(room);
     const skipped = room.phase === 'playing' && skipDisconnectedTurn(room);

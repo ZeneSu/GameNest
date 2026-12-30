@@ -265,6 +265,7 @@ function bootLobbyEnv(mode = 'couple', restoreUnpublished = false, storedMode = 
   const fakeClearTimeout = id => { timers.delete(id); };
 
   const store = new Map(storedMode ? [[PartyMode.STORAGE_KEY, storedMode]] : []);
+  const session = new Map();
   let currentUrl = '';
   const defaultModeSrc = fs.readFileSync(path.join(rootDir, 'public/js/party-mode.js'), 'utf8');
   const modeSrc = restoreUnpublished ? defaultModeSrc.replace('const SHOW_UNPUBLISHED_LOBBY_GAMES = false;', 'const SHOW_UNPUBLISHED_LOBBY_GAMES = true;') : defaultModeSrc;
@@ -294,7 +295,7 @@ function bootLobbyEnv(mode = 'couple', restoreUnpublished = false, storedMode = 
     location: { pathname: '/', search: mode === null ? '' : '?mode=' + mode, hash: '', protocol: 'http:', host: '127.0.0.1:3000' },
     history: { state: null, replaceState(_state, _title, url) { if (url) currentUrl = url; } },
     localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
-    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    sessionStorage: { getItem: key => session.get(key) ?? null, setItem: (key, value) => session.set(key, String(value)), removeItem: key => session.delete(key) },
     fetch: () => Promise.resolve({ json: () => Promise.resolve({ rooms: [] }) }),
     requestAnimationFrame: fn => fn(),
     setTimeout: fakeSetTimeout,
@@ -327,6 +328,7 @@ function bootLobbyEnv(mode = 'couple', restoreUnpublished = false, storedMode = 
     getMode: () => sandbox.document.documentElement.dataset.partyMode,
     getStoredMode: () => store.get(PartyMode.STORAGE_KEY),
     getCurrentUrl: () => currentUrl,
+    session,
   };
 }
 
@@ -556,4 +558,30 @@ test('plain homepage and mode=multi reach the published multiplayer lobby even w
   const restored = bootLobbyEnv('multi', true, 'couple');
   assert.equal(restored.getMode(), 'swap');
   assert.equal((restored.gameGrid.innerHTML.match(/class="party-card /g) || []).length, 20);
+});
+
+
+test('the four resumable same-screen games keep ordinary grid and featured re-entry, while other links remain explicitly fresh', () => {
+  const resumed = ['desireauction', 'peachslots', 'partywheel', 'truthdare'];
+  for (const mode of ['couple', 'swap']) {
+    const lobby = bootLobbyEnv(mode);
+    const links = lobby.gameGrid.querySelectorAll('a[href]');
+    for (const id of resumed) {
+      const link = links.find(a => a.getAttribute('href').startsWith('/' + id + '.html?'));
+      assert.ok(link, id);
+      assert.equal(link.getAttribute('href'), '/' + id + '.html?mode=' + mode);
+      lobby.session.set('gn_local_fresh', '1'); // discard stale navigation intent, not the game save
+      link.onclick({ preventDefault() {} });
+      assert.equal(lobby.session.has('gn_local_fresh'), false, id);
+    }
+    const normal = links.find(a => a.getAttribute('href').startsWith('/adventure.html?'));
+    assert.equal(normal.getAttribute('href'), '/adventure.html?mode=' + mode + '&fresh=1');
+    normal.onclick({ preventDefault() {} });
+    assert.equal(lobby.session.get('gn_local_fresh'), '1');
+    const feature = lobby.featureCarousel.querySelectorAll('a[href]').find(a => a.getAttribute('href').startsWith('/desireauction.html?'));
+    assert.ok(feature);
+    assert.equal(feature.getAttribute('href'), '/desireauction.html?mode=' + mode);
+    feature.onclick({ preventDefault() {} });
+    assert.equal(lobby.session.has('gn_local_fresh'), false);
+  }
 });

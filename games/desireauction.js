@@ -22,9 +22,13 @@ module.exports = {
     if (state.phase === 'finished' || state.currentPlayer < 0) return [];
     return [state.currentPlayer];
   },
-  onPlayerLeft(state) {
+  onPlayerLeft(state, seat) {
     if (state.phase === 'finished') return;
-    rules.finish(state, '有玩家离席，本局和平结束');
+    const validSeat = Number.isInteger(seat) && !!state.players[seat];
+    state.endReason = 'player_left';
+    state.departedSeat = validSeat ? seat : null;
+    state.winners = [];
+    rules.finish(state, (validSeat ? (seat + 1) + ' 号玩家' : '有玩家') + '已离场，本桌拍卖已结束，不判胜负。');
     state.revision++;
   }
 };

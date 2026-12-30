@@ -90,11 +90,17 @@
 
       var turn = document.getElementById('tdTurn');
       var actions = document.getElementById('tdActions');
-      var enabled = false;
+      var enabled = false, waitKey = null;
       if (state && turn && actions) {
         var absent = state._absentSeats || [];
         var paused = state.players - absent.length < 2;
-        turn.textContent = paused ? t('td_wait_players') : tf('td_turn', seatName(state.currentPlayer));
+        if (paused) {
+          var rejoinable = state._rejoinableSeats || (window.gamePlayers || [])
+            .filter(p => absent.includes(p.index) && !p.isBot).map(p => p.index);
+          waitKey = state.players - absent.length + rejoinable.length >= 2
+            ? 'td_wait_reconnect' : 'td_wait_insufficient';
+        }
+        turn.textContent = waitKey ? t(waitKey) : tf('td_turn', seatName(state.currentPlayer));
         enabled = !paused && state.currentPlayer === playerIndex && !absent.includes(playerIndex);
         renderActions(actions, state, enabled);
       }
@@ -114,13 +120,13 @@
         cardEl.hidden = false;
         cardEl.className = 'td-card';
         typeEl.textContent = t('td_pick_title');
-        textEl.textContent = enabled ? t('td_pick_prompt') : tf('td_pick_wait', seatName(state.currentPlayer));
+        textEl.textContent = waitKey ? t(waitKey) : enabled ? t('td_pick_prompt') : tf('td_pick_wait', seatName(state.currentPlayer));
         deckEl.textContent = t('td_card_deck');
       } else if (cardEl && typeEl && textEl && deckEl) {
         cardEl.hidden = false;
         cardEl.className = 'td-card';
         typeEl.textContent = '待翻牌';
-        textEl.textContent = t('td_card_prompt');
+        textEl.textContent = waitKey ? t(waitKey) : t('td_card_prompt');
         deckEl.textContent = t('td_card_deck');
       }
 

@@ -26,17 +26,16 @@
   let clueDraft = '';
   let clueDraftKey = '';
 
-  function player(seat) {
-    return window.gamePlayers?.find(p => p.index === seat);
+  function nickname(seat) {
+    return local ? names[seat] : view.departedNames?.[seat] ?? window.gamePlayers?.find(p => p.index === seat)?.name;
   }
 
   function name(seat) {
-    return escape((local ? names[seat] : player(seat)?.name) || view.roles[seat] || `座位 ${seat + 1}`);
+    return escape(nickname(seat) || view.roles[seat] || `座位 ${seat + 1}`);
   }
 
   function seatLabel(seat) {
-    const nickname = local ? names[seat] : player(seat)?.name;
-    return PartyUI.avatarLabel(seat, nickname, `座位 ${seat + 1} · ${name(seat)}`, window.gamePlayers);
+    return PartyUI.avatarLabel(seat, nickname(seat), `座位 ${seat + 1} · ${name(seat)}`, window.gamePlayers);
   }
 
   function currentMode() {
