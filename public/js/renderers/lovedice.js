@@ -264,15 +264,16 @@
     const { bid, currentPlayer, roles, result, revision } = state;
     const active = activeCount();
     const max = active * 5;
-    const min = LoveDice.minBid(active);
+    const ended = state.winner != null;
+    const turn = ended ? '' : `<p>${bid ? '上一叫 · ' + name(bid.seat) + ' 叫 ' + bid.qty + ' 个 ' + bid.face + ' 点' : '首叫 · 全桌共 ' + max + ' 颗骰子，至少叫 ' + LoveDice.minBid(active) + ' 个'}</p>
+      ${result ? reveal() : bidding()}`;
     const scores = roles.map((role, i) => `<div class="${currentPlayer === i ? 'active' : ''}">
       ${name(i)}${!local && i === me ? '（我）' : ''}<small>${role}${state.left?.[i] ? ' · 已离房' : ''} · 输 ${state.losses[i]} 局</small></div>`);
     root.innerHTML = `<section class="ps-panel ld">
-      <small>吹牛骰 · 第 ${state.round} 轮 · ${active} 人 · ${frozen ? '已暂停' : '进行中'}</small>
+      <small>吹牛骰 · 第 ${state.round} 轮 · ${active} 人 · ${ended ? '已结束' : frozen ? '已暂停' : '进行中'}</small>
       <details><summary>查看战绩</summary><div class="ld-scores">${scores.join('')}</div></details>
-      <h2>${currentPlayer < 0 ? '玩家已离开，本局结束' : (result ? '输家 · ' : '轮到 ') + name(currentPlayer)}</h2>
-      <p>${bid ? '上一叫 · ' + name(bid.seat) + ' 叫 ' + bid.qty + ' 个 ' + bid.face + ' 点' : '首叫 · 全桌共 ' + max + ' 颗骰子，至少叫 ' + min + ' 个'}</p>
-      ${currentPlayer < 0 ? '' : result ? reveal() : bidding()}
+      <h2>${ended ? '玩家已离开，本局结束' : (result ? '输家 · ' : '轮到 ') + name(currentPlayer)}</h2>
+      ${turn}
       ${rulesHtml()}${consent}${local ? '<button data-again>重新开局</button>' : '<button id="ldLeave">离开房间</button>'}</section>`;
     if (!local) root.querySelector('#ldLeave').onclick = window.doLeaveRoom;
     const again = root.querySelector('[data-again]');

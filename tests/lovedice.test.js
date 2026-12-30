@@ -318,3 +318,44 @@ test('local lovedice persists pause across refresh, distinguishes duplicate name
   assert.equal(JSON.parse(data.get('lovedice.local.v1')).state, null);
   assert.match(p2.root.innerHTML, /全员同意，摇骰/);
 });
+
+test('lovedice ends the online bid UI when a departure leaves only one player', () => {
+  const vm = require('node:vm'), fs = require('node:fs');
+  const win = { getPlayerName: i => ['阿明', '阿美'][i], addEventListener() {}, doLeaveRoom() {} };
+  const leave = {};
+  const root = { querySelector: key => key === '#ldLeave' ? leave : null, querySelectorAll: () => [] };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/renderers/lovedice'), 'utf8'), {
+    LoveDice: rules, window: win, document: { getElementById: () => null, addEventListener() {} },
+    PartyUI: { avatarLabel: (_i, _name, label) => label },
+  });
+  const renderer = win.gameRenderers.get('lovedice');
+  for (const mode of ['couple', 'swap']) {
+    for (const revealed of [false, true]) {
+      const state = game.createState();
+      win.roomCommon = { mode, frozen: false };
+      game.initGame(state, 2, mode);
+      const render = () => renderer.render(game.playerView(state, 0), root, 0);
+      render();
+      assert.match(root.innerHTML, /进行中/);
+      assert.match(root.innerHTML, /至少叫 2 个/);
+      if (revealed) {
+        game.handleMove({ action: 'bid', qty: 2, face: 2, revision: 0 }, state, 0);
+        game.handleMove({ action: 'open', revision: 1 }, state, 1);
+        render();
+        assert.match(root.innerHTML, /上一叫/);
+        assert.match(root.innerHTML, /合计/);
+      }
+      game.onPlayerLeft(state, 1);
+      render();
+      for (const frozen of [false, true]) {
+        renderer.onSafety({ frozen });
+        assert.match(root.innerHTML, /1 人 · 已结束/);
+        assert.match(root.innerHTML, /玩家已离开，本局结束/);
+        assert.match(root.innerHTML, /查看战绩/);
+        if (revealed) assert.match(root.innerHTML, /输 1 局/);
+        assert.doesNotMatch(root.innerHTML, /进行中|已暂停|首叫|至少叫|轮到|data-action=|ld-hold/);
+        assert.equal(leave.onclick, win.doLeaveRoom);
+      }
+    }
+  }
+});

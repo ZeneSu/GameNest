@@ -1904,11 +1904,14 @@ const Adventure = (() => {
   }
 
   // Peaceful movement tasks: in clash an opposing target scores instead of moving.
-  function companionReward(state, friend) {
-    const map = mapOf(state), actor = state.players[state.currentPlayer];
+  function companionReward(stateOrMap, friend) {
+    const isState = Array.isArray(stateOrMap.players);
+    const map = isState ? mapOf(stateOrMap) : stateOrMap;
+    const actor = isState ? stateOrMap.players[stateOrMap.currentPlayer] : null;
     const clashFoe = map.mode === 'clash' && !friend;
-    const justScore = clashFoe || (!friend && state.players.length > 2 && state.play !== 'party');
-    const self = 1 + (map.cellAt(actor.position)?.bonus || 0) + rewardOf(state, map) + (actor.double && !clashFoe ? 2 : 0);
+    const justScore = clashFoe || (isState && !friend && stateOrMap.players.length > 2 && stateOrMap.play !== 'party');
+    const baseReward = isState ? rewardOf(stateOrMap, map) : (map.reward || 0);
+    const self = 1 + (actor ? (map.cellAt(actor.position)?.bonus || 0) : 0) + baseReward + (actor?.double && !clashFoe ? 2 : 0);
     return { self, targetSteps: justScore ? 0 : 1, targetScore: 1 };
   }
 

@@ -107,11 +107,15 @@
   }
 
   function escape(text) {
-    return String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    return String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+  }
+
+  function nicknameFor(i) {
+    return local ? names[i] : view.seatNames?.[i] || window.roomCommon?.seats.find(s => s.index === i)?.nickname;
   }
 
   function name(i) {
-    const nickname = local ? names[i] : window.roomCommon?.seats.find(s => s.index === i)?.nickname;
+    const nickname = nicknameFor(i);
     const safe = escape(nickname || '玩家' + (i + 1));
     return PartyUI.avatarLabel(i, nickname, safe + ' · ' + view.roles[i]);
   }
@@ -135,14 +139,17 @@
     if (isCouple) savedCount = 2;
     if (savedCount) count.value = String(savedCount);
     if (savedCap && capSelect) capSelect.value = savedCap;
+    const nameDraft = Array.isArray(names) ? names.slice() : [];
+    let renderedNames = false;
     count.onchange = () => {
+      if (renderedNames) Array.from(root.querySelectorAll('input')).forEach((input, i) => { nameDraft[i] = input.value; });
       const nextCount = +count.value;
-      const preserved = Array.isArray(names) && names.length === nextCount ? names : null;
       savedCount = nextCount;
       root.querySelector('#gcNames').innerHTML = OldMaid.roles(nextCount, mode).map((role, i) => {
-        const savedName = preserved && preserved[i] && preserved[i] !== '玩家' + (i + 1) ? preserved[i] : '';
+        const savedName = nameDraft[i] && nameDraft[i] !== '玩家' + (i + 1) ? nameDraft[i] : '';
         return `<label>${role}<input maxlength="12" placeholder="玩家${i + 1}" value="${escape(savedName)}"></label>`;
       }).join('');
+      renderedNames = true;
     };
     count.onchange();
     root.querySelector('button').onclick = () => {
@@ -199,7 +206,7 @@
   }
 
   function plainName(i) {
-    const nickname = local ? names[i] : window.roomCommon?.seats.find(s => s.index === i)?.nickname;
+    const nickname = nicknameFor(i);
     return escape(nickname || '玩家' + (i + 1)) + ' · ' + view.roles[i];
   }
 
@@ -296,9 +303,21 @@
     });
   }
 
+  function leaveLocal() {
+    const navigate = () => {
+      save();
+      location.href = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', currentMode()) : '/';
+    };
+    if (!table || table.winner !== null) return navigate();
+    const message = '当前对局尚未结束。返回大厅后如果重新开局，本局及累计比分将会清空。确定离开吗？';
+    if (typeof PartyUI !== 'undefined' && typeof PartyUI.dialog === 'function') {
+      PartyUI.dialog('离开抽鬼牌', message, navigate);
+    } else if (typeof window.confirm === 'function' && window.confirm(message)) navigate();
+  }
+
   function act({ ui, action, seat, index }) {
     if (ui === 'leave') {
-      if (local) location.href = typeof PartyMode !== 'undefined' ? PartyMode.withMode('/', currentMode()) : '/';
+      if (local) leaveLocal();
       else window.doLeaveRoom();
       return;
     }
@@ -356,6 +375,12 @@
   }
 
   if (local) {
+    // The couple lounge injects a separate back link above the board.
+    document.addEventListener('click', event => {
+      if (!table || table.winner !== null || !event.target.closest?.('a.gn-nav-back')) return;
+      event.preventDefault();
+      leaveLocal();
+    });
     window.addEventListener('blur', conceal);
     window.addEventListener('pagehide', conceal);
     document.addEventListener('visibilitychange', conceal);
