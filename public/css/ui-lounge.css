@@ -357,3 +357,11 @@ body.gc-local { box-sizing: border-box; }
 :root[data-gn-lounge="adventure"] .adv-roster-row .adv-badge[data-seat="0"] { background: var(--gn-player-a); color: #3B2328; text-shadow: none; }
 :root[data-gn-lounge="adventure"] .adv-roster-row .adv-badge[data-seat="1"] { background: var(--gn-player-b); color: var(--gn-btn-text); text-shadow: none; }
 :root[data-gn-lounge="posedice"][data-theme="light"] .pd-die > small { color: #F8EBD5; }
+
+/* The Old Maid setup reuses the lobby's vector cover, not a second image. */
+:root[data-gn-lounge="ghostcard"] .gc-setup > img {
+  object-fit: cover;
+  border-radius: 12px;
+  border: var(--gn-cover-border);
+  box-shadow: var(--gn-shadow);
+}
