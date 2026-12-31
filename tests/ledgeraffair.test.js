@@ -186,7 +186,7 @@ test('six-digit rooms reject fifth seat, spectators, stale tokens and bypasses',
   const { connect, request } = await startServer(t);
   const host = await connect();
   const extra = await connect();
-  const { roomId } = await request(host, 'create_room', { game: game.name }, 'room_created');
+  const { roomId } = await request(host, 'create_room', { game: game.name, mode: 'swap' }, 'room_created');
   assert.match(roomId, /^\d{6}$/);
   for (let i = 1; i < 4; i++) {
     const guest = await connect();
@@ -195,7 +195,7 @@ test('six-digit rooms reject fifth seat, spectators, stale tokens and bypasses',
   await request(extra, 'join_room', { roomId }, 'error');
   const owner = await connect();
   const guest = await connect();
-  const room = await request(owner, 'create_room', { game: game.name }, 'room_created');
+  const room = await request(owner, 'create_room', { game: game.name, mode: 'swap' }, 'room_created');
   const join = { roomId: room.roomId };
   await request(extra, 'join_room', { ...join, resumeToken: 'expired' }, 'error');
   const joined = await request(guest, 'join_room', join, 'room_joined');
@@ -216,7 +216,7 @@ test('six-digit rooms reject fifth seat, spectators, stale tokens and bypasses',
   assert.ok(resumed.state.mine.card.text);
   assert.ok(!JSON.stringify(resumed).includes('"secret"'));
   const local = await connect();
-  const shared = await request(local, 'create_room', { game: game.name, shared: true }, 'room_created');
+  const shared = await request(local, 'create_room', { game: game.name, mode: 'swap', shared: true }, 'room_created');
   await request(await connect(), 'join_room', { roomId: shared.roomId }, 'error');
   await request(local, 'set_option', { key: 'count', value: 4 }, 'room_update');
   const started = await request(local, 'start_game', {}, 'game_started');

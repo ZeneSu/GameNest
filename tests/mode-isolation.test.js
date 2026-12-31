@@ -395,14 +395,14 @@ test('common layer enforces couple role naming and blocks swap presets while kee
     mode: 'couple',
     common: common.create('partyludo', { minPlayers: 2, maxPlayers: 4 }, 'couple'),
     hostWS: host,
-    players: new Map([[host, { name: 'A', index: 0 }], [guest, { name: 'B', index: 1 }], [third, { name: 'C', index: 2 }]]),
+    players: new Map([[host, { name: 'A', index: 0 }], [guest, { name: 'B', index: 1 }]]),
   };
   const snap = common.publicSnapshot(coupleRoom, host);
   assert.equal(snap.mode, 'couple');
-  assert.deepEqual(snap.seats.map(s => s.label), ['玩家A', '玩家B', '玩家C']);
+  assert.deepEqual(snap.seats.map(s => s.label), ['玩家A', '玩家B']);
   assert.equal(common.update(coupleRoom, host, 'common:set_preset', { preset: '3p_hwb' }), 'ERR_PRESET');
-  assert.equal(common.update(coupleRoom, host, 'common:set_count', { count: '3' }), undefined);
-  assert.deepEqual(common.publicSnapshot(coupleRoom, host).seats.map(s => s.label), ['玩家A', '玩家B', '玩家C']);
+  assert.equal(common.update(coupleRoom, host, 'common:set_count', { count: '3' }), 'ERR_COUNT');
+  assert.deepEqual(common.publicSnapshot(coupleRoom, host).seats.map(s => s.label), ['玩家A', '玩家B']);
 
   const swapRoom = {
     game: 'partyludo',
@@ -730,7 +730,7 @@ test('lobby Scheme A filters switch capsules by mode, reset to 全部 on mode sw
   assert.deepEqual(chipLabels(), ['全部', '轻松破冰', '亲密升温', '棋盘博弈']);
   assert.equal(selectedChip(), '全部');
   assert.equal(renderedCards(), 11);
-  assert.doesNotMatch(gameGrid.innerHTML, /默认 2 人|两人|多人|coupleundercover\.html|联机开房/);
+  assert.doesNotMatch(gameGrid.innerHTML, /默认 2 人|两人|多人|coupleundercover\.html/);
 
   // Filter by 亲密升温 in couple mode
   chipNodes.find(c => c.dataset.category === '亲密升温').click();

@@ -14,7 +14,8 @@ function create(game, rules, mode = 'swap') {
   const settings = { mode: normalized, preset: normalized === 'couple' ? 'couple' : '3p_hwb', intensity: 'medium', started: false, frozenBy: null };
   if (game === 'adventure') settings.intensity = 'heavy'; // The host selects L1–L3 in setup.
   if (autoRoles[game] || ['truthdare', 'pairquiz', 'partyludo', 'peachslots', 'posedice', 'partywheel', 'adventure'].includes(game)) {
-    settings.limits = { min: rules.minPlayers, max: rules.maxPlayers };
+    settings.limits = normalized === 'couple' && rules.minPlayers <= 2
+      ? { min: 2, max: 2 } : { min: rules.minPlayers, max: rules.maxPlayers };
   }
   return settings;
 }
@@ -107,6 +108,11 @@ function update(room, ws, type, data = {}, now = Date.now()) {
       if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (c.started) return 'ERR_PRESET_LOCKED';
       if (typeof data.count !== 'string') return 'ERR_COUNT';
+      if (c.mode === 'couple') {
+        if (data.count !== '2' && data.count !== 'auto') return 'ERR_COUNT';
+        room.maxPlayers = 2;
+        break;
+      }
       if (room.game === 'coupleundercover' && data.count === 'many') {
         delete c.target;
         c.undercoverMany = true;

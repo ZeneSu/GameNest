@@ -65,7 +65,7 @@ async function startServer(t, deterministic = false) {
 test('adventure resumes a valid seat and rejects removed tokens without reserving a new seat', { timeout: 15000 }, async t => {
   const { connect, request } = await startServer(t);
   const host = await connect();
-  const { roomId } = await request(host, 'create_room', { game: 'adventure' }, 'room_created');
+  const { roomId } = await request(host, 'create_room', { game: 'adventure', mode: 'swap' }, 'room_created');
   const guest = await connect();
   const { resumeToken, playerIndex } = await request(guest, 'join_room', { roomId }, 'room_joined');
   guest.close();
@@ -107,7 +107,7 @@ test('adventure resumes a valid seat and rejects removed tokens without reservin
 test('adventure synchronizes private tasks, retries, spectators, timeouts and new rounds', { timeout: 20000 }, async t => {
   const { connect, request, receive } = await startServer(t, true);
   let host = await connect();
-  const { roomId, resumeToken } = await request(host, 'create_room', { game: 'adventure', name: '主页甲' }, 'room_created');
+  const { roomId, resumeToken } = await request(host, 'create_room', { game: 'adventure', mode: 'swap', name: '主页甲' }, 'room_created');
   assert.match(roomId, /^\d{6}$/);
   const guest = await connect();
   const joined = await request(guest, 'join_room', { roomId, name: ' 主页乙 ' }, 'room_joined');
@@ -232,7 +232,7 @@ test('adventure freezes deadlines, lowers boundaries and ends a pending task on 
 test('adventure validates room names, permits duplicates and tracks unnamed seats', { timeout: 15000 }, async t => {
   const { connect, request, receive } = await startServer(t);
   const host = await connect();
-  const { roomId, players } = await request(host, 'create_room', { game: 'adventure', name: ' ' }, 'room_created');
+  const { roomId, players } = await request(host, 'create_room', { game: 'adventure', name: ' ', mode: 'swap' }, 'room_created');
   assert.equal(players[0].name, '星辰');
   const guest = await connect();
   const joined = await request(guest, 'join_room', { roomId }, 'room_joined');
@@ -257,7 +257,7 @@ test('adventure validates room names, permits duplicates and tracks unnamed seat
 test('adventure admits players while a high seat is occupied and lower seats are vacant', { timeout: 15000 }, async t => {
   const { connect, request } = await startServer(t);
   const host = await connect();
-  const { roomId } = await request(host, 'create_room', { game: 'adventure' }, 'room_created');
+  const { roomId } = await request(host, 'create_room', { game: 'adventure', mode: 'swap' }, 'room_created');
   const swapped = await request(host, 'swap_seat', { fromIndex: 0, toIndex: 7 }, 'room_update');
   assert.equal(swapped.players[0].name, 'DJ');
   const guest = await connect();

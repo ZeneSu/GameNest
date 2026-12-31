@@ -345,14 +345,56 @@ test('switch_game allows under-minPlayers waiting room switches and enforces hos
   assert.equal(backHost.isPrivate, false);
   assert.equal(backHost.standalone, false);
 
-  // 7. Player count above target maxPlayers (3 players -> greenhat max 2) is rejected.
+  // 7. After repeated switches the couple room is still locked: neither a third guest nor a 3-player game can enter.
   const guest2 = await connect();
-  await request(guest2, 'join_room', { roomId }, 'room_joined');
-  const tooManyErr = await request(host, 'switch_game', { game: 'greenhat' }, 'error');
-  assert.match(tooManyErr.message, /上限|最多 2 人/);
+  assert.equal((await request(guest2, 'join_room', { roomId }, 'error')).code, 'ROOM_FULL');
+  assert.match((await request(host, 'switch_game', { game: 'coupleundercover' }, 'error')).message, /双人/);
 
   // 8. Frozen room rejects switch_game until unfrozen.
   await request(host, 'common:freeze', {}, 'common:snapshot');
   const frozenErr = await request(host, 'switch_game', { game: 'lovedice' }, 'error');
   assert.match(frozenErr.message, /暂停/);
+});
+
+test('all published couple rooms keep two seats through invites, resume, settings and switches; multiplayer stays independent', { timeout: 20000 }, async t => {
+  const { connect, request } = await startServer(t);
+  const host = await connect(), guest = await connect(), extra = await connect();
+  const games = [...require('../games/lib/launch').LAUNCHED_GAMES]
+    .filter(id => PartyMode.isLobbyPublished(id) && id !== 'coupleundercover');
+  assert.equal(games.length, 11);
+  for (const game of games) {
+    const host = await connect(), guest = await connect();
+    const made = await request(host, 'create_room', { game, mode: 'couple' }, 'room_created');
+    assert.match(made.roomId, /^\d{6}$/);
+    assert.equal(made.mode, 'couple');
+    assert.equal(made.maxPlayers, 2, game);
+    if (made.common.limits) assert.deepEqual(made.common.limits, { min: 2, max: 2 }, game);
+    const joined = await request(guest, 'join_room', { roomId: made.roomId, invite: true, expectedMode: 'couple' }, 'room_joined');
+    assert.equal(joined.maxPlayers, 2);
+    assert.deepEqual(joined.common.seats.map(s => s.label), ['玩家A', '玩家B']);
+    assert.equal((await request(extra, 'join_room', { roomId: made.roomId, invite: true }, 'error')).code, 'ROOM_FULL');
+  }
+  const room = await request(host, 'create_room', { game: 'adventure', mode: 'couple' }, 'room_created');
+  const { roomId } = room;
+  await request(host, 'common:set_count', { count: '4' }, 'common:error');
+  await request(host, 'set_option', { key: 'count', value: 4 }, 'error');
+  await request(host, 'set_option', { key: 'play', value: 'party' }, 'error');
+  await request(host, 'common:set_count', { count: 'auto' }, 'common:snapshot');
+  const join = await request(guest, 'join_room', { roomId }, 'room_joined');
+  const resumed = await request(extra, 'join_room', { roomId, resumeToken: join.resumeToken }, 'room_joined');
+  assert.equal(resumed.playerIndex, join.playerIndex);
+  assert.equal(resumed.resumeToken, join.resumeToken);
+  assert.equal(resumed.maxPlayers, 2);
+  assert.equal((await request(host, 'switch_game', { game: 'random', candidates: ['truthdare', 'coupleundercover'] }, 'game_switched')).game, 'truthdare');
+  const another = await connect();
+  assert.equal((await request(another, 'join_room', { roomId }, 'error')).code, 'ROOM_FULL');
+  await request(another, 'create_room', { game: 'coupleundercover', mode: 'couple' }, 'error');
+  const multi = await request(another, 'create_room', { game: 'coupleundercover', mode: 'swap' }, 'room_created');
+  assert.ok(multi.maxPlayers >= 3);
+  assert.equal((await request(await connect(), 'join_room', { roomId: multi.roomId, expectedMode: 'couple' }, 'error')).code, 'ROOM_MODE_MISMATCH');
+  for (let i = 1; i < 3; i++) {
+    const accepted = await request(await connect(), 'join_room', { roomId: multi.roomId, invite: true }, 'room_joined');
+    assert.equal(accepted.playerIndex, i);
+    assert.equal(accepted.mode, 'swap');
+  }
 });

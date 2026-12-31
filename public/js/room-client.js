@@ -244,8 +244,9 @@
     setText('waitingGameName', title);
     setText('waitingGameSubtitle', desc);
     setText('stageRoomFacts', roomContextSummary() + ' · ' + (gameInfo.supportsAI ? _t('can_add_bot') : _t('pvp_only')));
-    renderMetaPills('waitingMeta', [gameInfo.category, gameInfo.players, gameInfo.duration]);
-    renderFacts('stageMeta', [gameInfo.category, gameInfo.players, gameInfo.duration]);
+    const seats = mode === 'couple' ? '2 人' : gameInfo.players;
+    renderMetaPills('waitingMeta', [gameInfo.category, seats, gameInfo.duration]);
+    renderFacts('stageMeta', [gameInfo.category, seats, gameInfo.duration]);
     // Show connecting status until first server response arrives
     document.title = '烛光小聚 — ' + _t('room');
     el.waitingStatus.textContent = _t('connecting_room');
@@ -273,13 +274,14 @@
     const counts = {};
     const { min, max } = c.limits || { min: 2, max: 4 };
     for (let n = min; n <= max; n++) counts[n] = n + '人';
-    const sources = { room: '房间设置', boundary: '玩家边界', locked: '本局已锁定' };
+    const couple = c.mode === 'couple';
+    const sources = { room: couple ? '双人设置' : '房间设置', boundary: '玩家边界', locked: '本局已锁定' };
     const colors = { red: '红 · 轻松', yellow: '黄 · 进阶', green: '绿 · 挑战' };
     const isCoupleUndercover = game === 'coupleundercover';
     if (isCoupleUndercover) {
       counts.many = '多人（5–6人）';
     }
-    const countLabel = chooseCount ? '待选人数' : c.autoCount ? '按到场人数' : counts[c.count];
+    const countLabel = couple ? '2 人' : chooseCount ? '待选人数' : c.autoCount ? '按到场人数' : counts[c.count];
     const mode = c.mode === 'couple' ? 'couple' : 'swap';
     const modeLabel = mode === 'couple' ? '情侣模式' : '多人模式';
     const guidance = {
@@ -295,23 +297,24 @@
       couplebomb: '猜中者向上一座发出互动邀请，双方都能跳过。',
       heartcards: '摸四者与出牌者互动，双方都可以跳过。',
       ghostcard: '人数到齐后开始。轻松隔空、进阶轻触、挑战可含亲吻。',
-      lovedice: '自愿参与。默认按到场人数开局，房主选定人数后须到齐。',
+      lovedice: couple ? '双方到齐后开局，任何互动都可跳过。' : '自愿参与。默认按到场人数开局，房主选定人数后须到齐。',
       posedice: '轻松档隔空互动，进阶档轻触，挑战档可含亲吻。下调上限后超档任务自动取消。',
       peachslots: '转轮按生效上限选词，下调后超出边界的任务会取消。',
     };
+    const gameHint = guidance[game] || '请按全员最低档协商选包。';
     const hideFreeze = shouldHideFreeze();
     const selectedColor = c.calibration || 'green';
     panel.hidden = false;
     panel.innerHTML = `
       <button class="freeze" ${spectating ? 'disabled' : ''}${hideFreeze ? ' hidden' : ''}>暂停一下</button>
-      <details ${expanded ? 'open' : ''}><summary>房间设置 · ${modeLabel} · ${countLabel} · ${levels[c.effectiveCap]}<span>（${sources[c.capSource]}）</span></summary>
-        <p>强度是房间上限，边界是个人可接受的最高档，取全员与房间的最低档，开局后只降不升。</p>
-        <p>18+ · 先征得同意，任何人都能叫停。${guidance[game] || '请按全员最低档协商选包。'}</p>
+      <details ${expanded ? 'open' : ''}><summary>${couple ? '双人设置' : '房间设置'} · ${modeLabel} · ${countLabel} · ${levels[c.effectiveCap]}<span>（${sources[c.capSource]}）</span></summary>
+        <p>强度是房间上限，边界是个人可接受的最高档，取${couple ? '双方' : '全员'}与房间的最低档，开局后只降不升。</p>
+        <p>18+ · 先征得同意，任何人都能叫停。${couple && typeof PartyMode !== 'undefined' ? PartyMode.cleanText(gameHint, 'couple') : gameHint}</p>
         ${isCoupleUndercover ? `<label>卧底人数 <select id="undercoverCount" ${!c.host || c.started ? 'disabled' : ''}>
           <option>1</option><option>2</option></select></label>
           <label><input id="undercoverBlank" type="checkbox" ${!c.host || c.started ? 'disabled' : ''}>加入一名白板</label>` : ''}
-        <label>人数（${min}–${max} 人） <select id="partyCount" ${!c.host || c.started ? 'disabled' : ''}>
-          ${c.autoCount !== undefined && game !== 'crown' ? '<option value="auto">按到场人数</option>' : ''}
+        <label>人数（${couple ? 2 : min + '–' + max} 人） <select id="partyCount" ${couple || !c.host || c.started ? 'disabled' : ''}>
+          ${!couple && c.autoCount !== undefined && game !== 'crown' ? '<option value="auto">按到场人数</option>' : ''}
           ${game === 'crown' ? '<option value="auto" disabled>请选择人数</option>' : ''}
           ${Object.entries(counts).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
         </select></label>
@@ -325,7 +328,7 @@
         ${c.started ? c.seats.map(p => `<small>${PartyUI.avatar(p.index, p.nickname)} ${escapeHtml(p.nickname)} · ${p.label} · 跳过 ${p.skipCount}</small>`).join('') : ''}
       </details>`;
     const count = panel.querySelector('#partyCount');
-    count.value = c.autoCount ? 'auto' : c.count;
+    count.value = couple ? '2' : c.autoCount ? 'auto' : c.count;
     if (c.limits) {
       for (const option of count.options) {
         if (Number(option.value) < c.seats.length) option.disabled = true;

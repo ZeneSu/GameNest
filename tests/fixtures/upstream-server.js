@@ -11,4 +11,6 @@ for (const file of fs.readdirSync(gamesDir)) {
   if (typeof game.createState === 'function') LAUNCHED_GAMES.add(game.name);
 }
 
+// Classic games exercise multiplayer tables; this fixture is not the couple lobby.
+require('../../public/js/party-mode').DEFAULT_MODE = 'swap';
 require('../../server');

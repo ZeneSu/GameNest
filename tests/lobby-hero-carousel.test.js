@@ -225,6 +225,7 @@ function bootLobbyEnv(mode = 'couple', restoreUnpublished = false, storedMode = 
     emptyState: makeHtmlContainer('emptyState'),
     joinPanel: makeHtmlContainer('joinPanel'),
     quickCreate: makeHtmlContainer('quickCreate'),
+    randomStartBtn: makeHtmlContainer('randomStartBtn'),
     joinBtn: makeHtmlContainer('joinBtn'),
     roomCodeInput: makeHtmlContainer('roomCodeInput'),
     lobbyHeader: makeHtmlContainer('lobbyHeader'),
@@ -378,7 +379,7 @@ test('2. hero carousel renders 3-5 featured games with left media, right text, r
 
     const title = slide.querySelector('.party-feature-title');
     assert.ok(title && title.textContent.trim().length > 0);
-    assert.equal(slide.querySelector('button.party-cta[data-game]'), null, 'couple slide must not have 联机开房');
+    assert.equal(slide.querySelector('button.party-cta[data-game]').dataset.game, heroIds[i]);
     assert.ok(slide.querySelector('a.party-cta[href]'), 'slide must have 同屏轮玩 link');
     assert.ok(!PartyMode.containsBlacklisted(slide.textContent), `couple-mode hero slide ${heroIds[i]} must not leak swap copy`);
   }
@@ -387,7 +388,7 @@ test('2. hero carousel renders 3-5 featured games with left media, right text, r
   assert.equal(dots.length, heroIds.length);
   assert.equal(featureCarousel.querySelector('.party-feature-counter').textContent.trim(), `1 / ${heroIds.length}`);
   assert.equal(gameGrid.querySelectorAll('.party-card.party-plane').length, 11);
-  assert.doesNotMatch(gameGrid.innerHTML, /coupleundercover\.html|联机开房/);
+  assert.doesNotMatch(gameGrid.innerHTML, /coupleundercover\.html/);
 });
 
 test('3. left/right arrows, dots, keyboard, touch swipe, and autoplay switch carousel slides cleanly', async () => {
@@ -549,7 +550,7 @@ test('plain homepage and mode=multi reach the published multiplayer lobby even w
       assert.equal(lobby.getStoredMode(), mode);
       assert.equal(lobby.getCurrentUrl(), '/?mode=' + mode);
       assert.equal((lobby.gameGrid.innerHTML.match(/class="party-card /g) || []).length, count);
-      assert.equal((lobby.gameGrid.innerHTML.match(/联机开房/g) || []).length, mode === 'swap' ? 12 : 0);
+      assert.equal((lobby.gameGrid.innerHTML.match(/联机开房/g) || []).length, count);
       assert.equal(lobby.gameGrid.innerHTML.includes('coupleundercover.html'), mode === 'swap');
       assert.ok(!lobby.gameGrid.innerHTML.includes('permission.html'));
       assert.notEqual(lobby.swapBtn.style.display, 'none');
@@ -573,11 +574,11 @@ test('mode tabs stay reachable on a multiplayer → couple → multiplayer round
     assert.equal(tab.getAttribute('aria-selected'), 'true');
     assert.equal(other.getAttribute('aria-selected'), 'false');
     assert.equal(lobby.getCurrentUrl(), '/?mode=' + mode);
-    const online = mode === 'swap';
-    assert.equal(lobby.elements.joinPanel.style.display === 'none', !online);
-    assert.equal(lobby.elements.quickCreate.style.display === 'none', !online);
-    assert.equal(lobby.gameGrid.querySelectorAll('button[data-game]').length, online ? 12 : 0);
-    assert.equal(lobby.gameGrid.innerHTML.includes('coupleundercover.html'), online);
+    const multi = mode === 'swap';
+    assert.equal(lobby.elements.joinPanel.style.display === 'none', false);
+    assert.equal(lobby.elements.quickCreate.style.display === 'none', false);
+    assert.equal(lobby.gameGrid.querySelectorAll('button[data-game]').length, multi ? 12 : 11);
+    assert.equal(lobby.gameGrid.innerHTML.includes('coupleundercover.html'), multi);
   }
 });
 
@@ -605,5 +606,31 @@ test('published same-screen games resume from grid and featured links without ch
     assert.equal(feature.getAttribute('href'), '/desireauction.html?mode=' + mode);
     feature.onclick({ preventDefault() {} });
     assert.equal(lobby.session.has('gn_local_fresh'), false);
+  }
+});
+
+test('couple lobby controls send two-player creation, filtered random and mode-aware code join intents', async () => {
+  const hidden = ['coupleundercover', 'couplequiz', 'couplemono', 'heartcards', 'pairquiz', 'permission', 'ledgeraffair', 'redline', 'greenhat'];
+  for (const button of ['quickCreate', 'randomStartBtn', 'joinBtn']) {
+    const lobby = bootLobbyEnv('couple');
+    lobby.elements.roomCodeInput.value = '012345';
+    lobby.elements[button].click();
+    await Promise.resolve();
+    assert.equal(lobby.sentWsPayloads.length, 1);
+    const { type, data } = lobby.sentWsPayloads[0];
+    if (button === 'joinBtn') {
+      assert.equal(type, 'join_room');
+      assert.equal(data.expectedMode, 'couple');
+      assert.equal(data.roomId, '012345');
+    } else {
+      assert.equal(type, 'create_room');
+      assert.equal(data.mode, 'couple');
+      if (button === 'quickCreate') assert.equal(data.game, 'truthdare');
+      else {
+        assert.equal(data.random, true);
+        assert.equal(data.candidates.length, 11);
+        assert.ok(!data.candidates.some(id => hidden.includes(id)));
+      }
+    }
   }
 });

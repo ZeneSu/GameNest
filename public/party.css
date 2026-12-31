@@ -74,7 +74,7 @@ body.lobby-page {
   padding-bottom: 24px;
 }
 
-#langSwitchBtn, #quickCreate,
+:root:not([data-party-mode="couple"]) #quickCreate, #langSwitchBtn,
 #lastGameRow, .lb-sec, #heroSection, #lanRoomsPanel {
   display: none !important;
 }
@@ -138,9 +138,12 @@ body.lobby-page {
 .party-quick-row {
   margin-top: 10px;
   display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
   justify-content: center;
 }
 .party-random-btn {
+  flex: 1 1 155px;
   width: 100%;
   padding: 11px 18px;
   border-radius: 14px;

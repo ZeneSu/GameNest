@@ -215,7 +215,7 @@ test('six-digit rooms reject fifth seat and spectators, and send seat-filtered s
   const { connect, request } = await startServer(t);
   const host = await connect();
   const extra = await connect();
-  const { roomId } = await request(host, 'create_room', { game: 'redline' }, 'room_created');
+  const { roomId } = await request(host, 'create_room', { game: 'redline', mode: 'swap' }, 'room_created');
   assert.match(roomId, /^\d{6}$/);
   const guests = [];
   for (let i = 1; i < 4; i++) {
@@ -236,7 +236,7 @@ test('six-digit rooms reject fifth seat and spectators, and send seat-filtered s
   assert.ok(!JSON.stringify(resumed).includes('密封甲'));
   assert.ok(!JSON.stringify(resumed).includes('privateBySeat'));
   const local = await connect();
-  const shared = await request(local, 'create_room', { game: 'redline', shared: true }, 'room_created');
+  const shared = await request(local, 'create_room', { game: 'redline', mode: 'swap', shared: true }, 'room_created');
   await request(await connect(), 'join_room', { roomId: shared.roomId }, 'error');
   await request(local, 'set_option', { key: 'count', value: 3 }, 'room_update');
   const started = await request(local, 'start_game', {}, 'game_started');
