@@ -225,6 +225,7 @@ function bootLobbyEnv(mode = 'couple', restoreUnpublished = false, storedMode = 
     emptyState: makeHtmlContainer('emptyState'),
     joinPanel: makeHtmlContainer('joinPanel'),
     quickCreate: makeHtmlContainer('quickCreate'),
+    randomStartBtn: makeHtmlContainer('randomStartBtn'),
     joinBtn: makeHtmlContainer('joinBtn'),
     roomCodeInput: makeHtmlContainer('roomCodeInput'),
     lobbyHeader: makeHtmlContainer('lobbyHeader'),
@@ -605,5 +606,31 @@ test('published same-screen games resume from grid and featured links without ch
     assert.equal(feature.getAttribute('href'), '/desireauction.html?mode=' + mode);
     feature.onclick({ preventDefault() {} });
     assert.equal(lobby.session.has('gn_local_fresh'), false);
+  }
+});
+
+test('couple lobby controls send two-player creation, filtered random and mode-aware code join intents', async () => {
+  const hidden = ['coupleundercover', 'couplequiz', 'couplemono', 'heartcards', 'pairquiz', 'permission', 'ledgeraffair', 'redline', 'greenhat'];
+  for (const button of ['quickCreate', 'randomStartBtn', 'joinBtn']) {
+    const lobby = bootLobbyEnv('couple');
+    lobby.elements.roomCodeInput.value = '012345';
+    lobby.elements[button].click();
+    await Promise.resolve();
+    assert.equal(lobby.sentWsPayloads.length, 1);
+    const { type, data } = lobby.sentWsPayloads[0];
+    if (button === 'joinBtn') {
+      assert.equal(type, 'join_room');
+      assert.equal(data.expectedMode, 'couple');
+      assert.equal(data.roomId, '012345');
+    } else {
+      assert.equal(type, 'create_room');
+      assert.equal(data.mode, 'couple');
+      if (button === 'quickCreate') assert.equal(data.game, 'truthdare');
+      else {
+        assert.equal(data.random, true);
+        assert.equal(data.candidates.length, 11);
+        assert.ok(!data.candidates.some(id => hidden.includes(id)));
+      }
+    }
   }
 });

@@ -180,6 +180,8 @@
 <script src="/js/game-catalog.js"></script>
 <script>
 const NEW_GAMES = [];
+// Read before syncUrl adds a stored/default mode to a mode-less invitation.
+const inviteModeHint = new URLSearchParams(location.search).get('mode') === 'couple' ? 'couple' : null;
 let activeMode = window.PartyMode ? PartyMode.readLobbyMode() : 'swap';
 if (window.PartyMode) PartyMode.syncUrl(activeMode);
 let selectedGame = 'truthdare';
@@ -1641,12 +1643,14 @@ if (__saved && __saved.roomId && __saved.resumeToken) {
   let admitted = false;
   try { admitted = localStorage.getItem('gn_adult_confirmed_v1') === '1'; } catch {}
   // A shared invitation follows the room's authoritative mode, not this browser's previous lobby.
-  if (admitted) joinRoom(code, true, null);
-  else document.getElementById('adultGateConfirm').addEventListener('click', () => joinRoom(code, true, null), { once: true });
+  if (admitted) joinRoom(code, true, inviteModeHint);
+  else document.getElementById('adultGateConfirm').addEventListener('click', () => joinRoom(code, true, inviteModeHint), { once: true });
 })();
 
 function syncModeUI() {
   document.documentElement.dataset.partyMode = activeMode;
+  const codeInput = document.getElementById('roomCodeInput');
+  if (codeInput) codeInput.placeholder = isCoupleLobby() ? '输入好友的 6 位房号' : '输入好友的房间号';
   for (const id of ['joinPanel', 'quickCreate']) {
     const element = document.getElementById(id);
     if (element) element.style.display = networkLobby() ? '' : 'none';

@@ -98,7 +98,7 @@ async function openInvite(path, saved, name, session, onNotice) {
         getElementById: id => elements[id],
         addEventListener(event, handler) { if (event === 'DOMContentLoaded') handler(); },
       },
-      activeMode: 'swap', __isMobileData: false, __saved: saved, window: {}, WebSocket,
+      activeMode: 'swap', inviteModeHint: location.searchParams.get('mode') === 'couple' ? 'couple' : null, __isMobileData: false, __saved: saved, window: {}, WebSocket,
       getSocketURL: () => `ws://127.0.0.1:${PORT}`,
       GNSession: session || {
         getProfile: () => ({ name }), get: () => seat,
@@ -420,9 +420,9 @@ test('common snapshots survive resume, freeze both clients and cap Truth or Dare
 
 test('pair quiz resumes only the seat progress and Freeze blocks certificate requests', async () => {
   await withServer('server.js', async () => {
-    const peers = [await client(), await client(), await client()];
+    const peers = [await client(), await client()];
     const [host, guest] = peers;
-    const { roomId } = await requestRoom(host, 'pairquiz');
+    const { roomId } = await requestRoom(host, 'pairquiz', 'couple');
     assert.match(roomId, /^\d{6}$/);
     for (const p of peers.slice(1)) {
       p.send({ type: 'join_room', data: { roomId } });
@@ -1178,7 +1178,7 @@ test('player_left broadcasts the departing player name in truthdare and pairquiz
       const peers = [];
       for (let i = 0; i < count; i++) peers.push(await client());
       const [host, ...guests] = peers;
-      const { roomId } = await requestRoom(host, game);
+      const { roomId } = await requestRoom(host, game, count === 2 ? 'couple' : 'swap');
       for (const guest of guests) {
         guest.send({ type: 'join_room', data: { roomId } });
         await waitForMessage(guest, 'room_joined');

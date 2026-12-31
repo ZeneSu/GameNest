@@ -252,7 +252,7 @@
           <button class="pl-pack-btn${names.length ? ' is-selected' : ''}">${escape(names.join(' + ') || '选择主题')}</button></div>`;
       }).join('')}
       ${!local && state.waitingForPlayers ? '<p role="status">人数不足，等待玩家重连后继续。</p>' : !local && state.players.filter(p => !p.left).length < 2 ? '<p>人数不足，请返回房间重新邀请玩家。</p>' : ''}
-      ${indexes.length ? `<button class="primary" id="confirmFlight" ${!local && state.waitingForPlayers ? 'disabled' : ''}>${local ? '开始飞行' : '确认配置 · 全员确认后起飞'}</button>` : ''}
+      ${indexes.length ? `<button class="primary" id="confirmFlight" ${!local && state.waitingForPlayers ? 'disabled' : ''}>${local ? '开始飞行' : isCouple ? '确认配置 · 双方确认后起飞' : '确认配置 · 全员确认后起飞'}</button>` : ''}
       ${local && state.phase === 'play' ? `<button id="resumeFlight">${state.winner === null ? '继续上次飞行' : '查看上次结果'}</button>` : ''}
       <small>★ 及相邻格抽奖励 · 拒绝退后两步 · 相遇时由对方执行，拒绝回起点 · 先到 52 步获胜</small>
     </section>`;
