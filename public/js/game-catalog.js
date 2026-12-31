@@ -565,7 +565,7 @@
       category: '派对同乐',
       tags: ['盲抽', '配对'],
       supportsAI: false,
-      cover: '/assets/party/ghostcard.svg'
+      cover: '/assets/party/ghostcard.webp'
     },
     lovedice: {
       name: '吹牛骰',
