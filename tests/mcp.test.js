@@ -82,6 +82,38 @@ test('MCP agent plays tictactoe against a bot', { timeout: 90000, skip: !hasSdk 
   await call('leave_room');
 });
 
+test('MCP host uses multiplayer by default and can select a two-seat couple room on the stock server', { timeout: 30000, skip: !hasSdk && 'run npm install in mcp/ first' }, async (t) => {
+  const port = await freePort();
+  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port) }, stdio: 'ignore' });
+  const client = new Client({ name: 'room-mode-test', version: '1.0.0' });
+  t.after(async () => { try { await client.close(); } finally { srv.kill(); } });
+  await waitUp(port);
+  await client.connect(new StdioClientTransport({
+    command: process.execPath, args: [path.join(ROOT, 'mcp', 'server.js')],
+    env: { ...process.env, GAMENEST_URL: 'ws://127.0.0.1:' + port },
+  }));
+  const create = (args) => client.callTool({ name: 'create_room', arguments: args });
+  const checkRoom = async (args, mode, capacity) => {
+    const result = await create(args);
+    assert.ok(!result.isError, result.content[0].text);
+    const { roomId } = JSON.parse(result.content[0].text);
+    const { rooms } = await (await fetch('http://127.0.0.1:' + port + '/api/rooms')).json();
+    const room = rooms.find(r => r.roomId === roomId);
+    assert.ok(room, 'created room is published in the LAN list');
+    assert.equal(room.game, args.game);
+    assert.equal(room.mode, mode);
+    assert.equal(room.maxPlayers, capacity);
+    await client.callTool({ name: 'leave_room', arguments: {} });
+  };
+  await checkRoom({ game: 'coupleundercover' }, 'swap', 6);
+  await checkRoom({ game: 'adventure' }, 'swap', 8);
+  await checkRoom({ game: 'coupleundercover', mode: 'swap' }, 'swap', 6);
+  await checkRoom({ game: 'adventure', mode: 'couple' }, 'couple', 2);
+  const rejected = await create({ game: 'coupleundercover', mode: 'couple' });
+  assert.equal(rejected.isError, true);
+  assert.match(rejected.content[0].text, /情侣房仅支持双人游戏/);
+});
+
 test('MCP server also speaks Streamable HTTP (non-stdio clients)', { timeout: 30000, skip: !hasSdk && 'run npm install in mcp/ first' }, async (t) => {
   const port = await freePort();
   const proc = spawn(process.execPath, [path.join(ROOT, 'mcp', 'server.js'), '--http=' + port], { stdio: 'ignore' });

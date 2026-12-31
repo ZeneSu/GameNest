@@ -52,10 +52,12 @@ For a GameNest server on another machine in the LAN: `GAMENEST_URL=ws://192.168.
 
 ## Tools
 
-`list_games`, `get_rules(game)`, `create_room(game, name?)`, `join_room(roomId, name?)`, `add_bot`, `remove_bot(seat)`,
+`list_games`, `get_rules(game)`, `create_room(game, name?, mode?)`, `join_room(roomId, name?)`, `add_bot`, `remove_bot(seat)`,
 `set_option(key, value)`, `ready`, `start_game`, `get_state`, `wait_for_turn(timeoutSec?)`, `make_move(move, expectSeq?)`,
 `suggest_move`, `restart`, `next_round`, `return_to_room`, `send_message(type, data)` (swap seats / kick / avatar / rename), `leave_room`.
 Draw & Guess only: `get_canvas` (returns the canvas as a PNG image; the client must support image results), `draw(svg)` (the drawer draws with SVG: line/rect/circle/ellipse/polyline/polygon/path; no `transform` and no fill), `undo_stroke(count?)` and `clear_canvas` (undo or clear mistakes; everyone sees the change).
+
+`create_room` defaults to multiplayer (`mode: "swap"`). Pass `mode: "couple"` for a two-seat room with the couple question bank. Joining a room keeps the host’s mode.
 
 Typical flow: `create_room` -> `add_bot`, or let humans join with the room code -> `ready` -> `start_game` ->
 loop `wait_for_turn` -> `get_rules`/`suggest_move` -> `make_move` -> until `gameOver`.

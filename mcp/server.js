@@ -265,13 +265,14 @@ function createServer() {
 
   tool('create_room', {
     title: 'Create Room',
-    description: 'Create a room and become host. 创建房间并成为房主。',
+    description: 'Create a multiplayer room by default, or a two-seat couple room. 默认创建多人房，也可指定双人情侣房。',
     inputSchema: {
       game: z.string(), name: z.string().max(8).optional(),
+      mode: z.enum(['swap', 'couple']).default('swap'),
     },
-  }, async ({ game, name }) => {
+  }, async ({ game, name, mode }) => {
     S.leaving = false;
-    const r = await sendAndWait('create_room', { game, lang: 'en', agent: true }, () => !!S.roomId && S.game === game, 3000);
+    const r = await sendAndWait('create_room', { game, mode, lang: 'en', agent: true }, () => !!S.roomId && S.game === game, 3000);
     if (!r.ok || r.unconfirmed) throw new Error(r.error || 'create_room failed (no response)');
     await connectAndSend('set_name', { name: name || 'Claude' });
     return snapshot(false);
