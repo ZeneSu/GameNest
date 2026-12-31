@@ -48,8 +48,8 @@ async function fetchRooms() {
   return res.json();
 }
 
-async function requestRoom(host, game) {
-  host.send({ type: 'create_room', data: { game } });
+async function requestRoom(host, game, mode) {
+  host.send({ type: 'create_room', data: { game, mode } });
   const [raw] = await once(host.ws, 'message', { signal: AbortSignal.timeout(3000) });
   return JSON.parse(raw.toString());
 }
@@ -98,7 +98,7 @@ async function openInvite(path, saved, name, session, onNotice) {
         getElementById: id => elements[id],
         addEventListener(event, handler) { if (event === 'DOMContentLoaded') handler(); },
       },
-      __isMobileData: false, __saved: saved, window: {}, WebSocket,
+      activeMode: 'swap', __isMobileData: false, __saved: saved, window: {}, WebSocket,
       getSocketURL: () => `ws://127.0.0.1:${PORT}`,
       GNSession: session || {
         getProfile: () => ({ name }), get: () => seat,
@@ -274,7 +274,7 @@ async function waitForMessage(peer, type) {
 test('couple undercover broadcasts and reconnect snapshots expose no other word, hidden role or pending ballot', async () => {
   await withServer('server.js', async () => {
     const [host, guest, third] = await Promise.all([client(), client(), client()]);
-    const { roomId } = await requestRoom(host, 'coupleundercover');
+    const { roomId } = await requestRoom(host, 'coupleundercover', 'swap');
     assert.match(roomId, /^\d{6}$/);
     guest.send({ type: 'join_room', data: { roomId } });
     const { resumeToken } = await waitForMessage(guest, 'room_joined');
@@ -1087,7 +1087,7 @@ test('posedice and lovedice continue play after 3p host leaves without draw end'
     await withServer('server.js', async () => {
       const peers = [await client(), await client(), await client()];
       const [host, seat1, seat2] = peers;
-      const { roomId } = await requestRoom(host, game);
+      const { roomId } = await requestRoom(host, game, 'swap');
       for (const peer of [seat1, seat2]) {
         peer.send({ type: 'join_room', data: { roomId } });
         await waitForMessage(peer, 'room_joined');
@@ -1129,7 +1129,7 @@ test('lovedice enforces server-side opening bid minimums for 2, 3 and 4 players'
       const peers = [];
       for (let i = 0; i < count; i++) peers.push(await client());
       const [host, ...guests] = peers;
-      const { roomId } = await requestRoom(host, 'lovedice');
+      const { roomId } = await requestRoom(host, 'lovedice', count === 2 ? 'couple' : 'swap');
       for (const guest of guests) {
         guest.send({ type: 'join_room', data: { roomId } });
         await waitForMessage(guest, 'room_joined');

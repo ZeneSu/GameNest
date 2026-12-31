@@ -304,7 +304,7 @@ const PartyUI = (() => {
     modal.setAttribute('aria-label', '保留房间 · 换个游戏');
     modal.innerHTML =
       '<h2>保留房间 · 换个游戏</h2>' +
-      '<p class="party-switch-sub">保持当前 6 位房号与全员座位，直接切换到新游戏。</p>' +
+      '<p class="party-switch-sub">保持当前 6 位房号与' + (mode === 'couple' ? '双方' : '全员') + '座位，直接切换到新游戏。</p>' +
       '<div class="party-body"><button type="button" class="party-switch-random" data-pick="random">🎲 随机换一款游戏</button><div class="party-switch-grid"></div></div>' +
       '<form method="dialog"><button value="cancel">取消</button></form>';
     const grid = modal.querySelector('.party-switch-grid');

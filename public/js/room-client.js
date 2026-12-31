@@ -244,8 +244,9 @@
     setText('waitingGameName', title);
     setText('waitingGameSubtitle', desc);
     setText('stageRoomFacts', roomContextSummary() + ' · ' + (gameInfo.supportsAI ? _t('can_add_bot') : _t('pvp_only')));
-    renderMetaPills('waitingMeta', [gameInfo.category, gameInfo.players, gameInfo.duration]);
-    renderFacts('stageMeta', [gameInfo.category, gameInfo.players, gameInfo.duration]);
+    const seats = mode === 'couple' ? '2 人' : gameInfo.players;
+    renderMetaPills('waitingMeta', [gameInfo.category, seats, gameInfo.duration]);
+    renderFacts('stageMeta', [gameInfo.category, seats, gameInfo.duration]);
     // Show connecting status until first server response arrives
     document.title = '烛光小聚 — ' + _t('room');
     el.waitingStatus.textContent = _t('connecting_room');
@@ -279,14 +280,15 @@
     if (isCoupleUndercover) {
       counts.many = '多人（5–6人）';
     }
-    const countLabel = chooseCount ? '待选人数' : c.autoCount ? '按到场人数' : counts[c.count];
+    const couple = c.mode === 'couple';
+    const countLabel = couple ? '2 人' : chooseCount ? '待选人数' : c.autoCount ? '按到场人数' : counts[c.count];
     const mode = c.mode === 'couple' ? 'couple' : 'swap';
     const modeLabel = mode === 'couple' ? '情侣模式' : '多人模式';
     const guidance = {
       partyludo: mode === 'couple'
         ? '轻松限 Level 1，进阶至 Level 3，挑战至 Level 5（仅纯情侣主题包）。'
         : '轻松限 Level 1，进阶至 Level 3，挑战至 Level 5（含情境包）。',
-      truthdare: '抽题不超过全员最低档。',
+      truthdare: '抽题不超过' + (couple ? '双方' : '全员') + '最低档。',
       pairquiz: '进入第三阶段时，轻松档自动换用备用题。',
       partywheel: '任务按全员最低档抽取，下调上限会撤销超档任务。',
       crown: '房主先选人数，到齐再开始。仅限自愿成年人参与，任何命令都可跳过。',
@@ -304,14 +306,14 @@
     panel.hidden = false;
     panel.innerHTML = `
       <button class="freeze" ${spectating ? 'disabled' : ''}${hideFreeze ? ' hidden' : ''}>暂停一下</button>
-      <details ${expanded ? 'open' : ''}><summary>房间设置 · ${modeLabel} · ${countLabel} · ${levels[c.effectiveCap]}<span>（${sources[c.capSource]}）</span></summary>
-        <p>强度是房间上限，边界是个人可接受的最高档，取全员与房间的最低档，开局后只降不升。</p>
-        <p>18+ · 先征得同意，任何人都能叫停。${guidance[game] || '请按全员最低档协商选包。'}</p>
+      <details ${expanded ? 'open' : ''}><summary>${couple ? '双人设置' : '房间设置'} · ${modeLabel} · ${countLabel} · ${levels[c.effectiveCap]}<span>（${sources[c.capSource]}）</span></summary>
+        <p>强度是房间上限，边界是个人可接受的最高档，取${couple ? '双方' : '全员'}与房间的最低档，开局后只降不升。</p>
+        <p>18+ · 先征得同意，任何人都能叫停。${couple && typeof PartyMode !== 'undefined' ? PartyMode.cleanText(guidance[game] || '请按双方最低档协商选包。', 'couple') : guidance[game] || '请按全员最低档协商选包。'}</p>
         ${isCoupleUndercover ? `<label>卧底人数 <select id="undercoverCount" ${!c.host || c.started ? 'disabled' : ''}>
           <option>1</option><option>2</option></select></label>
           <label><input id="undercoverBlank" type="checkbox" ${!c.host || c.started ? 'disabled' : ''}>加入一名白板</label>` : ''}
-        <label>人数（${min}–${max} 人） <select id="partyCount" ${!c.host || c.started ? 'disabled' : ''}>
-          ${c.autoCount !== undefined && game !== 'crown' ? '<option value="auto">按到场人数</option>' : ''}
+        <label>人数（${couple ? 2 : min + '–' + max} 人） <select id="partyCount" ${couple || !c.host || c.started ? 'disabled' : ''}>
+          ${!couple && c.autoCount !== undefined && game !== 'crown' ? '<option value="auto">按到场人数</option>' : ''}
           ${game === 'crown' ? '<option value="auto" disabled>请选择人数</option>' : ''}
           ${Object.entries(counts).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
         </select></label>
@@ -325,7 +327,7 @@
         ${c.started ? c.seats.map(p => `<small>${PartyUI.avatar(p.index, p.nickname)} ${escapeHtml(p.nickname)} · ${p.label} · 跳过 ${p.skipCount}</small>`).join('') : ''}
       </details>`;
     const count = panel.querySelector('#partyCount');
-    count.value = c.autoCount ? 'auto' : c.count;
+    count.value = couple ? '2' : c.autoCount ? 'auto' : c.count;
     if (c.limits) {
       for (const option of count.options) {
         if (Number(option.value) < c.seats.length) option.disabled = true;

@@ -484,6 +484,10 @@ const rooms = new Map();
 
 const { allocateRoomCode } = require('./games/lib/room-code');
 
+function roomCapacity(mod, mode) {
+  return mode === 'couple' ? 2 : (mod.capacity?.(mode) ?? mod.maxPlayers);
+}
+
 function pickRandomGame({ candidates = null, excludeGame = null, minMaxPlayers = 0, playerCount = 0, mode = null } = {}) {
   let pool = [...LAUNCHED_GAMES].filter(id => !!gameRegistry[id] && PartyMode.isLobbyPublished(id));
   if (candidates !== null && candidates !== undefined) {
@@ -502,11 +506,11 @@ function pickRandomGame({ candidates = null, excludeGame = null, minMaxPlayers =
     pool = pool.filter(id => {
       const mod = gameRegistry[id];
       const minP = mod?.minPlayers || 2;
-      const maxP = mod?.capacity?.(mode) ?? mod?.maxPlayers ?? 0;
+      const maxP = roomCapacity(mod, mode);
       return requiredCount >= minP && requiredCount <= maxP;
     });
   } else if (Number.isInteger(minMaxPlayers) && minMaxPlayers > 0) {
-    pool = pool.filter(id => (gameRegistry[id].capacity?.(mode) ?? gameRegistry[id].maxPlayers) >= minMaxPlayers);
+    pool = pool.filter(id => roomCapacity(gameRegistry[id], mode) >= minMaxPlayers);
   }
   if (excludeGame && pool.length > 1) {
     const others = pool.filter(id => id !== excludeGame);
@@ -543,7 +547,7 @@ function createRoom(ws, gameType, lang, mode = PartyMode.DEFAULT_MODE) {
     mode: roomMode,
     common: common.create(gameType, gameMod, roomMode),
     deckHistory,
-    maxPlayers: gameMod.capacity?.(roomMode) ?? gameMod.maxPlayers,
+    maxPlayers: roomCapacity(gameMod, roomMode),
     _lang: lang || 'zh',
     players: new Map(),
     bots: new Map(),
@@ -1855,7 +1859,10 @@ wss.on('connection', (ws) => {
         return;
       }
       const targetMod = gameRegistry[targetGame];
-      const targetMax = targetMod.capacity?.(currentRoom.mode) ?? targetMod.maxPlayers ?? 4;
+      if (currentRoom.mode === 'couple' && targetMod.minPlayers > 2) {
+        return ws.send(JSON.stringify({ type: 'error', message: '情侣房仅支持双人游戏。' }));
+      }
+      const targetMax = roomCapacity(targetMod, currentRoom.mode);
       if (playerCount > targetMax) {
         ws.send(JSON.stringify({
           type: 'error',
@@ -2035,6 +2042,9 @@ wss.on('connection', (ws) => {
       if (!LAUNCHED_GAMES.has(game) || !gameRegistry[game]) {
         ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'invalid_game_type') }));
         return;
+      }
+      if (roomMode === 'couple' && gameRegistry[game].minPlayers > 2) {
+        return ws.send(JSON.stringify({ type: 'error', message: '情侣房仅支持双人游戏。' }));
       }
       ws._agent = !!(data && data.agent); // an AI client (mcp/): thinks slowly, cannot answer seat_waiting
       if (currentRoom) leaveCurrentRoom();
@@ -2254,6 +2264,9 @@ wss.on('connection', (ws) => {
       if (!room) {
         ws.send(JSON.stringify({ type: 'error', code: 'ROOM_NOT_FOUND', message: serverT(currentRoom, 'room_not_found') }));
         return;
+      }
+      if (data.expectedMode === 'couple' && room.mode !== 'couple') {
+        return ws.send(JSON.stringify({ type: 'error', code: 'ROOM_MODE_MISMATCH', message: '这是多人房间，请切换到多人模式后加入。' }));
       }
       if (['adventure', 'couplemono', 'desireauction', 'permission', 'ledgeraffair', 'redline', 'mooncourt', 'coupleundercover', 'greenhat'].includes(data.game) && room.game !== data.game) {
         return ws.send(JSON.stringify({ type: 'error', message: '原房间已失效。' }));
@@ -2656,6 +2669,10 @@ wss.on('connection', (ws) => {
       }
       const { key, value } = data || {};
       if (typeof key !== 'string' || !key || key === '__proto__' || key === 'constructor' || key === 'prototype') return;
+      if (currentRoom.mode === 'couple' && ((key === 'count' && value !== 2) ||
+          (currentRoom.game === 'adventure' && key === 'play' && value !== 'couple'))) {
+        return ws.send(JSON.stringify({ type: 'error', message: '情侣房固定为双人玩法。' }));
+      }
       if (LAUNCHED_GAMES.has(currentRoom.game) && key === 'mode') {
         ws.send(JSON.stringify({ type: 'error', message: '无法更改已创建房间的模式。' }));
         return;

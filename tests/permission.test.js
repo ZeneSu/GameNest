@@ -215,7 +215,7 @@ test('a frozen host keeps the room past the idle threshold and a guest can leave
 test('permission rooms enforce seats, tokens, Freeze and shared handoffs', { timeout: 15000 }, async t => {
   const { connect, request } = await startServer(t);
   const host = await connect();
-  const { roomId } = await request(host, 'create_room', { game: 'permission' }, 'room_created');
+  const { roomId } = await request(host, 'create_room', { game: 'permission', mode: 'swap' }, 'room_created');
   assert.match(roomId, /^\d{6}$/);
   await request(host, 'start_game', {}, 'error');
   const extra = await connect();
@@ -268,7 +268,7 @@ test('permission rooms enforce seats, tokens, Freeze and shared handoffs', { tim
   }
 
   const shared = await connect();
-  const local = await request(shared, 'create_room', { game: 'permission', shared: true }, 'room_created');
+  const local = await request(shared, 'create_room', { game: 'permission', mode: 'swap', shared: true }, 'room_created');
   await request(extra, 'join_room', { roomId: local.roomId }, 'error');
   await request(shared, 'set_option', { key: 'count', value: 5 }, 'error');
   await request(shared, 'set_option', { key: 'count', value: 3 }, 'room_update');

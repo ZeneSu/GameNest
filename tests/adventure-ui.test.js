@@ -418,7 +418,7 @@ test('lobby passes the home nickname to adventure creation and code entry', () =
   const ctx = {
     PartyMode: require('../public/js/party-mode'),
     localStorage: { getItem: key => key === 'gn_name' ? ' 小\u200b星 ' : null },
-    roomSocket: () => socket, releaseOldSeat() {}, activeMode: 'swap',
+    roomSocket: () => socket, releaseOldSeat() {}, activeMode: 'swap', networkLobby: () => true, visibleGame: () => true,
   };
   ctx.window = ctx;
   vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/session-store'), 'utf8'), ctx);

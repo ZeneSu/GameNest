@@ -89,6 +89,7 @@
         <button type="button" class="lb-join-btn" id="joinBtn">加入</button>
       </div>
       <div class="party-quick-row">
+        <button type="button" class="party-random-btn" id="quickCreate">创建房间</button>
         <button type="button" class="party-random-btn" id="randomStartBtn">🎲 一键随机开局 · 建6位房</button>
       </div>
       <div class="lan-rooms-panel" id="lanRoomsPanel" style="display:none">
@@ -154,7 +155,6 @@
   </main>
 
   <div class="toast" id="toast"></div>
-  <button type="button" id="quickCreate" class="quick-create-btn">创建房间</button>
 
   <div class="adult-gate-overlay" id="adultGateOverlay" role="dialog" aria-modal="true" aria-labelledby="adultGateTitle" hidden>
     <div class="adult-gate-card" tabindex="-1">
@@ -235,7 +235,7 @@ const catalog = __allGames.filter(playable);
 const featuredGames = __allFeatured.filter(playable);
 const isCoupleLobby = () => activeMode === 'couple';
 const visibleGame = game => PartyMode.isLobbyPublished(game.id) && (!isCoupleLobby() || game.id !== 'coupleundercover');
-const networkLobby = () => !isCoupleLobby() && !__isMobileData;
+const networkLobby = () => !__isMobileData;
 // These games preserve the current same-screen match when an ordinary
 // lobby card is opened again. A true fresh=1 link still starts from setup.
 const RESUME_LOCAL_GAMES = new Set([
@@ -715,7 +715,7 @@ function updateQuickCreate() {
   const label = typeof _t === 'function' ? _t('create_room') : '创建房间';
   const game = getGameInfo(selectedGame);
   document.getElementById('quickCreate').innerHTML = '<span class="qc-label">' + escapeHtml(label) + '</span>' +
-    (game && game.name ? '<span class="qc-game">' + escapeHtml(game.name) + '</span>' : '');
+    (game && game.name ? ' · <span class="qc-game">' + escapeHtml(PartyMode.gameName(game.id, game.name, activeMode)) + '</span>' : '');
 }
 
 // Pinyin for game names, so typing "ddz" or "doudizhu" finds 斗地主
@@ -1112,7 +1112,7 @@ function openCoupleBoard(ws, msg) {
 }
 
 function createRoom(gameId = selectedGame) {
-  if (activeMode !== 'swap' || !PartyMode.isLobbyPublished(gameId)) return;
+  if (!networkLobby() || !visibleGame({ id: gameId })) return;
   const ws = roomSocket();
   if (!ws) return;
   const profile = GNSession.getProfile();
@@ -1156,12 +1156,13 @@ function setLastRandomGame(id) {
   try { if (id) sessionStorage.setItem(randomHistoryKey(), id); } catch {}
 }
 function createRandomRoom() {
-  if (activeMode !== 'swap') return;
-  const filtered = catalog.filter(matches);
-  let pool = filtered.length ? filtered : catalog;
+  if (!networkLobby()) return;
+  const visible = catalog.filter(visibleGame);
+  const filtered = visible.filter(matches);
+  let pool = filtered.length ? filtered : visible;
   if (activeMode === 'couple') {
     const fit = pool.filter(function(g) { return (g.minPlayers || 2) <= 2; });
-    if (fit.length) pool = fit;
+    pool = fit;
   } else if (activeMode === 'swap') {
     const fit = pool.filter(function(g) { return (g.maxPlayers || 4) >= 3; });
     if (fit.length) pool = fit;
@@ -1217,7 +1218,7 @@ if (randomStartBtnEl) {
   });
 }
 
-function joinRoom(code, replace = true) {
+function joinRoom(code, replace = true, expectedMode = activeMode === 'couple' ? 'couple' : null) {
   code = (code || '').trim().toUpperCase();
   if (!code) {
     toast(typeof _t === 'function' ? _t('room_code_empty') : '\u8bf7\u8f93\u5165\u623f\u95f4\u53f7');
@@ -1246,6 +1247,7 @@ function joinRoom(code, replace = true) {
       type: 'join_room',
       data: {
         roomId: code,
+        ...(expectedMode && { expectedMode }),
         resumeToken,
         invite: true,
         lang: window.__ACTIVE_LANG || 'zh',
@@ -1281,7 +1283,7 @@ function joinRoom(code, replace = true) {
       const full = msg.code === 'ROOM_FULL';
       toast(full ? msg.message : (typeof _t === 'function' ? _t('error_prefix') : '错误：') + msg.message, full);
       ws.close();
-      if (boardToken && !full) sessionStorage.removeItem(boardKey);
+      if (boardToken && !full && msg.code !== 'ROOM_MODE_MISMATCH') sessionStorage.removeItem(boardKey);
       var jb = document.getElementById('joinBtn');
       if (jb) jb.textContent = typeof _t === 'function' ? _t('join') : '加入';
     }
@@ -1304,7 +1306,7 @@ document.getElementById('roomCodeInput').addEventListener('keydown', function(e)
 });
 
 function fetchLanRooms() {
-  if (!networkLobby()) return;
+  if (!networkLobby() || isCoupleLobby()) return;
   fetch('/api/rooms?mode=' + encodeURIComponent(activeMode)).then(function(r) { return r.json(); }).then(function(data) {
     renderLanRooms(data && data.rooms ? data.rooms : []);
   }).catch(function() {
@@ -1523,7 +1525,7 @@ window.addEventListener('gnthemechange', syncThemeBtn);
 
 function renderResumeBanner() {
   const resume = document.getElementById('resumeSection');
-  if (!networkLobby()) { if (resume) resume.style.display = 'none'; return; }
+  if (!networkLobby() || isCoupleLobby()) { if (resume) resume.style.display = 'none'; return; }
   var saved = GNSession.get();
   if (!saved || saved.game !== selectedGame || !saved.roomId || !saved.resumeToken) return;
   const game = getGameInfo(saved.game);
@@ -1638,8 +1640,9 @@ if (__saved && __saved.roomId && __saved.resumeToken) {
   // An invitation must wait for the same homepage confirmation as a manual join.
   let admitted = false;
   try { admitted = localStorage.getItem('gn_adult_confirmed_v1') === '1'; } catch {}
-  if (admitted) joinRoom(code);
-  else document.getElementById('adultGateConfirm').addEventListener('click', () => joinRoom(code), { once: true });
+  // A shared invitation follows the room's authoritative mode, not this browser's previous lobby.
+  if (admitted) joinRoom(code, true, null);
+  else document.getElementById('adultGateConfirm').addEventListener('click', () => joinRoom(code, true, null), { once: true });
 })();
 
 function syncModeUI() {
@@ -1679,6 +1682,7 @@ function syncModeUI() {
       if (window.PartyMode) PartyMode.syncUrl(activeMode);
       activeCategory = PartyCatalog.ALL;
       activeCount = 0;
+      if (!visibleGame({ id: selectedGame })) selectedGame = 'truthdare';
       syncModeUI();
       buildCategoryChips();
       renderCatalog({ animate: true });
