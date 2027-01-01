@@ -2710,6 +2710,14 @@
         if (game === 'crown') waitingStatus.textContent = needSeats + ' 人已到齐，' + waitingStatus.textContent;
       } else if (isHost && waiting.length > 0) {
         waitingStatus.textContent = waiting.map(function(p) { return p.name; }).join(_t('list_sep')) + ' ' + _t('not_ready');
+        if (game === 'truthdare' && waiting.some(p => !p.isHost)) {
+          const nudge = document.createElement('button');
+          nudge.type = 'button';
+          nudge.className = 'btn btn-outline btn-sm';
+          nudge.textContent = _t('ready_nudge_btn');
+          nudge.onclick = nudgeUnreadyPlayers;
+          waitingStatus.appendChild(nudge);
+        }
       } else if (isHost) {
         waitingStatus.textContent = _t('waiting_players');
       } else {
@@ -3124,6 +3132,11 @@
       { duration: 320, easing: 'cubic-bezier(0.33, 1, 0.68, 1)' });
   }
 
+  function nudgeUnreadyPlayers() {
+    send('ready_nudge');
+    showToast(_t('ready_nudge_sent'));
+  }
+
   // Host taps Start: go if everyone else is ready, otherwise show who is not and offer to remind them.
   var readySheet = null;
   function startOrAskReady() {
@@ -3143,8 +3156,7 @@
     box.querySelector('[data-act="nudge"]').textContent = _t('ready_nudge_btn');
     box.querySelector('[data-act="wait"]').addEventListener('click', function() { readySheet.close(); });
     box.querySelector('[data-act="nudge"]').addEventListener('click', function() {
-      send('ready_nudge');
-      showToast(_t('ready_nudge_sent'));
+      nudgeUnreadyPlayers();
       readySheet.close();
     });
     var titleEl = readySheet.el.querySelector('.ui-sheet-title');
