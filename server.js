@@ -733,7 +733,7 @@ function pickNewHost(room, not) {
 
 // Seats of people the game cannot go on without right now.
 function waitedSeats(room, gameMod) {
-  if (room.game === 'truthdare') return []; // Answering a prompt offline is normal play.
+  if (room.game === 'truthdare' && room.state?.currentCard) return []; // Allow time to answer off-screen.
   if (room.game === 'coupleundercover') return []; // The host can skip each blocked phase in-game.
   if (!gameMod || !isGameRunning(room) || BETWEEN_HANDS.test(room.state.phase || '')) return [];
   const people = new Map();
